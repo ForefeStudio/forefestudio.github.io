@@ -124,7 +124,7 @@
   .hsound svg { width: 18px; height: 18px; }
   #homeLink { cursor: pointer; }
   body.athome .top { display: none; }
-  body.athome .dock, body.athome #hintBtn, body.athome #findBtn, body.athome #dragHint, body.athome #toast { visibility: hidden; }
+  body.athome .dock, body.athome .nextfloat, body.athome #hintBtn, body.athome #findBtn, body.athome #dragHint, body.athome #toast { visibility: hidden; }
   .fakead { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: linear-gradient(160deg, #ffe08a, #ff9ec4 55%, #b7a6ff); color: #3a2160; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
   .fakead[hidden] { display: none; }
   .adtop { display: flex; align-items: center; gap: 10px; }
@@ -166,6 +166,11 @@
   .world.soon { opacity: .6; }
   .soontag { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: #fff; background: var(--muted); border-radius: 999px; padding: 4px 8px 3px; }
   #levelGrid { display: block; max-height: 60dvh; overflow-y: auto; margin: 6px 0 12px; }
+  .wincard { position: relative; }
+  .cardx { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 50%; border: none; background: #eef1ff; color: var(--muted); display: grid; place-items: center; cursor: pointer; }
+  .cardx svg { width: 16px; height: 16px; }
+  .nextfloat { position: absolute; left: 50%; translate: -50% 0; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); z-index: 3; animation: pop .35s cubic-bezier(.3,1.6,.5,1); }
+  .nextfloat[hidden] { display: none; }
   .ghost { background: none; border: none; color: var(--muted); font-weight: 800; font-size: 15px; cursor: pointer; padding: 6px 10px; }
   #err { display: none; position: absolute; inset: 0; place-items: center; text-align: center; padding: 20px; color: var(--muted); font-weight: 700; }
   /* tutorial cards */
@@ -233,6 +238,7 @@
   <div id="err">3B görüntü bu cihazda açılamadı.</div>
   <button id="hintBtn" class="findbtn hintbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>İpucu</button>
   <div id="toast" class="toast" hidden></div>
+  <button id="nextFloat" class="btn nextfloat" hidden>Sonraki bölüm ›</button>
   <div class="dock">
     <button id="power" aria-label="Fenerleri aç/kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></button>
   </div>
@@ -289,7 +295,8 @@
   </div>
 </div>
 <div class="overlay" id="win" role="dialog" aria-modal="true" aria-labelledby="winTitle">
-  <div class="card">
+  <div class="card wincard">
+    <button class="cardx" id="winClose" aria-label="Kapat ve küpü incele" title="Kapat ve küpü incele"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <h2 id="winTitle">Işık hedefte!</h2>
     <p id="winText"></p>
     <div class="stars" id="starsOut"></div>
@@ -1286,7 +1293,7 @@
   }
   function load(i) {
     lvl = i; L = LEVELS[i]; moves = 0; lightOn = false; solved = false;
-    $('fail').classList.remove('show'); closeOut(); clearHint(); seenFx = new Set();
+    $('fail').classList.remove('show'); closeOut(); clearHint(); seenFx = new Set(); $('nextFloat').hidden = true;
     build(); optimal = computeOptimal();
     moveLimit = limited(i) ? Math.max(optimal + 4, optimal * 2) : Infinity;
     Object.values(tiles).forEach(t => t.material.opacity = t.material.color.getHex() === TILE_PLAIN ? 0 : .6);   // tint only special cells
@@ -1325,7 +1332,11 @@
   $('failRetry').onclick = () => { $('fail').classList.remove('show'); countRetry(() => { if (lightOn) { lightOn = false; drawBeams(false); } }); };
   $('failLook').onclick = () => $('fail').classList.remove('show');
   $('power').onclick = () => { if (solved) return; lightOn = !lightOn; $('power').classList.remove('nudge'); lightOn ? sfx.on() : sfx.off(); drawBeams(lightOn); };
-  $('winNext').onclick = () => { $('win').classList.remove('show'); load(lvl === LEVELS.length - 1 ? 0 : lvl + 1); };
+  const goNext = () => { $('win').classList.remove('show'); $('nextFloat').hidden = true; load(lvl === LEVELS.length - 1 ? 0 : lvl + 1); };
+  $('winNext').onclick = goNext;
+  // close the card to look at the solved cube; a floating button leads on to the next level
+  $('winClose').onclick = () => { $('win').classList.remove('show'); $('nextFloat').textContent = $('winNext').textContent + ' ›'; $('nextFloat').hidden = false; toast('Küpü çevirip ışığın yolunu incele', 2400); };
+  $('nextFloat').onclick = goNext;
   $('resetBtn').onclick = () => countRetry(() => load(lvl));
   $('prevBtn').onclick = () => lvl > 0 && load(lvl - 1);
   $('nextBtn').onclick = () => lvl < LEVELS.length - 1 && unlocked(lvl + 1) && load(lvl + 1);
