@@ -176,6 +176,7 @@
 // ---------- Sabitler ----------
 const W = 420;            // mantıksal oyun genişliği
 const GAP = 80;           // dallar arası dikey mesafe
+const ZONE = 150;         // her sahne kaç dal sürer
 const TRUNK = 38;         // gövde (duvar) genişliği
 const L = TRUNK, R = W - TRUNK;
 const GRAV = 0.55;
@@ -341,7 +342,7 @@ const UPG = {
 
 function makeFloor(i) {
   if (i === 0) return { i, x: L, w: R - L, y: 0, banana: false };
-  if (i % 50 === 0) return { i, x: L, w: R - L, y: -i * GAP, banana: false, milestone: true };
+  if (i % ZONE === 0) return { i, x: L, w: R - L, y: -i * GAP, banana: false, milestone: true };
   const base = Math.max(64, 175 - i * 0.45);
   const w = Math.round(base + (hash(i * 3.1 + seed) - 0.5) * 50);
   const x = Math.round(L + hash(i * 7.7 + seed) * (R - L - w));
@@ -839,9 +840,9 @@ let _theme = THEMES[0];
 function THEME() { return _theme; }
 function computeTheme() {
   const f = Math.max(0, -(camY + H / 2) / GAP);
-  const seg = Math.floor(f / 50), t = (f % 50);
+  const seg = Math.floor(f / ZONE), t = (f % ZONE);
   const a = THEMES[seg % THEMES.length], b = THEMES[(seg + 1) % THEMES.length];
-  const k = t > 42 ? (t - 42) / 8 : 0;
+  const k = t > ZONE - 20 ? (t - (ZONE - 20)) / 20 : 0;   // son 20 dalda yavaş geçiş
   if (k <= 0) { _theme = a; return; }
   const o = {};
   for (const key of ['far','mid','branch','bark','leaf','leaf2']) o[key] = lerpCol(a[key], b[key], k);
@@ -851,7 +852,7 @@ function computeTheme() {
 }
 function themeName() {
   const f = Math.max(0, maxFloor);
-  return THEMES[Math.floor(f / 50) % THEMES.length].name;
+  return THEMES[Math.floor(f / ZONE) % THEMES.length].name;
 }
 
 // ---------- Çizim ----------
@@ -1236,8 +1237,8 @@ function drawHUD() {
     ctx.globalAlpha = 1;
   }
   // bölge adı
-  const zone = Math.floor(maxFloor / 50);
-  if (zone > 0 && maxFloor % 50 < 4 && m.ground) {
+  const zone = Math.floor(maxFloor / ZONE);
+  if (zone > 0 && maxFloor % ZONE < 4 && m.ground) {
     txt(themeName(), W / 2, H * 0.22, 22, '#fff');
   }
   // popuplar
