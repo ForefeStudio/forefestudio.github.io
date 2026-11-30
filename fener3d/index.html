@@ -984,13 +984,28 @@
     }
     playStage(run, 0, 0);
   }
+  let seenFx = new Set();
+  // is face f turned towards the viewer (enough to see what happens on it)?
+  function faceVisible(f) { return V(normalOf(f)).applyQuaternion(world.quaternion).dot(camera.position.clone().normalize()) > .45; }
   function playStage(run, idx, offset) {
     const st = run.stages[idx];
     renderTrace(st.tr, true, offset);
     if (st.acts.length) {
       const maxD = Math.max(...st.acts.map(a => a.d));
-      st.acts.forEach(a => stageTimers.push(setTimeout(() => applyEffect(a, true), Math.max(0, a.d - offset) / BEAM_SPEED * 1000)));
-      stageTimers.push(setTimeout(() => playStage(run, idx + 1, maxD), Math.max(0, maxD - offset) / BEAM_SPEED * 1000 + 600));
+      // the first time a door opens or a motor mirror turns out of sight, swing the cube round to show it
+      let extra = 0, turned = false;
+      st.acts.forEach(a => {
+        const at = Math.max(0, a.d - offset) / BEAM_SPEED * 1000, f = a.k.split(':')[0];
+        const show = !seenFx.has(a.k) && !turned && !faceVisible(f);
+        seenFx.add(a.k);
+        if (show) {
+          turned = true;
+          stageTimers.push(setTimeout(() => { lookAtFace(f); toast(a.type === 'door' ? 'Fotosel ışığı gördü: kapı açılıyor!' : 'Fotosel ışığı gördü: motorlu ayna dönüyor!', 2200); }, at));
+          stageTimers.push(setTimeout(() => applyEffect(a, true), at + 750));
+          extra = 1700;
+        } else stageTimers.push(setTimeout(() => applyEffect(a, true), at));
+      });
+      stageTimers.push(setTimeout(() => playStage(run, idx + 1, maxD), Math.max(0, maxD - offset) / BEAM_SPEED * 1000 + 600 + extra));
     } else finishStage(st.tr, offset, true);
   }
   function finishStage(tr, offset, animate) {
@@ -1077,6 +1092,7 @@
   const pointers = new Map(); let downAt = null, moved = 0, pinch0 = 0, r0 = 0, twist0 = 0;
   stage.addEventListener('pointerdown', e => {
     if (e.target.closest('button')) return;
+    camAnim = null;
     try { stage.setPointerCapture(e.pointerId); } catch (err) {} pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) { downAt = { x: e.clientX, y: e.clientY }; moved = 0; }
     if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); r0 = radius; twist0 = Math.atan2(b.y - a.y, b.x - a.x); camAnim = null; }
@@ -1197,7 +1213,7 @@
   }
   function load(i) {
     lvl = i; L = LEVELS[i]; moves = 0; lightOn = false; solved = false;
-    $('fail').classList.remove('show'); closeOut(); clearHint();
+    $('fail').classList.remove('show'); closeOut(); clearHint(); seenFx = new Set();
     build(); optimal = computeOptimal();
     moveLimit = limited(i) ? Math.max(optimal + 4, optimal * 2) : Infinity;
     Object.values(tiles).forEach(t => t.material.opacity = t.material.color.getHex() === TILE_PLAIN ? 0 : .6);   // tint only special cells
