@@ -457,15 +457,6 @@
     const wave = (x, y, k) => { g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 4 * k; g.beginPath(); g.moveTo(x - 18 * k, y); g.quadraticCurveTo(x - 9 * k, y - 8 * k, x, y); g.quadraticCurveTo(x + 9 * k, y + 8 * k, x + 18 * k, y); g.stroke(); };
     const sparkle = (x, y, k) => { g.fillStyle = '#ffd45c'; g.beginPath(); g.moveTo(x, y - 9 * k); g.quadraticCurveTo(x, y, x + 9 * k, y); g.quadraticCurveTo(x, y, x, y + 9 * k); g.quadraticCurveTo(x, y, x - 9 * k, y); g.quadraticCurveTo(x, y, x, y - 9 * k); g.fill(); };
     const boat = (x, y, k) => { g.save(); g.translate(x, y); g.scale(k, k); g.fillStyle = '#5c8fd6'; g.beginPath(); g.moveTo(-12, 0); g.lineTo(12, 0); g.lineTo(8, 6); g.lineTo(-8, 6); g.closePath(); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(1, -2); g.lineTo(1, -20); g.lineTo(11, -2); g.closePath(); g.fill(); g.fillStyle = '#ffb3c8'; g.beginPath(); g.moveTo(-1, -2); g.lineTo(-1, -16); g.lineTo(-9, -2); g.closePath(); g.fill(); g.restore(); };
-    // motifs placed on a jittered grid so they spread evenly and never pile up
-    const kinds = ['lighthouse', 'wave', 'sparkle', 'boat', 'wave', 'sparkle'];
-    for (let gy = 0; gy < 7; gy++) for (let gx = 0; gx < 7; gx++) {
-      const x = (gx + .5 + (r() - .5) * .6) * S / 7, y = (gy + .5 + (r() - .5) * .6) * S / 7, kind = kinds[(gx * 3 + gy * 5 + (r() * 2 | 0)) % kinds.length];
-      if (kind === 'lighthouse') lighthouse(x, y + 55, 3.1);
-      else if (kind === 'wave') { wave(x, y - 8, 2); wave(x + 14, y + 12, 1.6); }
-      else if (kind === 'sparkle') { sparkle(x, y, 2.2); sparkle(x + 30, y - 22, 1.1); }
-      else boat(x, y + 10, 3);
-    }
     // cell frames
     const rr = (x, y, w, h, q) => { g.beginPath(); g.moveTo(x + q, y); g.arcTo(x + w, y, x + w, y + h, q); g.arcTo(x + w, y + h, x, y + h, q); g.arcTo(x, y + h, x, y, q); g.arcTo(x, y, x + w, y, q); g.closePath(); };
     for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
