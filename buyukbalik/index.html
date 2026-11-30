@@ -253,7 +253,23 @@ const SPECIES = {
   kilic:    { kind: 'sword', back: '#2b3d57', body: '#6c86a3', belly: '#dfe6ee', len: 1.7, h: 0.3, spd: 1.2, aggr: 1, chase: 1.15, chaseT: 3, sz: [45, 95], w: 0.8, cap: 1 },
   jelly:    { kind: 'jelly', body: '#ff9bd6', spd: 0.3, aggr: 0 , sz: [10, 34], w: 0 },
 };
-const PLAYER_COL = { back: '#e86a00', body: '#ffa62b', belly: '#ffe7a3', finC: '#ff5d3a', tailC: '#ff5d3a', len: 1.15, h: 0.6, tail: 'fork' };
+// Oyuncunun her büyüme aşamasındaki görünümü
+const PLAYER_FORMS = [
+  { back: '#f0a03a', body: '#ffc46b', belly: '#fff1cc', finC: '#ffb38a', tailC: '#ffb38a', len: 0.95, h: 0.74, tail: 'round', fin: 0.55, tailL: 0.7, eye: 1.75 },
+  { back: '#e86a00', body: '#ffa62b', belly: '#ffe7a3', finC: '#ff5d3a', tailC: '#ff5d3a', len: 1.1, h: 0.63, tail: 'fork', fin: 0.9, tailL: 0.9, eye: 1.4, pstripes: 1 },
+  { back: '#d9480f', body: '#ff922b', belly: '#ffe3b3', finC: '#e8590c', tailC: '#e8590c', len: 1.2, h: 0.58, tail: 'fork', fin: 1.15, tailL: 1.05, eye: 1.2, pstripes: 2 },
+  { back: '#b02a2a', body: '#ff6b3d', belly: '#ffd8a8', finC: '#a61e4d', tailC: '#a61e4d', len: 1.28, h: 0.56, tail: 'fork', fin: 1.4, tailL: 1.2, eye: 1.05, pstripes: 2, spikes: true, scales: true },
+  { back: '#7a1020', body: '#d9342b', belly: '#ffcf6b', finC: '#b5179e', tailC: '#b5179e', finEdge: '#ffb703', len: 1.35, h: 0.55, tail: 'fork', fin: 1.65, tailL: 1.45, eye: 0.95, spikes: true, scales: true, teeth: true },
+  { back: '#a86b00', body: '#ffcc33', belly: '#fff4c2', finC: '#ff7b00', tailC: '#ff7b00', finEdge: '#fff1a8', len: 1.4, h: 0.56, tail: 'fork', fin: 1.85, tailL: 1.65, eye: 0.95, spikes: true, scales: true, teeth: true, crown: true },
+];
+const PLAYER_COL = PLAYER_FORMS[1];
+function playerLook() {
+  const st = stageOf(P.r), a = PLAYER_FORMS[st], b = PLAYER_FORMS[Math.min(st + 1, PLAYER_FORMS.length - 1)];
+  const next = STAGES[st + 1], t = next ? clamp((P.r - STAGES[st].r) / (next.r - STAGES[st].r), 0, 1) * 0.5 : 0;
+  const c = Object.assign({}, a);
+  for (const k of ['len', 'h', 'fin', 'tailL', 'eye']) c[k] = a[k] + (b[k] - a[k]) * t;
+  return c;
+}
 const POISON_COL = { back: '#4c7a1c', body: '#8ac926', belly: '#d9f7a0', finC: '#5e9a1f', tailC: '#5e9a1f', len: 1.15, h: 0.6, tail: 'fork' };
 
 const STAGES = [
@@ -273,7 +289,7 @@ let reason = '';
 
 function newPlayer() {
   return { x: W / 2, y: H * 0.55, vx: 0, vy: 0, r: 8, dir: 1, phase: 0, lives: 3, invuln: 3, poison: 0, stun: 0,
-    hooked: null, netted: null, nox: 0, noy: 0, struggle: 0, netT: 0, score: 0, eaten: 0, stage: 0, surfT: 0, surfWarned: false, magnet: 0, boost: 0, coins: 0, powers: 0 };
+    hooked: null, netted: null, nox: 0, noy: 0, struggle: 0, netT: 0, score: 0, eaten: 0, stage: 0, surfT: 0, surfWarned: false, evolveT: 0, magnet: 0, boost: 0, coins: 0, powers: 0 };
 }
 
 function genDecor() {
@@ -456,6 +472,7 @@ function playerSpeed() { return (150 + P.r * 1.7) * (P.boost > 0 ? 1.65 : P.pois
 function updatePlayer(dt) {
   P.invuln = Math.max(0, P.invuln - dt);
   P.stun = Math.max(0, P.stun - dt);
+  P.evolveT = Math.max(0, P.evolveT - dt);
   if (P.poison > 0) {
     P.poison = Math.max(0, P.poison - dt);
     if (Math.random() < dt * 8) bubble(P.x + rand(-P.r, P.r), P.y - P.r * 0.5, P.r * rand(0.08, 0.18), 'rgba(160,230,60,0.8)');
@@ -502,7 +519,8 @@ function eat(i) {
   SFX.eat();
   const st = stageOf(P.r);
   if (st > P.stage) {
-    P.stage = st;
+    P.stage = st; P.evolveT = 1.4;
+    for (let k = 0; k < 24; k++) { const a = k / 24 * Math.PI * 2; parts.push({ k: 'b', x: P.x + Math.cos(a) * P.r, y: P.y + Math.sin(a) * P.r, vx: Math.cos(a) * 160, vy: Math.sin(a) * 160, r: P.r * 0.15, life: 1, max: 1, col: 'rgba(255,230,150,0.95)' }); }
     let msg = 'Büyüdün! Artık ' + STAGES[st].name + ' 🎉';
     if (P.lives < 5) { P.lives++; msg += '  +1 ❤️'; }
     banner(msg, 2400); SFX.stage();
@@ -1073,21 +1091,49 @@ function drawGenericFish(r, c, phase, o) {
   const rx = r * c.len, ry = r * c.h, wave = Math.sin(phase) * 0.22 * r;
   // kuyruk
   ctx.fillStyle = c.tailC || c.back;
-  const tx = -rx * 0.82, tl = r * 0.65, th = Math.max(ry * 0.95, r * 0.4);
+  const fin = c.fin || 1, tL = c.tailL || 1;
+  const tx = -rx * 0.82, tl = r * 0.65 * tL, th = Math.max(ry * 0.95, r * 0.4) * (0.75 + 0.25 * tL);
   ctx.beginPath(); ctx.moveTo(tx + r * 0.15, 0);
   ctx.lineTo(tx - tl, -th + wave);
   if (c.tail === 'fork') ctx.quadraticCurveTo(tx - tl * 0.55, wave * 0.5, tx - tl, th + wave);
   else ctx.quadraticCurveTo(tx - tl * 1.3, wave * 0.5, tx - tl, th + wave);
   ctx.closePath(); ctx.fill();
+  if (c.finEdge) { ctx.strokeStyle = c.finEdge; ctx.lineWidth = r * 0.05; ctx.stroke(); }
   // yüzgeçler
   ctx.fillStyle = c.finC || c.back;
-  ctx.beginPath(); ctx.moveTo(-rx * 0.5, -ry * 0.75); ctx.quadraticCurveTo(-rx * 0.05, -ry * 1.6 - Math.abs(wave) * 0.2, rx * 0.35, -ry * 0.8); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(-rx * 0.15, ry * 0.8); ctx.quadraticCurveTo(-rx * 0.35, ry * 1.4, -rx * 0.55, ry * 0.65); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-rx * 0.5, -ry * 0.75);
+  if (c.spikes) {
+    const n = 6;
+    for (let i = 1; i <= n; i++) {
+      const t = i / n, x = -rx * 0.5 + t * rx * 0.85, hgt = ry * (0.75 + 0.85 * fin * Math.sin(t * Math.PI * 0.9 + 0.2)) + Math.sin(phase + i) * r * 0.03;
+      ctx.lineTo(x - rx * 0.07, -hgt); ctx.lineTo(x, -ry * (0.8 + 0.25 * fin));
+    }
+    ctx.lineTo(rx * 0.35, -ry * 0.8);
+  } else ctx.quadraticCurveTo(-rx * 0.05, -ry * (1 + 0.6 * fin) - Math.abs(wave) * 0.2, rx * 0.35, -ry * 0.8);
+  ctx.closePath(); ctx.fill();
+  if (c.finEdge) { ctx.strokeStyle = c.finEdge; ctx.lineWidth = r * 0.04; ctx.stroke(); }
+  ctx.beginPath(); ctx.moveTo(-rx * 0.15, ry * 0.8); ctx.quadraticCurveTo(-rx * 0.35, ry * (0.8 + 0.6 * fin) + wave * 0.3 * (fin - 0.5), -rx * (0.45 + 0.1 * fin), ry * 0.65); ctx.closePath(); ctx.fill();
   // gövde
   const g = ctx.createLinearGradient(0, -ry, 0, ry);
   g.addColorStop(0, c.back); g.addColorStop(0.45, c.body); g.addColorStop(1, c.belly);
   ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
   // desenler
+  if (c.pstripes || c.scales) {
+    ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.clip();
+    if (c.scales) {
+      ctx.strokeStyle = 'rgba(80,20,0,0.18)'; ctx.lineWidth = r * 0.035;
+      const sc = r * 0.22;
+      for (let yy = -ry; yy < ry; yy += sc * 0.8) for (let xx = -rx * 0.6 + ((yy / sc) % 2 ? sc / 2 : 0); xx < rx * 0.35; xx += sc) {
+        ctx.beginPath(); ctx.arc(xx, yy, sc * 0.55, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+      }
+    }
+    const xs = c.pstripes === 1 ? [rx * 0.3] : c.pstripes === 2 ? [rx * 0.3, -rx * 0.25] : [];
+    for (const sx of xs) {
+      ctx.fillStyle = 'rgba(60,20,0,0.5)'; ctx.fillRect(sx - r * 0.13, -ry, r * 0.26, ry * 2);
+      ctx.fillStyle = '#fff8ec'; ctx.fillRect(sx - r * 0.09, -ry, r * 0.18, ry * 2);
+    }
+    ctx.restore();
+  }
   if (c.stripe || c.spots || c.band || c.lines) {
     ctx.save(); ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.clip();
     if (c.stripe) {
@@ -1117,8 +1163,22 @@ function drawGenericFish(r, c, phase, o) {
   ctx.beginPath(); ctx.ellipse(rx * 0.12, ry * 0.25, r * 0.28, r * 0.11, 0.6 + Math.sin(phase * 1.3) * 0.35, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha /= 0.85;
   // göz & ağız
-  const er = Math.max(r * 0.17, 1.4) * (o.player ? 1.35 : 1);
+  const er = Math.max(r * 0.17, 1.4) * (o.player ? (c.eye || 1.35) : 1);
   drawEye(rx * 0.55, -ry * 0.18, er, o.angry, o.player);
+  if (c.teeth && o.open) {
+    ctx.fillStyle = '#fff';
+    for (let i = 0; i < 3; i++) { const x = rx * (0.8 + i * 0.05); ctx.beginPath(); ctx.moveTo(x, ry * 0.02); ctx.lineTo(x + r * 0.03, ry * 0.2); ctx.lineTo(x + r * 0.06, ry * 0.02); ctx.fill(); }
+  }
+  if (c.crown) {
+    const cx = rx * 0.52, cy = -ry * 0.82, cw = r * 0.62, chh = r * 0.46;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-0.15);
+    const cg = ctx.createLinearGradient(0, -chh, 0, 0); cg.addColorStop(0, '#fff3a0'); cg.addColorStop(1, '#e0a100');
+    ctx.fillStyle = cg; ctx.strokeStyle = '#8a5a00'; ctx.lineWidth = r * 0.03;
+    ctx.beginPath(); ctx.moveTo(-cw / 2, 0); ctx.lineTo(-cw / 2, -chh * 0.6); ctx.lineTo(-cw / 4, -chh * 0.25); ctx.lineTo(0, -chh); ctx.lineTo(cw / 4, -chh * 0.25); ctx.lineTo(cw / 2, -chh * 0.6); ctx.lineTo(cw / 2, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e63946'; ctx.beginPath(); ctx.arc(0, -chh * 0.3, r * 0.05, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4cc9f0'; ctx.beginPath(); ctx.arc(-cw * 0.3, -chh * 0.15, r * 0.035, 0, Math.PI * 2); ctx.arc(cw * 0.3, -chh * 0.15, r * 0.035, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
   ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = Math.max(0.8, r * 0.05);
   ctx.beginPath();
   if (o.open) ctx.arc(rx * 0.9, ry * 0.12, r * 0.12, -0.5, Math.PI * 0.8);
@@ -1401,15 +1461,27 @@ function drawPlayer() {
   if (P.invuln > 0 && !P.hooked && !P.netted && Math.floor(T * 12) % 2 === 0) return;
   ctx.save(); ctx.translate(P.x, P.y);
   // parıltı
+  const st = stageOf(P.r);
+  if (st >= 5) {
+    ctx.save(); ctx.rotate(T * 0.4); ctx.fillStyle = 'rgba(255,230,120,0.12)';
+    for (let i = 0; i < 8; i++) { ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(P.r * 3.2, -P.r * 0.3); ctx.lineTo(P.r * 3.2, P.r * 0.3); ctx.closePath(); ctx.fill(); }
+    ctx.restore();
+  }
   const glow = ctx.createRadialGradient(0, 0, P.r * 0.5, 0, 0, P.r * 2.2);
-  glow.addColorStop(0, P.poison > 0 ? 'rgba(140,220,60,0.25)' : 'rgba(255,220,120,0.22)'); glow.addColorStop(1, 'rgba(255,220,120,0)');
+  glow.addColorStop(0, P.poison > 0 ? 'rgba(140,220,60,0.25)' : st >= 5 ? 'rgba(255,215,90,0.4)' : 'rgba(255,220,120,0.22)'); glow.addColorStop(1, 'rgba(255,220,120,0)');
   ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, P.r * 2.2, 0, Math.PI * 2); ctx.fill();
+  if (P.evolveT > 0) {
+    const k = 1 - P.evolveT / 1.4;
+    ctx.strokeStyle = 'rgba(255,245,200,' + (1 - k) + ')'; ctx.lineWidth = P.r * 0.2 * (1 - k);
+    ctx.beginPath(); ctx.arc(0, 0, P.r * (1.2 + k * 3.5), 0, Math.PI * 2); ctx.stroke();
+    ctx.scale(1 + Math.sin(k * Math.PI) * 0.3, 1 + Math.sin(k * Math.PI) * 0.3);
+  }
   ctx.scale(P.dir, 1);
   ctx.rotate(clamp(Math.atan2(P.vy, Math.abs(P.vx) + 1) * 0.5, -0.6, 0.6));
-  let col = PLAYER_COL;
+  let col = playerLook();
   if (P.poison > 0) {
     const t = Math.min(1, P.poison / 4);
-    col = {}; for (const k in PLAYER_COL) col[k] = typeof PLAYER_COL[k] === 'string' && PLAYER_COL[k][0] === '#' ? mix(PLAYER_COL[k], POISON_COL[k], t) : PLAYER_COL[k];
+    for (const k in POISON_COL) if (typeof col[k] === 'string' && col[k][0] === '#') col[k] = mix(col[k], POISON_COL[k], t);
   }
   if (P.stun > 0) ctx.rotate(Math.sin(T * 30) * 0.15);
   drawGenericFish(P.r, col, P.phase, { player: true, open: Math.sin(P.phase * 0.5) > 0.6 });
