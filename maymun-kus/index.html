@@ -123,6 +123,7 @@
     <div class="emoji">🐒🐦</div>
     <h1>Maymun ve Kuş</h1>
     <p>Hızlan, zıpla, gövdelerden sek. <b>Uçan kuşa değ, seni yukarı taşısın!</b></p>
+    <p>🧱 Duvara çarptığın an zıpla: karşı duvara fırlarsın. Zamanlamayı tutturdukça zincir devam eder!</p>
     <p>Çatlak dallara dikkat: üstüne basınca kırılır. 🧲 Mıknatıs altınları sana çeker. 🪙 Altınlarla maymununu geliştir.</p>
     <div class="stats">
       <div class="stat"><b id="menuBest">0</b><span>En iyi skor</span></div>
@@ -315,7 +316,7 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 
 // ---------- Oyun durumu ----------
 let state = 'menu';
-let m, floors, camY, bird, birdTimer, carry, breaking, seed = 0, magnetT = 0, magnetMax = 1, flyCoins = [], scrollSpeed, scrollTimer, frame, particles, popups;
+let m, floors, camY, bird, birdTimer, carry, breaking, seed = 0, magnetT = 0, magnetMax = 1, flyCoins = [], wallChain = 0, scrollSpeed, scrollTimer, frame, particles, popups;
 let score, comboScore, bananas, maxFloor, lastFloor, combo, bestCombo, shake, speedMsg;
 let best = store.get('mk_best', 0), bestFloor = store.get('mk_bestFloor', 0);
 let wallet = store.get('mk_coins', 0);
@@ -348,7 +349,7 @@ function resetGame() {
   seed = Math.floor(Math.random() * 1000);
   floors = [];
   bird = null; birdTimer = 60 * 6; carry = null; breaking = [];
-  magnetT = 0; flyCoins = [];
+  magnetT = 0; flyCoins = []; wallChain = 0;
   m = { x: W / 2, y: 0, vx: 0, vy: 0, ground: true, floor: 0, face: 1, coyote: 0, rot: 0, spin: 0, run: 0, squash: 0 };
   camY = -H + 70;
   scrollSpeed = 0; scrollTimer = 0; frame = 0;
@@ -373,7 +374,7 @@ function togglePause() {
   else if (state === 'pause') { state = 'play'; show('pause', false); }
 }
 function gameOver() {
-  endCombo();
+  endCombo(); endWallChain();
   state = 'over';
   sfx('over');
   const isBest = score > best;
@@ -461,7 +462,31 @@ function wallHit(dir) {
   m.vy = Math.max(-28, m.vy - kick);
   sfx('wall'); shake = 4;
   burst(dir > 0 ? L : R, m.y - 16, 6 + upg.wall * 2, ['#ffffff', '#ffe08a'], 2 + upg.wall * 0.4);
-  if (upg.wall >= 2) popups.push({ text: 'SEK!', x: dir > 0 ? L + 44 : R - 44, y: m.y - 30, t: 28 });
+  if (input.jumpQueued > 0) wallJump(dir);          // çarpmadan hemen önce basıldıysa
+  else { m.wallWin = 14; m.wallDir = dir; }         // ~0.23 sn içinde basarsa duvar zıplaması
+}
+
+function wallJump(dir) {
+  input.jumpQueued = 0; m.wallWin = 0;
+  m.vx = dir * MAXV; m.face = dir;
+  m.vy = Math.min(m.vy, -(17 + upg.wall * 0.5));
+  m.wallJ = true; m.spin = dir;
+  wallChain++;
+  sfx('big'); shake = 5;
+  burst(dir > 0 ? L : R, m.y - 16, 10 + Math.min(20, wallChain * 2), ['#ffe14d', '#ffffff', '#7fd3ff'], 3);
+  popups.push({ text: wallChain > 1 ? `DUVAR x${wallChain}` : 'DUVAR ZIPLAMASI!', x: dir > 0 ? L + 80 : R - 80, y: m.y - 40, t: 40 });
+}
+
+function endWallChain() {
+  if (wallChain >= 3) {
+    const pts = wallChain * wallChain * 5;
+    comboScore += pts;
+    const word = wallChain >= 15 ? 'DUVAR EFSANESİ!' : wallChain >= 8 ? 'DUVAR USTASI!' : 'DUVAR ZİNCİRİ!';
+    popups.push({ text: word, sub: `${wallChain} sekme · +${pts}`, t: 110, big: true });
+    sfx('combo');
+  }
+  wallChain = 0;
+  if (m) { m.wallWin = 0; }
 }
 
 function spawnBird() {
@@ -489,7 +514,7 @@ function updateBird() {
 }
 function startCarry() {
   bird.state = 'carry';
-  endCombo();
+  endCombo(); endWallChain(); m.wallJ = false;
   carry = { t: 0, dur: 80 + upg.bird * 20 };
   m.ground = false; m.spin = 0; m.rot = 0;
   sfx('bird');
@@ -512,15 +537,23 @@ function updateCarry() {
 function update() {
   frame++;
   const onG = m.ground;
-  const acc = onG ? 0.5 : 0.32;
+  let acc = onG ? 0.5 : 0.32;
+  // duvar zıplamasından sonra ters yöne basmak uçuşu bozmasın
+  if (m.wallJ && !onG && ((input.left && m.vx > 0) || (input.right && m.vx < 0))) acc = 0.04;
   if (input.left && !input.right) { m.vx -= acc; m.face = -1; }
   else if (input.right && !input.left) { m.vx += acc; m.face = 1; }
   else if (onG) { m.vx *= 0.82; if (Math.abs(m.vx) < 0.05) m.vx = 0; }
   else m.vx *= 0.99;
+  if (m.wallJ && !onG && m.vx) m.face = Math.sign(m.vx);
   m.vx = clamp(m.vx, -MAXV, MAXV);
 
   if (input.jumpQueued > 0) input.jumpQueued--;
   if (m.ground) m.coyote = 6; else if (m.coyote > 0) m.coyote--;
+
+  if (m.wallWin > 0) {
+    if (input.jumpQueued > 0 && !m.ground && !carry) wallJump(m.wallDir);
+    else if (--m.wallWin === 0) endWallChain();      // geç kaldı: zincir biter
+  }
 
   if (input.jumpQueued > 0 && m.coyote > 0 && !carry) {
     const sp = Math.abs(m.vx);
@@ -537,7 +570,7 @@ function update() {
     updateCarry();
   } else if (!m.ground) {
     m.vy += GRAV;
-    if (!input.jump && m.vy < -4) m.vy += 0.35; // kısa bas = kısa zıplama
+    if (!input.jump && !m.wallJ && m.vy < -4) m.vy += 0.35; // kısa bas = kısa zıplama
     m.vy = Math.min(m.vy, 16);
     m.y += m.vy;
   }
@@ -566,6 +599,7 @@ function update() {
       if (!p) continue;
       if (!p.broken && prevY <= p.y && m.y >= p.y && m.x >= p.x - 6 && m.x <= p.x + p.w + 6) {
         m.y = p.y; m.vy = 0; m.ground = true; m.floor = i; m.spin = 0; m.rot = 0;
+        m.wallJ = false; if (wallChain) endWallChain(); m.wallWin = 0;
         m.squash = 0.3;
         if (i !== lastFloor) landed(i);
         if (p.fragile && !p.crack) { p.crack = 1; breaking.push(p); sfx('crack'); }
@@ -661,6 +695,7 @@ function update() {
     camY -= scrollSpeed;
   }
 
+  if (wallChain > 0) maxFloor = Math.max(maxFloor, Math.floor(-m.y / GAP));  // duvar zincirinde yükseklik anında sayılır
   score = maxFloor * 10 + comboScore + bananas * 20;
 
   // parçacık/popup
@@ -1051,6 +1086,12 @@ function drawHUD() {
     ctx.restore();
     txt(`${combo.jumps} zıplama`, W / 2, 116, 12, '#fff');
   }
+  if (wallChain > 0) {
+    const pulse = 1 + Math.sin(frame * 0.3) * 0.06;
+    ctx.save(); ctx.translate(W / 2, combo.active ? 140 : 92); ctx.scale(pulse, pulse);
+    txt(`🧱 DUVAR x${wallChain}`, 0, 0, 20, '#7fd3ff');
+    ctx.restore();
+  }
   // saat simgesi: kayma hızı
   if (scrollSpeed > 0) {
     const lvl = Math.round((scrollSpeed - 0.7) / 0.45) + 1;
@@ -1106,6 +1147,13 @@ function draw() {
     ctx.beginPath(); ctx.arc(m.x, m.y - camY - 17, 34 + Math.sin(frame * 0.2) * 3, 0, 7); ctx.stroke();
     ctx.setLineDash([]);
   }
+  if (m.wallWin > 0 && state === 'play') {
+    const wx = m.wallDir > 0 ? L - 8 : R, a = m.wallWin / 14;
+    const g = ctx.createLinearGradient(wx, 0, wx + 8, 0);
+    g.addColorStop(m.wallDir > 0 ? 0 : 1, 'rgba(255,225,77,0)'); g.addColorStop(m.wallDir > 0 ? 1 : 0, `rgba(255,225,77,${0.9 * a})`);
+    ctx.fillStyle = g; ctx.fillRect(wx, m.y - camY - 70, 8, 90);
+    txt('ZIPLA!', m.wallDir > 0 ? L + 40 : R - 40, m.y - camY - 52, 15, `rgba(255,225,77,${a})`);
+  }
   for (const c of flyCoins) drawCoin(c.x, c.y - camY, c.k);
   drawMonkey();
   drawBird();
@@ -1140,7 +1188,7 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // test kancası
-window.__maymun = { floor: i => getFloor(i), get magnetT() { return magnetT; }, get flyN() { return flyCoins.length; }, get bird() { return bird; }, get carry() { return carry; }, get breaking() { return breaking; }, upg, get wallet() { return wallet; }, get state() { return state; }, get m() { return m; }, get score() { return score; }, get maxFloor() { return maxFloor; }, start: startGame };
+window.__maymun = { get wallChain() { return wallChain; }, floor: i => getFloor(i), get magnetT() { return magnetT; }, get flyN() { return flyCoins.length; }, get bird() { return bird; }, get carry() { return carry; }, get breaking() { return breaking; }, upg, get wallet() { return wallet; }, get state() { return state; }, get m() { return m; }, get score() { return score; }, get maxFloor() { return maxFloor; }, start: startGame };
 })();
 </script>
 </body>
