@@ -293,7 +293,7 @@ function reset() {
   P = newPlayer();
   fishes = []; trash = []; hooks = []; nets = []; parts = []; gulls = []; items = [];
   cam.x = P.x; cam.y = P.y; cam.zoom = targetZoom();
-  for (let i = 0; i < 60 && fishLoad() < 30; i++) spawnFish(true);
+  for (let i = 0; i < 120 && fishLoad() < 55; i++) spawnFish(true);
   for (let i = 0; i < 4; i++) spawnJelly(true);
   for (let i = 0; i < 6; i++) {
     const x = clamp(P.x + rand(-900, 900), 60, W - 60);
@@ -333,7 +333,7 @@ function updateCamera(dt) {
 
 // ---------- doğma ----------
 function spawnPos(initial) {
-  const v = viewRect(), reach = Math.max(400, v.w * 0.6);
+  const v = viewRect(), reach = Math.max(220, v.w * 0.3);
   let x, y;
   for (let i = 0; i < 25; i++) {
     x = clamp(rand(v.x0 - reach, v.x1 + reach), 60, W - 60);
@@ -343,7 +343,7 @@ function spawnPos(initial) {
   return { x, y };
 }
 function fishLoad() { let n = 0; for (const f of fishes) if (f.sp !== 'jelly' && !f.netted) n += f.school ? 0.25 : 1; return n; }
-function farAway(f) { const v = viewRect(); return Math.abs(f.x - cam.x) > v.w * 1.6 + 600 || Math.abs(f.y - cam.y) > v.h * 1.6 + 500; }
+function farAway(f) { const v = viewRect(); return Math.abs(f.x - cam.x) > v.w * 1.1 + 350 || Math.abs(f.y - cam.y) > v.h * 1.1 + 300; }
 function makeFish(sp, x, y, r, wa) {
   const c = SPECIES[sp];
   return { sp, x, y, r: Math.max(4, r), vx: Math.cos(wa) * 30, vy: 0, dir: Math.cos(wa) >= 0 ? 1 : -1, phase: rand(0, 6), seed: Math.random() * 100,
@@ -353,12 +353,12 @@ function makeFish(sp, x, y, r, wa) {
 function spawnFish(initial) {
   const roll = Math.random();
   let sp, r, danger;
-  if (roll < 0.14) {
+  if (roll < 0.1) {
     // her zaman dolaşan gerçek dev avcılar
     sp = wpick({ kopek: 1.2, lagos: 0.8, barakuda: 0.8, vatoz: 0.5, orkinos: 1, kilic: 0.8, ahtapot: 0.6, murena: 0.6, fener: 0.5 });
     const z = SPECIES[sp].sz; r = rand(z[0], z[1]);
   } else {
-    const wantDanger = roll < 0.14 + (P.r < 12 ? 0.16 : 0.24);
+    const wantDanger = roll < 0.1 + (P.r < 12 ? 0.14 : 0.22);
     const target = P.r * (wantDanger ? rand(1.2, 2.4) : rand(0.35, 0.85));
     const opts = {};
     for (const k in SPECIES) { const z = SPECIES[k].sz; if (SPECIES[k].w && z[0] <= target * 1.25 && z[1] >= target * 0.8) opts[k] = SPECIES[k].w; }
@@ -377,7 +377,7 @@ function spawnFish(initial) {
   const wa = (Math.random() < 0.5 ? 0 : Math.PI) + rand(-0.3, 0.3);
   if (SPECIES[sp].school) {
     const school = { wa, wt: rand(3, 6) };
-    const n = 3 + (Math.random() * 3 | 0), rr = r;
+    const n = 4 + (Math.random() * 4 | 0), rr = r;
     for (let i = 0; i < n; i++) {
       const f = makeFish(sp, clamp(pos.x + rand(-1, 1) * rr * 5, 30, W - 30), clamp(pos.y + rand(-1, 1) * rr * 3, 80, seabedY(pos.x) - 30), rr * rand(0.85, 1.15), wa);
       f.school = school; fishes.push(f);
@@ -783,9 +783,9 @@ function update(dt) {
   let jellies = 0;
   for (const f of fishes) if (f.sp === 'jelly') jellies++;
   if (spawnT <= 0) {
-    spawnT = 0.2;
-    if (normal < 34) spawnFish(false);
-    else if (jellies < 4 + st * 0.5) spawnJelly(false);
+    spawnT = 0.1;
+    if (normal < 55) spawnFish(false);
+    else if (jellies < 6 + st * 0.5) spawnJelly(false);
   }
   for (let i = fishes.length - 1; i >= 0; i--) {
     const f = fishes[i];
