@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Top Yağmuru</title>
+<meta name="description" content="Tek nişanla onlarca top fırlat, sayılı kutuları erit. Kutular her tur bir sıra iner; en alta ulaşmadan hepsini kır!">
+<meta name="theme-color" content="#14112e">
+<style>
+  :root {
+    --bg: #14112e;
+    --panel: rgba(12, 10, 32, 0.86);
+    --accent: #ffd23f;
+    --accent-dark: #c9a018;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+  canvas { display: block; position: fixed; inset: 0; touch-action: none; }
+
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 2;
+    display: flex; align-items: center; gap: 10px;
+    padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+    font-weight: 800;
+  }
+  #hud .score { flex: 1 1 auto; display: flex; align-items: baseline; gap: 8px; }
+  #hud .score b { font-size: 30px; line-height: 1; letter-spacing: -.02em; }
+  #hud .score span, #hud .best { font-size: 13px; color: #b8b2e6; font-weight: 700; }
+  #hud .best b { color: var(--accent); font-size: 15px; }
+  #hud button {
+    border: 0; border-radius: 10px; width: 38px; height: 34px; flex: 0 0 auto;
+    background: rgba(255,255,255,0.12); color: #fff; font-size: 16px; cursor: pointer;
+  }
+
+  #bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 2;
+    display: flex; justify-content: center; gap: 10px; flex-wrap: wrap;
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom));
+    pointer-events: none; min-height: 62px;
+  }
+  .pw {
+    pointer-events: auto; position: relative;
+    display: flex; align-items: center; gap: 6px;
+    min-height: 44px; padding: 6px 16px 6px 10px; border-radius: 999px;
+    border: 2px solid rgba(255,255,255,0.2); background: var(--panel); color: #fff;
+    font: 800 14px system-ui, sans-serif; cursor: pointer;
+    transition: transform .12s, border-color .12s, background .12s;
+  }
+  .pw svg { width: 26px; height: 26px; flex: 0 0 auto; }
+  .pw b { position: absolute; top: -7px; right: -5px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #fff; color: #111; font-size: 12px; line-height: 20px; text-align: center; }
+  .pw.on { border-color: #ff6b2c; background: rgba(255,107,44,0.32); transform: translateY(-4px); box-shadow: 0 0 18px #ff6b2c; }
+  .pw.speed { border-color: rgba(255,210,63,0.6); }
+  .pw.pop { animation: pop .45s; }
+  @keyframes pop { 30% { transform: scale(1.25); } }
+
+  #toast {
+    position: fixed; left: 50%; top: 40%; z-index: 3;
+    transform: translate(-50%, -50%) scale(.6); opacity: 0; transition: .2s;
+    padding: 10px 22px; border-radius: 14px; background: var(--panel);
+    font-size: 26px; font-weight: 900; color: var(--accent); pointer-events: none; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+  #overlay {
+    position: fixed; inset: 0; z-index: 5;
+    display: flex; align-items: center; justify-content: center; padding: 16px;
+    background: rgba(8, 6, 22, 0.62); backdrop-filter: blur(3px);
+  }
+  #overlay.hidden { display: none; }
+  .card {
+    width: 100%; max-width: 400px; max-height: 92vh; overflow-y: auto;
+    background: linear-gradient(165deg, #2c2470, #17123c);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 22px;
+    padding: 24px 22px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.5);
+  }
+  .card h1 { margin: 2px 0 6px; font-size: 38px; line-height: 1.05; letter-spacing: -.02em; }
+  .card h1 span { color: var(--accent); }
+  .card h2 { margin: 2px 0 8px; font-size: 28px; }
+  .card p { margin: 8px 0; line-height: 1.45; font-size: 15px; color: #d9d4f7; }
+  .big { font-size: 64px; font-weight: 900; line-height: 1; color: var(--accent); margin: 6px 0; }
+  .how { text-align: left; font-size: 14px; color: #d9d4f7; margin: 14px 0 0; padding-left: 20px; line-height: 1.55; }
+  .btns { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; }
+  .btn {
+    border: 0; border-radius: 14px; padding: 14px 16px; cursor: pointer;
+    font-size: 18px; font-weight: 900; color: #2a1f00; background: var(--accent);
+    box-shadow: 0 4px 0 var(--accent-dark);
+  }
+  .btn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--accent-dark); }
+  .btn.alt { background: rgba(255,255,255,0.14); color: #fff; box-shadow: 0 4px 0 rgba(0,0,0,.25); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="score"><span>Tur</span><b id="turnTxt">1</b></div>
+  <div class="best">En iyi <b id="bestTxt">0</b></div>
+  <button id="soundBtn" aria-label="Ses">🔊</button>
+  <button id="menuBtn" aria-label="Duraklat">⏸</button>
+</div>
+<div id="bar"></div>
+<div id="toast"></div>
+<div id="overlay"><div class="card" id="card"></div></div>
+
+<script>
+'use strict';
+{
+// =============================================================
+//  Sabitler
+// =============================================================
+const COLS = 7, ROWS = 9, CELL = 90;
+const BW = COLS * CELL;                 // tahta genişliği
+const FLOOR = ROWS * CELL + 46;         // topların durduğu çizgi
+const BH = FLOOR + 30;                  // tahta yüksekliği
+const BR = 9;                           // top yarıçapı
+const SPEED = 1150;                     // top hızı (birim/sn)
+const GAP = 4;                          // kutular arası boşluk
+const TOKEN_R = 20;
+const SUB = 1 / 600;                    // fizik adımı
+const LAUNCH_GAP = 0.055;               // toplar arası süre
+
+const SVG = {
+  fire: '<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z" fill="#ff6b2c"/><path d="M12 12c1 2 3 3 3 5a3 3 0 0 1-6 0c0-2 2-3 3-5z" fill="#ffd23f"/>',
+  bomb: '<circle cx="11" cy="14" r="7" fill="#2b2b33" stroke="#ffd23f" stroke-width="1.5"/><path d="M15 8l3-3" stroke="#c9a37a" stroke-width="2" stroke-linecap="round"/><circle cx="19" cy="4" r="2" fill="#ffd23f"/><circle cx="8.5" cy="11.5" r="1.8" fill="#fff" opacity=".6"/>',
+  speed: '<path d="M3 5l8 7-8 7zM12 5l8 7-8 7z" fill="#ffd23f"/>',
+  recall: '<path d="M12 3v12M6 10l6 6 6-6" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 20h16" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>',
+};
+const icons = {};
+for (const k of ['fire', 'bomb']) {
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${SVG[k]}</svg>`);
+  icons[k] = img;
+}
+
+// =============================================================
+//  Kayıt
+// =============================================================
+const KEY = 'top-yagmuru-v1';
+let saved = { best: 0, muted: false, game: null };
+try { const raw = localStorage.getItem(KEY); if (raw) saved = Object.assign(saved, JSON.parse(raw)); } catch (e) {}
+function persist() { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} }
+
+// =============================================================
+//  Oyun durumu
+// =============================================================
+// Hücre: { r, c, kind: 'block'|'plus'|'bomb'|'laser'|'fire', hp, max, dir, used, hitT, slide }
+let G = null;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const irnd = (a, b) => Math.floor(rnd(a, b + 1));
+
+function newGame(store = true) {
+  G = {
+    turn: 1, balls: 1, launchX: BW / 2, cells: [], fire: 0,
+    phase: 'aim',        // aim | fly | shift | over
+    flying: [], queue: 0, launchT: 0, angle: 0, firstLand: null, pending: 0,
+    fireActive: false, armedFire: false, speed: 1, flyT: 0,
+  };
+  spawnRow();
+  G.cells.forEach(c => c.slide = 0);
+  if (store) saveGame();
+}
+
+function spawnRow() {
+  const t = G.turn;
+  const cols = [0, 1, 2, 3, 4, 5, 6].sort(() => Math.random() - 0.5);
+  const maxBlocks = Math.min(6, 2 + Math.floor(t / 6));
+  const k = irnd(Math.min(2, maxBlocks), maxBlocks);
+  let i = 0;
+  for (; i < k; i++) {
+    const strong = t > 8 && Math.random() < 0.28;
+    const hp = strong ? t * 2 : t;
+    G.cells.push({ r: 1, c: cols[i], kind: 'block', hp, max: hp, hitT: -9, slide: 1 });
+  }
+  G.cells.push({ r: 1, c: cols[i++], kind: 'plus', slide: 1 });
+  const extras = [];
+  if (t > 3 && Math.random() < 0.16) extras.push('bomb');
+  if (t > 5 && Math.random() < 0.2) extras.push('laser');
+  if (t > 4 && Math.random() < 0.1) extras.push('fire');
+  for (const e of extras) {
+    if (i >= 7) break;
+    G.cells.push({ r: 1, c: cols[i++], kind: e, dir: Math.random() < 0.5 ? 'h' : 'v', used: false, slide: 1 });
+  }
+}
+
+function saveGame() {
+  if (!G || G.phase === 'over') { saved.game = null; persist(); return; }
+  saved.game = { turn: G.turn, balls: G.balls, launchX: G.launchX, fire: G.fire,
+    cells: G.cells.map(c => ({ r: c.r, c: c.c, kind: c.kind, hp: c.hp, max: c.max, dir: c.dir })) };
+  persist();
+}
+function loadGame(d) {
+  newGame(false);
+  Object.assign(G, { turn: d.turn, balls: d.balls, launchX: d.launchX, fire: d.fire || 0 });
+  G.cells = d.cells.map(c => Object.assign({ hitT: -9, slide: 0, used: false }, c));
+}
+
+const cellRect = c => ({ x: c.c * CELL + GAP, y: c.r * CELL + GAP, w: CELL - GAP * 2, h: CELL - GAP * 2 });
+const cellCenter = c => ({ x: c.c * CELL + CELL / 2, y: c.r * CELL + CELL / 2 });
+
+// =============================================================
+//  Fizik
+// =============================================================
+function damage(cell, n, fromX, fromY) {
+  if (cell.kind !== 'block' || cell.hp <= 0) return;
+  cell.hp -= n; cell.hitT = now();
+  if (cell.hp <= 0) {
+    cell.hp = 0; cell.dead = true;
+    const p = cellCenter(cell);
+    burst(p.x, p.y, blockColor(cell), 16, 260);
+    sfx.break();
+  } else sfx.hit();
+}
+
+function explode(cell) {
+  cell.dead = true;
+  const p = cellCenter(cell);
+  for (const o of G.cells) if (o !== cell && !o.dead && Math.abs(o.r - cell.r) <= 1 && Math.abs(o.c - cell.c) <= 1) damage(o, G.balls);
+  waves.push({ x: p.x, y: p.y, t: 0, r: CELL * 1.6, color: '#ffd23f' });
+  burst(p.x, p.y, '#ffd23f', 30, 420); burst(p.x, p.y, '#ff6b2c', 20, 300);
+  shake(12); sfx.boom();
+}
+
+function fireLaser(cell) {
+  cell.used = true; cell.flash = now();
+  beams.push({ r: cell.r, c: cell.c, dir: cell.dir, t: 0 });
+  for (const o of G.cells) if (!o.dead && o.kind === 'block' && (cell.dir === 'h' ? o.r === cell.r : o.c === cell.c)) damage(o, 1);
+  sfx.laser();
+}
+
+function stepBall(b, dt) {
+  b.x += b.vx * dt; b.y += b.vy * dt;
+  // duvarlar
+  if (b.x < BR) { b.x = BR; b.vx = Math.abs(b.vx); }
+  if (b.x > BW - BR) { b.x = BW - BR; b.vx = -Math.abs(b.vx); }
+  if (b.y < BR) { b.y = BR; b.vy = Math.abs(b.vy); }
+  // zemin
+  if (b.y >= FLOOR - BR && b.vy > 0) {
+    b.y = FLOOR - BR; b.landed = true;
+    if (G.firstLand === null) G.firstLand = Math.max(BR, Math.min(BW - BR, b.x));
+    return;
+  }
+  // yakındaki hücreler
+  const c0 = Math.floor(b.x / CELL), r0 = Math.floor(b.y / CELL);
+  for (const cell of G.cells) {
+    if (cell.dead || Math.abs(cell.c - c0) > 1 || Math.abs(cell.r - r0) > 1) continue;
+    if (cell.kind === 'block') {
+      const R = cellRect(cell);
+      const cx = Math.max(R.x, Math.min(b.x, R.x + R.w)), cy = Math.max(R.y, Math.min(b.y, R.y + R.h));
+      let dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy);
+      if (d >= BR) continue;
+      let nx, ny;
+      if (d > 1e-6) { nx = dx / d; ny = dy / d; }
+      else { // merkez içeride: hızın tersine it
+        const sp = Math.hypot(b.vx, b.vy); nx = -b.vx / sp; ny = -b.vy / sp; d = 0;
+      }
+      b.x = cx + nx * BR; b.y = cy + ny * BR;
+      const vn = b.vx * nx + b.vy * ny;
+      if (vn < 0) {
+        b.vx -= 2 * vn * nx; b.vy -= 2 * vn * ny;
+        damage(cell, G.fireActive ? 2 : 1);
+      }
+    } else {
+      const p = cellCenter(cell);
+      const inside = Math.hypot(b.x - p.x, b.y - p.y) < BR + TOKEN_R;
+      if (!inside) { if (b.touch === cell) b.touch = null; continue; }
+      if (b.touch === cell) continue;
+      b.touch = cell;
+      if (cell.kind === 'plus') { cell.dead = true; G.pending++; floater(p.x, p.y, '+1', '#5dffa0'); burst(p.x, p.y, '#5dffa0', 12, 180); sfx.plus(); }
+      else if (cell.kind === 'fire') { cell.dead = true; G.fire++; floater(p.x, p.y, '+ Ateş Topu', '#ff8a4c'); burst(p.x, p.y, '#ff6b2c', 14, 200); sfx.plus(); renderBar('fire'); }
+      else if (cell.kind === 'bomb') explode(cell);
+      else if (cell.kind === 'laser') fireLaser(cell);
+    }
+  }
+  // neredeyse yatay giden topu biraz eğ
+  const sp = Math.hypot(b.vx, b.vy);
+  if (Math.abs(b.vy) < sp * 0.12) { b.vy = (b.vy < 0 ? -1 : 1) * sp * 0.12; const k = Math.sqrt(sp * sp - b.vy * b.vy); b.vx = Math.sign(b.vx || 1) * k; }
+}
+
+function launch(angle) {
+  G.phase = 'fly'; G.angle = angle; G.queue = G.balls; G.launchT = 0; G.firstLand = null;
+  G.flying = []; G.pending = 0; G.speed = 1; G.flyT = 0; G.speedShown = false;
+  G.fireActive = G.armedFire; G.armedFire = false;
+  if (G.fireActive) { G.fire--; sfx.fire(); }
+  renderBar();
+}
+
+function recall() {
+  if (G.phase !== 'fly') return;
+  G.queue = 0;
+  for (const b of G.flying) if (!b.landed) { b.landed = true; b.y = FLOOR - BR; }
+  if (G.firstLand === null) G.firstLand = G.launchX;
+}
+
+function update(dt) {
+  if (G.phase === 'fly') {
+    G.flyT += dt;
+    const steps = Math.round(dt / SUB) * G.speed;
+    for (let s = 0; s < steps; s++) {
+      if (G.queue > 0) {
+        G.launchT -= SUB;
+        if (G.launchT <= 0) {
+          G.flying.push({ x: G.launchX, y: FLOOR - BR - 1, vx: Math.cos(G.angle) * SPEED, vy: Math.sin(G.angle) * SPEED, landed: false, touch: null });
+          G.queue--; G.launchT = LAUNCH_GAP; if (G.queue % 3 === 0) sfx.shoot();
+        }
+      }
+      for (const b of G.flying) if (!b.landed) stepBall(b, SUB);
+    }
+    G.cells = G.cells.filter(c => !c.dead);   // kırılanları temizle
+    // yere inen topları ilk inen topun yanına kaydır
+    if (G.firstLand !== null) for (const b of G.flying) if (b.landed) b.x += (G.firstLand - b.x) * Math.min(1, dt * 12);
+    if (G.queue === 0 && G.flying.every(b => b.landed)) endTurn();
+    if (G.flyT > 3 && !G.speedShown) { G.speedShown = true; renderBar(); }
+  } else if (G.phase === 'shift') {
+    let done = true;
+    for (const c of G.cells) { c.slide = Math.max(0, c.slide - dt * 4.5); if (c.slide > 0) done = false; }
+    if (done) {
+      G.phase = 'aim';
+      if (G.cells.some(c => c.kind === 'block' && c.r >= ROWS - 1)) gameOver();
+      else saveGame();
+      renderBar();
+    }
+  }
+}
+
+function endTurn() {
+  G.launchX = G.firstLand ?? G.launchX;
+  G.balls += G.pending;
+  if (G.pending) toast(`+${G.pending} top`);
+  G.flying = []; G.fireActive = false;
+  // kullanılmış lazerler kaybolur
+  G.cells = G.cells.filter(c => !c.dead && !(c.kind === 'laser' && c.used));
+  G.turn++;
+  // aşağı kaydır, alta inen hediyeler kaybolur
+  for (const c of G.cells) { c.r++; c.slide = 1; }
+  G.cells = G.cells.filter(c => c.kind === 'block' || c.r < ROWS - 1);
+  spawnRow();
+  G.phase = 'shift';
+  if (G.turn > saved.best) { saved.best = G.turn; persist(); }
+  updateHud();
+  sfx.turn();
+}
+
+function gameOver() {
+  G.phase = 'over';
+  saved.game = null; persist();
+  sfx.over(); shake(14);
+  setTimeout(() => showOverlay(`
+    <h2>Kutular indi!</h2>
+    <p>Ulaştığın tur</p>
+    <div class="big">${G.turn}</div>
+    <p>En iyi: <b>${saved.best}</b> · Top sayısı: <b>${G.balls}</b></p>
+    <div class="btns"><button class="btn" id="againBtn">Yeniden oyna</button></div>`, () => {
+      $('againBtn').onclick = () => { hideOverlay(); newGame(); updateHud(); renderBar(); };
+    }), 700);
+}
+
+// =============================================================
+//  Nişan
+// =============================================================
+let aim = null;
+function aimAngle() {
+  if (!aim) return null;
+  const dx = aim.sx - aim.cx, dy = aim.sy - aim.cy;
+  if (Math.hypot(dx, dy) < 14) return null;
+  let a = Math.atan2(dy, dx);              // sapan: çektiğin yönün tersi
+  if (a > 0) a = a > Math.PI / 2 ? -Math.PI + 0.13 : -0.13;   // aşağıyı engelle
+  return Math.max(-Math.PI + 0.13, Math.min(-0.13, a));
+}
+
+// Nişan çizgisi: ilk çarpmaya kadar + bir sekme
+function aimPath(a) {
+  const pts = [[G.launchX, FLOOR - BR]];
+  let x = G.launchX, y = FLOOR - BR, vx = Math.cos(a), vy = Math.sin(a);
+  let bounces = 0, len = 0;
+  while (len < 1400 && bounces < 2) {
+    x += vx * 3; y += vy * 3; len += 3;
+    let hit = false;
+    if (x < BR || x > BW - BR) { vx = -vx; hit = true; }
+    if (y < BR) { vy = -vy; hit = true; }
+    if (y > FLOOR) break;
+    for (const c of G.cells) {
+      if (c.kind !== 'block' || c.dead) continue;
+      const R = cellRect(c);
+      if (x > R.x - BR && x < R.x + R.w + BR && y > R.y - BR && y < R.y + R.h + BR) {
+        const ox = Math.min(x - (R.x - BR), R.x + R.w + BR - x), oy = Math.min(y - (R.y - BR), R.y + R.h + BR - y);
+        if (ox < oy) vx = -vx; else vy = -vy;
+        hit = true; break;
+      }
+    }
+    if (hit) { pts.push([x, y]); bounces++; if (bounces === 1) len = Math.max(len, 1400 - 160); }
+  }
+  pts.push([x, y]);
+  return pts;
+}
+
+// =============================================================
+//  Ekran ve girdi
+// =============================================================
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+const now = () => performance.now() / 1000;
+let VW = 0, VH = 0, DPR = 1, scale = 1, ox = 0, oy = 0;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  VW = window.innerWidth; VH = window.innerHeight;
+  cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
+  cv.style.width = VW + 'px'; cv.style.height = VH + 'px';
+  const top = $('hud').offsetHeight + 4, bottom = $('bar').offsetHeight + 4;
+  const aw = VW - 16, ah = VH - top - bottom;
+  scale = Math.min(aw / BW, ah / BH);
+  ox = (VW - BW * scale) / 2; oy = top + (ah - BH * scale) / 2;
+}
+window.addEventListener('resize', resize);
+const toBoard = e => ({ x: (e.clientX - ox) / scale, y: (e.clientY - oy) / scale });
+const canAim = () => G && G.phase === 'aim' && $('overlay').classList.contains('hidden');
+
+cv.addEventListener('pointerdown', e => {
+  if (!canAim()) return;
+  audio();
+  const p = toBoard(e);
+  aim = { sx: p.x, sy: p.y, cx: p.x, cy: p.y, id: e.pointerId };
+  try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+});
+cv.addEventListener('pointermove', e => { if (aim && e.pointerId === aim.id) { const p = toBoard(e); aim.cx = p.x; aim.cy = p.y; } });
+cv.addEventListener('pointerup', e => {
+  if (!aim || e.pointerId !== aim.id) return;
+  const a = aimAngle(); aim = null;
+  if (a !== null && canAim()) launch(a);
+});
+cv.addEventListener('pointercancel', () => { aim = null; });
+
+// =============================================================
+//  Arayüz
+// =============================================================
+function updateHud() { $('turnTxt').textContent = G.turn; $('bestTxt').textContent = saved.best; }
+let toastTimer = 0;
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 900); }
+function showOverlay(html, bind) { $('card').innerHTML = html; $('overlay').classList.remove('hidden'); bind && bind(); }
+function hideOverlay() { $('overlay').classList.add('hidden'); }
+
+function renderBar(pop) {
+  const bar = $('bar'); let html = '';
+  if (G.phase === 'fly') {
+    if (G.flyT > 3) html += `<button class="pw speed" id="speedBtn"><svg viewBox="0 0 24 24">${SVG.speed}</svg>${G.speed > 1 ? 'Daha hızlı' : 'Hızlandır'}</button>`;
+    html += `<button class="pw" id="recallBtn"><svg viewBox="0 0 24 24">${SVG.recall}</svg>Topları topla</button>`;
+  } else if (G.fire > 0 || G.armedFire) {
+    html += `<button class="pw${G.armedFire ? ' on' : ''}${pop === 'fire' ? ' pop' : ''}" id="fireBtn" ${G.phase === 'aim' ? '' : 'disabled'}><svg viewBox="0 0 24 24">${SVG.fire}</svg>Ateş Topu<b>${G.fire}</b></button>`;
+  }
+  bar.innerHTML = html;
+  const sb = $('speedBtn'); if (sb) sb.onclick = () => { G.speed = G.speed === 1 ? 2 : 4; renderBar(); };
+  const rb = $('recallBtn'); if (rb) rb.onclick = recall;
+  const fb = $('fireBtn'); if (fb) fb.onclick = () => { if (!canAim()) return; G.armedFire = !G.armedFire; if (G.armedFire) toast('Bu atışta her çarpış 2 hasar!'); renderBar(); };
+}
+
+function startScreen() {
+  const cont = saved.game;
+  showOverlay(`
+    <h1>Top <span>Yağmuru</span></h1>
+    <p>Tek nişanla bütün toplarını fırlat, sayılı kutuları erit.</p>
+    <ul class="how">
+      <li>Ekrana dokun, parmağını <b>aşağı çek</b>, bırak. Toplar ters yöne fırlar.</li>
+      <li>Her çarpış kutunun sayısını 1 düşürür. 0 olunca kutu patlar.</li>
+      <li><b style="color:#5dffa0">+1</b> halkalarına değ, top sayın artsın.</li>
+      <li><b style="color:#ffd23f">Bomba</b> çevresini, <b style="color:#4cf0ff">lazer</b> bütün sırayı vurur. <b style="color:#ff8a4c">Ateş topu</b>nu topla, istediğin atışta kullan.</li>
+      <li>Kutular her tur bir sıra iner. En alta ulaşırsa oyun biter.</li>
+    </ul>
+    <div class="btns">
+      ${cont ? `<button class="btn" id="contBtn">Devam et (${cont.turn}. tur)</button>` : ''}
+      <button class="btn${cont ? ' alt' : ''}" id="newBtn">Yeni oyun</button>
+    </div>`, () => {
+      if (cont) $('contBtn').onclick = () => { audio(); loadGame(cont); hideOverlay(); updateHud(); renderBar(); };
+      $('newBtn').onclick = () => { audio(); newGame(); hideOverlay(); updateHud(); renderBar(); };
+    });
+}
+
+$('menuBtn').onclick = () => {
+  if (!G || G.phase === 'over') return;
+  showOverlay(`
+    <h2>Duraklatıldı</h2>
+    <p>${G.turn}. tur · ${G.balls} top</p>
+    <div class="btns">
+      <button class="btn" id="resumeBtn">Devam et</button>
+      <button class="btn alt" id="restartBtn">Baştan başla</button>
+    </div>`, () => {
+      $('resumeBtn').onclick = hideOverlay;
+      $('restartBtn').onclick = () => { hideOverlay(); newGame(); updateHud(); renderBar(); };
+    });
+};
+let muted = !!saved.muted;
+function syncSound() { $('soundBtn').textContent = muted ? '🔇' : '🔊'; }
+$('soundBtn').onclick = () => { muted = !muted; saved.muted = muted; persist(); syncSound(); };
+syncSound();
+
+// =============================================================
+//  Ses
+// =============================================================
+let actx = null;
+function audio() {
+  if (muted) return null;
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; } }
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+const lastT = {};
+function tone(f, d, v, type = 'sine', slide = 0, key = '', gap = 30) {
+  const a = audio(); if (!a) return;
+  if (key) { const t = performance.now(); if (lastT[key] && t - lastT[key] < gap) return; lastT[key] = t; }
+  const t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f * slide), t + d);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + d + 0.02);
+}
+let pitch = 0;
+const sfx = {
+  hit: () => { tone(500 + (pitch++ % 24) * 22, 0.05, 0.05, 'triangle', 0, 'hit', 18); },
+  break: () => { tone(260, 0.18, 0.16, 'square', 0.4, 'break', 40); tone(900, 0.1, 0.06, 'triangle', 1.6); },
+  plus: () => [784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.1, 0.12, 'triangle'), i * 50)),
+  boom: () => { tone(80, 0.5, 0.4, 'sawtooth', 0.3); tone(200, 0.25, 0.2, 'square', 0.4); },
+  laser: () => tone(1400, 0.15, 0.08, 'sawtooth', 0.3, 'laser', 60),
+  shoot: () => tone(700, 0.03, 0.03, 'triangle', 0.8, 'shoot', 40),
+  fire: () => tone(300, 0.35, 0.15, 'sawtooth', 2.2),
+  turn: () => { pitch = 0; tone(220, 0.12, 0.08, 'sine', 1.5); },
+  over: () => [392, 330, 262, 196].forEach((f, i) => setTimeout(() => tone(f, 0.3, 0.15, 'sine'), i * 150)),
+};
+
+// =============================================================
+//  Efektler
+// =============================================================
+let particles = [], floaters = [], waves = [], beams = [], shakeAmt = 0;
+function burst(x, y, color, n, sp) {
+  if (particles.length > 900) return;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * 6.283, v = sp * (0.3 + Math.random() * 0.7);
+    particles.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: 0, life: 0.5 + Math.random() * 0.4, color, r: 2 + Math.random() * 3.5 });
+  }
+}
+function floater(x, y, txt, color) { floaters.push({ x, y, txt, color, t: 0 }); }
+function shake(a) { shakeAmt = Math.max(shakeAmt, a); }
+
+// =============================================================
+//  Çizim
+// =============================================================
+function rr(x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function dot(x, y, r) { ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); }
+
+// Kutunun rengi: düşük sayı camgöbeği → yüksek sayı macenta
+function blockColor(c) {
+  const k = Math.min(1, c.max / Math.max(1, G.turn * 2));
+  const h = 175 + k * 165;
+  return `hsl(${h % 360}, 88%, ${58 - k * 6}%)`;
+}
+
+function drawBoard() {
+  // tahta zemini
+  const g = ctx.createLinearGradient(0, 0, 0, BH);
+  g.addColorStop(0, '#1f1a4a'); g.addColorStop(1, '#141033');
+  ctx.fillStyle = g; rr(-6, -6, BW + 12, BH + 12, 18); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)'; ctx.lineWidth = 1;
+  for (let c = 1; c < COLS; c++) { ctx.beginPath(); ctx.moveTo(c * CELL, 0); ctx.lineTo(c * CELL, FLOOR); ctx.stroke(); }
+  for (let r = 1; r <= ROWS; r++) { ctx.beginPath(); ctx.moveTo(0, r * CELL); ctx.lineTo(BW, r * CELL); ctx.stroke(); }
+  // tehlike bölgesi
+  ctx.fillStyle = 'rgba(255,60,100,0.07)'; ctx.fillRect(0, (ROWS - 1) * CELL, BW, FLOOR - (ROWS - 1) * CELL);
+  ctx.strokeStyle = 'rgba(255,90,120,0.55)'; ctx.setLineDash([10, 8]); ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, (ROWS - 1) * CELL); ctx.lineTo(BW, (ROWS - 1) * CELL); ctx.stroke(); ctx.setLineDash([]);
+  // zemin çizgisi
+  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(0, FLOOR, BW, 2);
+}
+
+function drawCells(t) {
+  for (const c of G.cells) {
+    if (c.dead) continue;
+    const off = -c.slide * CELL;
+    const R = cellRect(c); R.y += off;
+    const p = cellCenter(c); p.y += off;
+    if (c.kind === 'block') {
+      const hit = Math.max(0, 0.12 - (t - c.hitT));
+      const grow = hit * 30;
+      const col = blockColor(c);
+      const danger = c.r >= ROWS - 2;
+      ctx.save();
+      ctx.shadowColor = col; ctx.shadowBlur = 14;
+      ctx.fillStyle = col;
+      rr(R.x - grow / 2, R.y - grow / 2, R.w + grow, R.h + grow, 12); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = 'rgba(255,255,255,0.22)'; rr(R.x + 6, R.y + 5, R.w - 12, 10, 5); ctx.fill();
+      if (hit) { ctx.fillStyle = `rgba(255,255,255,${hit * 5})`; rr(R.x, R.y, R.w, R.h, 12); ctx.fill(); }
+      if (danger) { ctx.strokeStyle = `rgba(255,60,90,${0.5 + 0.5 * Math.sin(t * 8)})`; ctx.lineWidth = 4; rr(R.x, R.y, R.w, R.h, 12); ctx.stroke(); }
+      const s = String(c.hp);
+      ctx.font = `900 ${s.length > 3 ? 24 : s.length > 2 ? 28 : 34}px system-ui, sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillText(s, p.x + 1, p.y + 3);
+      ctx.fillStyle = '#fff'; ctx.fillText(s, p.x, p.y + 1);
+    } else if (c.kind === 'plus') {
+      const k = 1 + Math.sin(t * 5 + c.c) * 0.08;
+      ctx.strokeStyle = '#5dffa0'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(p.x, p.y, TOKEN_R * k, 0, 6.283); ctx.stroke();
+      ctx.fillStyle = '#5dffa0'; ctx.font = '900 18px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('+1', p.x, p.y + 1);
+    } else if (c.kind === 'laser') {
+      const fl = c.flash ? Math.max(0, 0.2 - (t - c.flash)) : 0;
+      ctx.save(); ctx.shadowColor = '#4cf0ff'; ctx.shadowBlur = 12 + fl * 80;
+      ctx.fillStyle = c.used ? 'rgba(76,240,255,0.25)' : 'rgba(12,30,48,0.9)'; dot(p.x, p.y, TOKEN_R);
+      ctx.strokeStyle = '#4cf0ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y, TOKEN_R, 0, 6.283); ctx.stroke();
+      ctx.lineWidth = 4; ctx.lineCap = 'round'; ctx.beginPath();
+      if (c.dir === 'h') { ctx.moveTo(p.x - 11, p.y); ctx.lineTo(p.x + 11, p.y); } else { ctx.moveTo(p.x, p.y - 11); ctx.lineTo(p.x, p.y + 11); }
+      ctx.stroke(); ctx.lineCap = 'butt'; ctx.restore();
+    } else {
+      const bob = Math.sin(t * 4 + c.c) * 3;
+      ctx.save(); ctx.shadowColor = c.kind === 'bomb' ? '#ffd23f' : '#ff6b2c'; ctx.shadowBlur = 16;
+      ctx.fillStyle = 'rgba(20,14,40,0.9)'; dot(p.x, p.y + bob, TOKEN_R + 2);
+      ctx.strokeStyle = c.kind === 'bomb' ? '#ffd23f' : '#ff6b2c'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p.x, p.y + bob, TOKEN_R + 2, 0, 6.283); ctx.stroke(); ctx.restore();
+      const img = icons[c.kind]; if (img.complete) ctx.drawImage(img, p.x - 14, p.y + bob - 14, 28, 28);
+    }
+  }
+}
+
+function drawBalls() {
+  const fire = G.fireActive;
+  ctx.fillStyle = fire ? '#ffb070' : '#ffffff';
+  ctx.save(); ctx.shadowColor = fire ? '#ff6b2c' : 'rgba(180,200,255,0.9)'; ctx.shadowBlur = fire ? 14 : 8;
+  for (const b of G.flying) {
+    if (b.landed) continue;
+    dot(b.x, b.y, BR);
+  }
+  ctx.restore();
+  if (fire && particles.length < 700) for (const b of G.flying) if (!b.landed && Math.random() < 0.3)
+    particles.push({ x: b.x, y: b.y, vx: rnd(-30, 30), vy: rnd(-30, 30), t: 0, life: 0.3, color: Math.random() < 0.5 ? '#ff6b2c' : '#ffd23f', r: 3 });
+  // fırlatıcı ve top sayısı
+  const waiting = G.phase === 'fly' ? G.queue : G.balls;
+  if (waiting > 0 || G.phase !== 'fly') {
+    ctx.save(); ctx.shadowColor = G.armedFire ? '#ff6b2c' : '#9ab0ff'; ctx.shadowBlur = 16;
+    ctx.fillStyle = G.armedFire ? '#ffb070' : '#fff'; dot(G.launchX, FLOOR - BR, BR + 1); ctx.restore();
+  }
+  if (G.phase === 'fly' && G.firstLand !== null) {
+    ctx.fillStyle = '#fff'; dot(G.firstLand, FLOOR - BR, BR);
+  }
+  ctx.fillStyle = '#d9d4f7'; ctx.font = '800 18px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const tx = Math.max(40, Math.min(BW - 40, G.launchX));
+  if (waiting > 0) ctx.fillText('×' + waiting, tx, FLOOR + 6);
+}
+
+function drawAim() {
+  const a = aimAngle();
+  if (!aim || a === null) {
+    if (canAim()) {
+      const k = (Math.sin(now() * 4) + 1) / 2;
+      ctx.strokeStyle = `rgba(255,255,255,${0.25 + k * 0.4})`; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(G.launchX, FLOOR - BR, BR + 7 + k * 4, 0, 6.283); ctx.stroke();
+    }
+    return;
+  }
+  const pts = aimPath(a);
+  ctx.fillStyle = G.armedFire ? '#ffb070' : '#ffffff';
+  let acc = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    const L = Math.hypot(x1 - x0, y1 - y0);
+    for (let d = (22 - acc % 22); d < L; d += 22) {
+      const fade = i === pts.length - 1 ? 1 - d / L : 1;
+      ctx.globalAlpha = 0.9 * fade;
+      dot(x0 + (x1 - x0) * d / L, y0 + (y1 - y0) * d / L, 4);
+    }
+    acc += L;
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawFx(dt) {
+  for (const w of waves) {
+    const k = w.t / 0.45;
+    ctx.strokeStyle = w.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 12 * (1 - k) + 2;
+    ctx.beginPath(); ctx.arc(w.x, w.y, w.r * (0.2 + 0.8 * k), 0, 6.283); ctx.stroke();
+  }
+  for (const b of beams) {
+    const k = b.t / 0.3;
+    ctx.globalAlpha = 1 - k;
+    ctx.save(); ctx.shadowColor = '#4cf0ff'; ctx.shadowBlur = 20; ctx.fillStyle = '#bff9ff';
+    const w = 10 * (1 - k) + 2;
+    if (b.dir === 'h') ctx.fillRect(0, b.r * CELL + CELL / 2 - w / 2, BW, w);
+    else ctx.fillRect(b.c * CELL + CELL / 2 - w / 2, 0, w, FLOOR);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+  for (const p of particles) { ctx.globalAlpha = Math.max(0, 1 - p.t / p.life); ctx.fillStyle = p.color; dot(p.x, p.y, p.r); }
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const f of floaters) {
+    ctx.globalAlpha = Math.max(0, 1 - f.t / 1);
+    ctx.font = '900 22px system-ui, sans-serif'; ctx.fillStyle = f.color;
+    ctx.fillText(f.txt, f.x, f.y - f.t * 50);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function draw(dt) {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#14112e'; ctx.fillRect(0, 0, VW, VH);
+  if (!G) return;
+  const sx = shakeAmt ? rnd(-1, 1) * shakeAmt : 0, sy = shakeAmt ? rnd(-1, 1) * shakeAmt : 0;
+  ctx.setTransform(DPR * scale, 0, 0, DPR * scale, DPR * (ox + sx), DPR * (oy + sy));
+  const t = now();
+  drawBoard();
+  drawCells(t);
+  drawAim();
+  drawBalls();
+  drawFx(dt);
+}
+
+// =============================================================
+//  Döngü
+// =============================================================
+let last = performance.now();
+function loop(ms) {
+  const dt = Math.min(0.033, (ms - last) / 1000); last = ms;
+  if (G && $('overlay').classList.contains('hidden')) update(dt);
+  for (const p of particles) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.93; p.vy *= 0.93; }
+  particles = particles.filter(p => p.t < p.life);
+  for (const f of floaters) f.t += dt; floaters = floaters.filter(f => f.t < 1);
+  for (const w of waves) w.t += dt; waves = waves.filter(w => w.t < 0.45);
+  for (const b of beams) b.t += dt; beams = beams.filter(b => b.t < 0.3);
+  shakeAmt = Math.max(0, shakeAmt - dt * 40);
+  draw(dt);
+  requestAnimationFrame(loop);
+}
+
+// Test erişimi
+window.__ty = { get G() { return G; }, newGame, launch, update, aimPath, BW, FLOOR, CELL, ROWS, spawnRow, endTurn };
+
+// Açılış: arkada kayıtlı ya da örnek bir tahta görünsün
+if (saved.game) loadGame(saved.game); else newGame(false);
+for (const c of G.cells) c.slide = 0;
+resize(); updateHud(); renderBar(); startScreen();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
