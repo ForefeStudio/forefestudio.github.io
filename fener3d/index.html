@@ -95,6 +95,9 @@
   #levelGrid button.cur { background: var(--sun); color: #3a2500; }
   #levelGrid button.cur small { color: #3a2500; }
   #levelGrid button:disabled { opacity: .3; cursor: default; }
+  .failface { width: 72px; height: 72px; margin: 0 auto 8px; }
+  .failface svg { width: 100%; height: 100%; display: block; }
+  .failbtns { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; }
   .ghost { background: none; border: none; color: var(--muted); font-weight: 800; font-size: 15px; cursor: pointer; padding: 6px 10px; }
   #err { display: none; position: absolute; inset: 0; place-items: center; text-align: center; padding: 20px; color: var(--muted); font-weight: 700; }
   /* tutorial cards */
@@ -164,6 +167,14 @@
   </div>
 </div>
 
+<div class="overlay" id="fail" role="dialog" aria-modal="true" aria-labelledby="failTitle">
+  <div class="card">
+    <div class="failface" aria-hidden="true"><svg viewBox="-50 -50 100 100"><circle r="40" fill="#2b3778"/><path d="M-17 -6 q6 5 12 0 M5 -6 q6 5 12 0" stroke="#a9b3e0" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M-9 16 q9 -7 18 0" stroke="#a9b3e0" stroke-width="5" fill="none" stroke-linecap="round"/></svg></div>
+    <h2 id="failTitle">Işık hedefe ulaşmadı</h2>
+    <p id="failText"></p>
+    <div class="failbtns"><button class="ghost" id="failLook">Işığa bak</button><button class="btn" id="failRetry">Tekrar dene</button></div>
+  </div>
+</div>
 <div class="overlay" id="win" role="dialog" aria-modal="true" aria-labelledby="winTitle">
   <div class="card">
     <h2 id="winTitle">Işık hedefte!</h2>
@@ -937,7 +948,19 @@
     } else finishStage(st.tr, offset, true);
   }
   function finishStage(tr, offset, animate) {
-    if (!L.targets.every(t => tr.ends[t.k] === t.c)) return;
+    if (!L.targets.every(t => tr.ends[t.k] === t.c)) {
+      // only after the switch was pressed: wait until every beam has finished drawing, then offer a retry
+      if (animate) {
+        const longest = Math.max(0, ...beams.map(b => b.start + b.len));
+        const got = L.targets.filter(t => tr.ends[t.k] === t.c).length;
+        winTimer = setTimeout(() => {
+          if (!lightOn) return;
+          $('failText').textContent = L.targets.length > 1 ? `${L.targets.length} hedeften ${got} tanesine ulaştı. Aynaları çevirip yeniden dene.` : 'Aynaları çevirip yeniden dene.';
+          $('fail').classList.add('show'); sfx.off(); $('failRetry').focus();
+        }, Math.max(0, longest - offset) / BEAM_SPEED * 1000 + 900);
+      }
+      return;
+    }
     solved = true;
     const longest = Math.max(...L.targets.map(t => tr.endD[t.k] || 0));
     winTimer = setTimeout(win, (animate ? Math.max(0, longest - offset) / BEAM_SPEED * 1000 : 0) + 700);
@@ -1121,6 +1144,7 @@
   }
   function load(i) {
     lvl = i; L = LEVELS[i]; moves = 0; lightOn = false; solved = false;
+    $('fail').classList.remove('show');
     build(); optimal = computeOptimal();
     Object.values(tiles).forEach(t => t.material.opacity = t.material.color.getHex() === TILE_PLAIN ? 0 : .6);   // tint only special cells
     $('levelTitle').textContent = `Bölüm ${i + 1}`;
@@ -1146,6 +1170,9 @@
     $('nextBtn').disabled = last;
     $('winNext').focus();
   }
+  // retry: turn the light off so the mirrors can be adjusted; 'look' just closes the card and leaves the beams on
+  $('failRetry').onclick = () => { $('fail').classList.remove('show'); if (lightOn) { lightOn = false; drawBeams(false); } };
+  $('failLook').onclick = () => $('fail').classList.remove('show');
   $('power').onclick = () => { if (solved) return; lightOn = !lightOn; $('power').classList.remove('nudge'); lightOn ? sfx.on() : sfx.off(); drawBeams(lightOn); };
   $('winNext').onclick = () => { $('win').classList.remove('show'); load(lvl === LEVELS.length - 1 ? 0 : lvl + 1); };
   $('resetBtn').onclick = () => load(lvl);
