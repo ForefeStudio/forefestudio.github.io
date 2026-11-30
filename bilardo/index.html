@@ -764,7 +764,7 @@ const SAVE_KEY = 'cep-bulmacasi-v2';
 let save = { stars: [] };
 try { const raw = localStorage.getItem(SAVE_KEY); if (raw) save = Object.assign(save, JSON.parse(raw)); } catch (e) {}
 function persist() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} }
-const isUnlocked = i => i === 0 || (save.stars[i - 1] || 0) > 0;
+const isUnlocked = () => true;   // tüm bölümler baştan açık
 
 // =============================================================
 //  Ses
