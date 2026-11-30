@@ -123,7 +123,8 @@
   .hsound { width: 36px; height: 36px; border-radius: 12px; border: 1px solid var(--chip-line); background: #eef1ff; color: var(--ink); display: grid; place-items: center; cursor: pointer; }
   .hsound svg { width: 18px; height: 18px; }
   #homeLink { cursor: pointer; }
-  body.athome .top, body.athome .dock, body.athome #hintBtn, body.athome #findBtn, body.athome #dragHint, body.athome #toast { visibility: hidden; }
+  body.athome .top { display: none; }
+  body.athome .dock, body.athome #hintBtn, body.athome #findBtn, body.athome #dragHint, body.athome #toast { visibility: hidden; }
   .fakead { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: linear-gradient(160deg, #ffe08a, #ff9ec4 55%, #b7a6ff); color: #3a2160; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
   .fakead[hidden] { display: none; }
   .adtop { display: flex; align-items: center; gap: 10px; }
@@ -1148,8 +1149,9 @@
   /* ---------- camera orbit ---------- */
   let theta = 0, phi = 1.22, radius = 12.5, spin = 0;   // the camera stays put; dragging turns the cube itself
   function placeCamera() {
-    camera.position.set(radius * Math.sin(phi) * Math.sin(theta), radius * Math.cos(phi), radius * Math.sin(phi) * Math.cos(theta));
-    camera.lookAt(0, document.body.classList.contains('athome') ? -2.6 : 0, 0);
+    const home = document.body.classList.contains('athome'), r = home ? radius * 1.3 : radius;   // a bit further back on the main menu so the whole cube fits
+    camera.position.set(r * Math.sin(phi) * Math.sin(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.cos(theta));
+    camera.lookAt(0, home ? -3.2 : 0, 0);
   }
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
