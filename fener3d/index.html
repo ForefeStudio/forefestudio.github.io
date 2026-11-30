@@ -433,36 +433,49 @@
     const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: true, bevelThickness: R, bevelSize: R, bevelSegments: 8, curveSegments: 10 });
     g.translate(0, 0, -w / 2); g.computeVertexNormals(); return g;
   })();
-  const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: 0xffd3c2, roughness: .8 }));   // warm soil
+  const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: 0xb5e3ef, roughness: .8 }));   // warm soil
   world.add(body);
   // wallpaper: one cute pattern on every face, with the 4x4 cells drawn as soft rounded frames
   const WALL = N - .12;    // flat part of a face
   const wallTex = (() => {
     const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
     const px = S / WALL, X = u => (u + WALL / 2) * px;
-    g.fillStyle = '#ffd3c2'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#b5e3ef'; g.fillRect(0, 0, S, S);
     let sd = 5; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647;
-    const cols = ['#ffffff', '#ff9fbf', '#8fc8ff', '#ffd45c', '#b7a6ff'];
-    const star = (x, y, rr, c) => { g.fillStyle = c; g.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, q = k % 2 ? rr * .45 : rr; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); };
-    const cloud = (x, y, k, c) => { g.fillStyle = c; [[0, 0, 1], [-.9, .25, .7], [.9, .25, .7]].forEach(([dx, dy, rr]) => { g.beginPath(); g.arc(x + dx * 14 * k, y + dy * 14 * k, 14 * k * rr, 0, 7); g.fill(); }); };
-    for (let i = 0; i < 140; i++) {
-      const x = r() * S, y = r() * S, c = cols[r() * cols.length | 0], t = r();
-      g.globalAlpha = .9;
-      if (t < .45) { g.fillStyle = c; g.beginPath(); g.arc(x, y, 5 + r() * 6, 0, 7); g.fill(); }
-      else if (t < .8) star(x, y, 11 + r() * 8, c);
-      else cloud(x, y, .9 + r() * .4, c);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    // little lighthouse: red / white striped tower, yellow lamp, short rays
+    const lighthouse = (x, y, k) => {
+      g.save(); g.translate(x, y); g.scale(k, k);
+      g.fillStyle = 'rgba(255,214,92,.45)'; g.beginPath(); g.moveTo(0, -30); g.lineTo(-26, -40); g.lineTo(-26, -24); g.closePath(); g.fill(); g.beginPath(); g.moveTo(0, -30); g.lineTo(26, -40); g.lineTo(26, -24); g.closePath(); g.fill();
+      g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(-8, 0); g.lineTo(8, 0); g.lineTo(5, -24); g.lineTo(-5, -24); g.closePath(); g.fill();
+      g.fillStyle = '#ff6b7d'; g.fillRect(-7.3, -6, 14.6, 5); g.fillRect(-6.1, -16, 12.2, 5);
+      g.fillStyle = '#ffd45c'; g.fillRect(-4.5, -33, 9, 8);
+      g.fillStyle = '#ff6b7d'; g.beginPath(); g.moveTo(-6.5, -33); g.lineTo(6.5, -33); g.lineTo(0, -40); g.closePath(); g.fill();
+      g.fillStyle = '#ffffff'; g.fillRect(-10, -1, 20, 3);
+      g.restore();
+    };
+    const wave = (x, y, k) => { g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 4 * k; g.beginPath(); g.moveTo(x - 18 * k, y); g.quadraticCurveTo(x - 9 * k, y - 8 * k, x, y); g.quadraticCurveTo(x + 9 * k, y + 8 * k, x + 18 * k, y); g.stroke(); };
+    const sparkle = (x, y, k) => { g.fillStyle = '#ffd45c'; g.beginPath(); g.moveTo(x, y - 9 * k); g.quadraticCurveTo(x, y, x + 9 * k, y); g.quadraticCurveTo(x, y, x, y + 9 * k); g.quadraticCurveTo(x, y, x - 9 * k, y); g.quadraticCurveTo(x, y, x, y - 9 * k); g.fill(); };
+    const boat = (x, y, k) => { g.save(); g.translate(x, y); g.scale(k, k); g.fillStyle = '#5c8fd6'; g.beginPath(); g.moveTo(-12, 0); g.lineTo(12, 0); g.lineTo(8, 6); g.lineTo(-8, 6); g.closePath(); g.fill(); g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(1, -2); g.lineTo(1, -20); g.lineTo(11, -2); g.closePath(); g.fill(); g.fillStyle = '#ffb3c8'; g.beginPath(); g.moveTo(-1, -2); g.lineTo(-1, -16); g.lineTo(-9, -2); g.closePath(); g.fill(); g.restore(); };
+    // motifs placed on a jittered grid so they spread evenly and never pile up
+    const kinds = ['lighthouse', 'wave', 'sparkle', 'boat', 'wave', 'sparkle'];
+    for (let gy = 0; gy < 7; gy++) for (let gx = 0; gx < 7; gx++) {
+      const x = (gx + .5 + (r() - .5) * .6) * S / 7, y = (gy + .5 + (r() - .5) * .6) * S / 7, kind = kinds[(gx * 3 + gy * 5 + (r() * 2 | 0)) % kinds.length];
+      if (kind === 'lighthouse') lighthouse(x, y + 55, 3.1);
+      else if (kind === 'wave') { wave(x, y - 8, 2); wave(x + 14, y + 12, 1.6); }
+      else if (kind === 'sparkle') { sparkle(x, y, 2.2); sparkle(x + 30, y - 22, 1.1); }
+      else boat(x, y + 10, 3);
     }
-    g.globalAlpha = 1;
     // cell frames
     const rr = (x, y, w, h, q) => { g.beginPath(); g.moveTo(x + q, y); g.arcTo(x + w, y, x + w, y + h, q); g.arcTo(x + w, y + h, x, y + h, q); g.arcTo(x, y + h, x, y, q); g.arcTo(x, y, x + w, y, q); g.closePath(); };
     for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
       const x0 = X(a - N / 2 + .07), y0 = X(b - N / 2 + .07), w = .86 * px;
-      rr(x0, y0, w, w, .18 * px); g.fillStyle = 'rgba(255,255,255,.3)'; g.fill();
-      g.lineWidth = 9; g.strokeStyle = '#e98f74'; g.stroke();
+      rr(x0, y0, w, w, .18 * px); g.fillStyle = 'rgba(255,255,255,.18)'; g.fill();
+      g.lineWidth = 10; g.strokeStyle = '#ffffff'; g.stroke();
     }
     const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; return t;
   })();
-  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: .85 });
+  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, color: 0xc9d4de, roughness: .9 });   // a touch darker so the light does not wash the pattern out
   ['x-', 'x+', 'y-', 'y+', 'z-', 'z+'].forEach(f => {
     const n = V(normalOf(f)), F = faceInfo(f), w = new THREE.Mesh(new THREE.PlaneGeometry(WALL, WALL), wallMat);
     // orient so the plane's x/y follow the face's u/v axes (keeps the cell frames on the cells)
