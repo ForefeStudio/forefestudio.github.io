@@ -46,12 +46,34 @@
   }
   #toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
   #hint {
-    position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 3;
+    position: fixed; left: 50%; top: calc(52px + env(safe-area-inset-top)); z-index: 3;
     transform: translateX(-50%); max-width: min(92vw, 460px);
     padding: 8px 14px; border-radius: 12px; background: rgba(8, 8, 20, 0.88);
     font-size: 14px; text-align: center; pointer-events: none; transition: opacity .3s;
   }
   #hint.hidden { opacity: 0; }
+
+  #powers {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 2;
+    display: flex; justify-content: center; gap: 8px; flex-wrap: wrap;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    pointer-events: none;
+  }
+  #powers:empty { display: none; }
+  .pw {
+    pointer-events: auto; position: relative;
+    display: flex; align-items: center; gap: 6px;
+    min-height: 44px; padding: 6px 14px 6px 8px; border-radius: 999px;
+    border: 2px solid rgba(255,255,255,0.18); background: rgba(8,8,20,0.82); color: #fff;
+    font: 700 14px system-ui, sans-serif; cursor: pointer; backdrop-filter: blur(6px);
+    transition: transform .12s, border-color .12s, background .12s;
+  }
+  .pw svg { width: 28px; height: 28px; flex: 0 0 auto; }
+  .pw b { position: absolute; top: -6px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #fff; color: #111; font-size: 12px; line-height: 20px; text-align: center; }
+  .pw.on { border-color: var(--c); background: color-mix(in srgb, var(--c) 30%, rgba(8,8,20,0.9)); transform: translateY(-4px); box-shadow: 0 0 18px var(--c); }
+  .pw:disabled { opacity: .4; cursor: default; }
+  .pw.pop { animation: pop .45s; }
+  @keyframes pop { 30% { transform: scale(1.25); } }
 
   #overlay {
     position: fixed; inset: 0; z-index: 5;
@@ -109,6 +131,7 @@
 
 <div id="toast"></div>
 <div id="hint" class="hidden"></div>
+<div id="powers"></div>
 <div id="overlay"><div class="card" id="card"></div></div>
 
 <script>
@@ -125,6 +148,29 @@ const MAX_SPEED = 1500;
 const MAX_PULL = 190;
 const SUB_DT = 1 / 240;
 const FRICTION = { normal: 150, ice: 18, mud: 950 };
+const BOMB_R = 190;
+
+// Güçlendiriciler
+const POWERS = {
+  fire:  { name: 'Ateş Topu', color: '#ff6b2c', desc: 'Kutuları tek dokunuşta kırar, içlerinden geçer.' },
+  bomb:  { name: 'Bomba',     color: '#ffd23f', desc: 'İlk çarpışmada ya da yavaşlayınca patlar, yakındaki topları savurur.' },
+  ghost: { name: 'Hayalet',   color: '#c9b8ff', desc: 'Duvar, kutu ve tamponların içinden geçer.' },
+  aim:   { name: 'Tahmin',    color: '#4cf0a0', desc: 'Beyaz topun ve vurduğu topun bütün yolunu gösterir.' },
+};
+const POWER_ORDER = ['aim', 'fire', 'bomb', 'ghost'];
+// Düğme ve masa simgeleri (24×24 SVG yolları)
+const POWER_SVG = {
+  fire:  '<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z" fill="#ff6b2c"/><path d="M12 12c1 2 3 3 3 5a3 3 0 0 1-6 0c0-2 2-3 3-5z" fill="#ffd23f"/>',
+  bomb:  '<circle cx="11" cy="14" r="7" fill="#2b2b33" stroke="#ffd23f" stroke-width="1.5"/><path d="M15 8l3-3" stroke="#c9a37a" stroke-width="2" stroke-linecap="round"/><circle cx="19" cy="4" r="2" fill="#ffd23f"/><circle cx="8.5" cy="11.5" r="1.8" fill="#fff" opacity=".6"/>',
+  ghost: '<path d="M5 21V11a7 7 0 0 1 14 0v10l-2.3-2-2.4 2-2.3-2-2.3 2-2.4-2z" fill="#c9b8ff"/><circle cx="9.5" cy="11" r="1.6" fill="#2a1f55"/><circle cx="14.5" cy="11" r="1.6" fill="#2a1f55"/>',
+  aim:   '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="#4cf0a0" stroke-width="2"/><circle cx="12" cy="12" r="3.5" fill="#4cf0a0"/>',
+};
+const powerIcons = {};
+for (const k in POWER_SVG) {
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${POWER_SVG[k]}</svg>`);
+  powerIcons[k] = img;
+}
 
 // =============================================================
 //  Masa şekilleri
@@ -303,8 +349,35 @@ const WORLDS = [
       zones: [['mud', 90, 380, 200, 160]] },
   ] },
 ];
+// Güçlendiriciler: start = bölüme elde başlanır, tokens = masada toplanır [x, y, tür]
+const POWER_SETUP = {
+  'Artı':            { start: ['aim'] },
+  'Neon Duvar':      { tokens: [[250, 150, 'aim']] },
+  'Sayılı Kutular':  { start: ['fire'], tokens: [[300, 440, 'fire']] },
+  'Kum Saati':       { start: ['bomb'], tokens: [[500, 280, 'bomb']] },
+  'Şeker Kutusu':    { tokens: [[320, 420, 'aim']] },
+  'T Şekeri':        { start: ['ghost'], tokens: [[150, 140, 'bomb']] },
+  'Acı Top':         { tokens: [[260, 160, 'aim'], [260, 400, 'ghost']] },
+  'Karamel Vadisi':  { tokens: [[190, 300, 'bomb']] },
+  'Şeker Finali':    { start: ['bomb'], tokens: [[260, 250, 'fire']] },
+  'Orman Açıklığı':  { tokens: [[680, 280, 'bomb']] },
+  'Çamurlu Patika':  { start: ['aim'], tokens: [[200, 230, 'ghost']] },
+  'Kütükler':        { start: ['ghost'], tokens: [[260, 140, 'aim']] },
+  'Kayan Kütük':     { tokens: [[400, 150, 'fire'], [400, 410, 'ghost']] },
+  'Orman Finali':    { start: ['aim'], tokens: [[300, 330, 'bomb'], [500, 380, 'fire']] },
+  'Yörünge':         { start: ['aim'] },
+  'Sıfır Yerçekimi': { tokens: [[160, 150, 'ghost']] },
+  'Nebula':          { tokens: [[190, 200, 'bomb']] },
+  'Asteroit Kuşağı': { start: ['bomb'], tokens: [[160, 200, 'aim']] },
+  'Kara Delik':      { start: ['fire', 'ghost'], tokens: [[300, 300, 'bomb']] },
+};
 const LEVELS = [];
-WORLDS.forEach((w, wi) => w.levels.forEach((L, li) => { L.world = wi; L.theme = w.theme; L.num = li + 1; LEVELS.push(L); }));
+WORLDS.forEach((w, wi) => w.levels.forEach((L, li) => {
+  L.world = wi; L.theme = w.theme; L.num = li + 1;
+  const ps = POWER_SETUP[L.name] || {};
+  L.start = ps.start || []; L.tokens = ps.tokens || [];
+  LEVELS.push(L);
+}));
 
 // =============================================================
 //  Durum oluşturma
@@ -334,6 +407,11 @@ function makeState(idx) {
     result: null,
     loseReason: '',
     events: [],
+    tokens: L.tokens.map(t => ({ x: t[0], y: t[1], kind: t[2], alive: true })),
+    inv: Object.fromEntries(POWER_ORDER.map(k => [k, L.start.filter(x => x === k).length])),
+    armed: null,      // seçili güç (sonraki vuruşta kullanılır)
+    active: null,     // bu vuruşta çalışan güç
+    bombDone: false,
   };
 }
 
@@ -413,6 +491,26 @@ function pocketBall(s, b, p) {
   else if (b.type === 'black') s.shot.blackIn = true;
 }
 
+function explode(s, x, y) {
+  s.bombDone = true;
+  for (const b of s.balls) {
+    if (!b.alive || b.type === 'cue') continue;
+    const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy);
+    if (d >= BOMB_R) continue;
+    const k = 1 - d / BOMB_R, nx = d > 1 ? dx / d : 1, ny = d > 1 ? dy / d : 0;
+    b.vx += nx * 1150 * k; b.vy += ny * 1150 * k;
+  }
+  for (const bx of s.boxes) {
+    if (!bx.alive) continue;
+    const cx = Math.max(bx.x, Math.min(x, bx.x + bx.w)), cy = Math.max(bx.y, Math.min(y, bx.y + bx.h));
+    if (Math.hypot(cx - x, cy - y) < BOMB_R * 0.7) {
+      bx.hp--; bx.hitT = s.t;
+      if (bx.hp <= 0) { bx.alive = false; s.events.push({ kind: 'boxBreak', x: bx.x + bx.w / 2, y: bx.y + bx.h / 2 }); }
+    }
+  }
+  s.events.push({ kind: 'explode', x, y });
+}
+
 function collideEdges(s, b, e) {
   let hitMax = 0;
   for (const ed of s.edges) {
@@ -435,8 +533,17 @@ function step(s, dt) {
       if (sp <= dec || sp < 4) { b.vx = b.vy = 0; }
       else { const k = (sp - dec) / sp; b.vx *= k; b.vy *= k; }
     }
+    if (b.type === 'cue' && s.active === 'bomb' && !s.bombDone && s.shot && Math.hypot(b.vx, b.vy) < 150) explode(s, b.x, b.y);
     const px = b.x, py = b.y;
     b.x += b.vx * dt; b.y += b.vy * dt;
+
+    // güç simgesini topla (sadece beyaz top)
+    if (b.type === 'cue') for (const tk of s.tokens) {
+      if (tk.alive && Math.hypot(b.x - tk.x, b.y - tk.y) < R + 16) {
+        tk.alive = false; s.inv[tk.kind]++;
+        s.events.push({ kind: 'pickup', x: tk.x, y: tk.y, power: tk.kind });
+      }
+    }
 
     // ceplere bak
     let nearMouth = false, fell = false;
@@ -456,20 +563,32 @@ function step(s, dt) {
       pocketBall(s, b, null); continue;
     }
 
-    for (const w of s.walls) {
+    const isCue = b.type === 'cue';
+    const ghost = isCue && s.active === 'ghost';
+    const fire = isCue && s.active === 'fire';
+    if (!ghost) for (const w of s.walls) {
       const hit = collideRect(b, w.x, w.y, w.w, w.h, 0.85);
       if (hit) s.events.push({ kind: 'wall', v: hit });
     }
     for (const bx of s.boxes) {
-      if (!bx.alive) continue;
+      if (!bx.alive || ghost) continue;
+      if (fire) {
+        const cx = Math.max(bx.x, Math.min(b.x, bx.x + bx.w)), cy = Math.max(bx.y, Math.min(b.y, bx.y + bx.h));
+        if (Math.hypot(b.x - cx, b.y - cy) < b.r) {
+          bx.alive = false; bx.hp = 0;
+          s.events.push({ kind: 'boxBreak', x: bx.x + bx.w / 2, y: bx.y + bx.h / 2, fire: true });
+        }
+        continue;
+      }
       const hit = collideRect(b, bx.x, bx.y, bx.w, bx.h, 0.8);
+      if (hit && isCue && s.active === 'bomb' && !s.bombDone) { explode(s, b.x, b.y); continue; }
       if (hit && hit > 25) {
         bx.hp--; bx.hitT = s.t;
         if (bx.hp <= 0) { bx.alive = false; s.events.push({ kind: 'boxBreak', x: bx.x + bx.w / 2, y: bx.y + bx.h / 2 }); }
         else s.events.push({ kind: 'boxHit', v: hit });
       }
     }
-    for (const bp of s.bumpers) {
+    if (!ghost) for (const bp of s.bumpers) {
       const dx = b.x - bp.x, dy = b.y - bp.y, d = Math.hypot(dx, dy), md = b.r + bp.r;
       if (d < md && d > 1e-6) {
         const nx = dx / d, ny = dy / d;
@@ -513,6 +632,10 @@ function step(s, dt) {
         a.vx -= j2 * nx / a.m; a.vy -= j2 * ny / a.m;
         c.vx += j2 * nx / c.m; c.vy += j2 * ny / c.m;
         s.events.push({ kind: 'ball', v: -rv });
+        if (s.active === 'bomb' && !s.bombDone && (a.type === 'cue' || c.type === 'cue')) {
+          const cue = a.type === 'cue' ? a : c;
+          explode(s, cue.x, cue.y);
+        }
       }
     }
   }
@@ -537,12 +660,15 @@ function shoot(s, angle, power) {
   cue.vx = Math.cos(angle) * sp; cue.vy = Math.sin(angle) * sp;
   s.shotsLeft--; s.shotsUsed++;
   s.moving = true;
+  s.active = s.armed; s.armed = null; s.bombDone = false;
+  if (s.active) s.inv[s.active]--;
   s.shot = { pocketed: 0, cueIn: false, blackIn: false };
 }
 
 function endShot(s) {
   s.moving = false;
   const sh = s.shot; s.shot = null;
+  s.active = null;
   const targetsLeft = s.balls.filter(b => b.type === 'target' && b.alive).length;
   if (sh.blackIn) { s.result = 'lose'; s.loseReason = 'Siyah top cebe girdi!'; return sh; }
   if (sh.cueIn) { s.shotsLeft = Math.max(0, s.shotsLeft - 1); respawnCue(s); }
@@ -583,6 +709,25 @@ function simulate(s, angle, power) {
   while (step(s, SUB_DT) && n < 240 * 30) { n++; s.events.length = 0; }
   s.events.length = 0;
   return endShot(s);
+}
+
+// Tahmin gücü: vuruşu bir kopya üzerinde oynatıp her topun yolunu kaydet
+let predCache = null;
+function predict(s, angle, power) {
+  const key = Math.round(angle * 400) + ':' + Math.round(power * 100);
+  if (predCache && predCache.key === key && predCache.s === s) return predCache.paths;
+  const c = structuredClone(s);
+  c.armed = null;
+  shoot(c, angle, power);
+  const paths = c.balls.map(b => ({ color: b.color, type: b.type, pts: [[b.x, b.y]], gone: false }));
+  for (let n = 0; n < 240 * 4; n++) {
+    const mov = step(c, SUB_DT); c.events.length = 0;
+    if (n % 5 === 0 || !mov) c.balls.forEach((b, i) => { if (b.alive) paths[i].pts.push([b.x, b.y]); else if (!paths[i].gone) { paths[i].gone = true; paths[i].pts.push([b.x, b.y]); } });
+    if (!mov) break;
+  }
+  const out = paths.filter((p, i) => i === 0 || p.gone || Math.hypot(p.pts.at(-1)[0] - p.pts[0][0], p.pts.at(-1)[1] - p.pts[0][1]) > 4);
+  predCache = { key, s, paths: out };
+  return out;
 }
 
 // Nişan çizgisi: beyaz topun ilk çarpacağı yeri bul
@@ -654,6 +799,9 @@ const sfx = {
   pocket: n => { tone(140, 0.18, 0.3, 'sine', 0.5); setTimeout(() => tone(440 * Math.pow(1.26, n), 0.18, 0.12, 'triangle'), 60); },
   cueIn: () => tone(300, 0.4, 0.2, 'sawtooth', 0.4),
   shot: p => tone(900, 0.05, 0.08 + p * 0.15, 'triangle', 0.5),
+  pickup: () => [660, 880, 1175].forEach((f, i) => setTimeout(() => tone(f, 0.12, 0.12, 'triangle'), i * 60)),
+  explode: () => { tone(90, 0.5, 0.45, 'sawtooth', 0.3); tone(220, 0.25, 0.2, 'square', 0.4); },
+  power: k => k === 'fire' ? tone(300, 0.35, 0.15, 'sawtooth', 2.2) : k === 'ghost' ? tone(500, 0.4, 0.1, 'sine', 0.5) : k === 'bomb' ? tone(200, 0.15, 0.15, 'square', 1.5) : null,
   win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.25, 0.15, 'triangle'), i * 110)),
   lose: () => [392, 330, 262].forEach((f, i) => setTimeout(() => tone(f, 0.3, 0.15, 'sine'), i * 160)),
 };
@@ -672,7 +820,9 @@ function resize() {
   cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
   cv.style.width = VW + 'px'; cv.style.height = VH + 'px';
   const hudH = $('hud').offsetHeight;
-  const availW = VW - 16, availH = VH - hudH - 16;
+  const lv = state ? LEVELS[state.idx] : null;
+  const barH = lv && (lv.start.length || lv.tokens.length) ? 64 : 0;
+  const availW = VW - 16, availH = VH - hudH - 16 - barH;
   const fullW = TW + RAIL * 2, fullH = TH + RAIL * 2;
   rotated = availH > availW * 1.1;
   scale = rotated ? Math.min(availW / fullH, availH / fullW) : Math.min(availW / fullW, availH / fullH);
@@ -686,6 +836,9 @@ let state = null;
 let aim = null;
 let particles = [];
 let floaters = [];
+let waves = [];
+let shakeAmt = 0;
+function shake(a) { shakeAmt = Math.max(shakeAmt, a); }
 let shotEndWait = 0;
 const theme = () => THEMES[state ? LEVELS[state.idx].theme : 'neon'];
 
@@ -712,7 +865,9 @@ function release(e, cancel) {
   if (cancel || !a || !canShoot()) return;
   shoot(state, a.angle, a.power);
   sfx.shot(a.power);
+  if (state.active) sfx.power(state.active);
   hideHint();
+  renderPowers();
 }
 cv.addEventListener('pointerup', e => release(e, false));
 cv.addEventListener('pointercancel', e => release(e, true));
@@ -758,6 +913,7 @@ function menu() {
       <li>Ekrana dokun, parmağını <b>geri çek</b>, bırak. Ne kadar çekersen o kadar güçlü vurursun.</li>
       <li>Vazgeçmek için parmağını başladığın yere geri getir.</li>
       <li>Beyaz top cebe düşerse <b>1 vuruş hakkı</b> daha gider.</li>
+      <li>Masadaki <b>güç simgelerini</b> beyaz topla topla. Alttaki düğmeye dokun, sonraki vuruşun güçlenir.</li>
     </ul>
     ${worlds}
     <div class="total">Toplam yıldız: ${total} / ${LEVELS.length * 3}</div>
@@ -767,13 +923,36 @@ function menu() {
 
 function startLevel(i) {
   state = makeState(i);
-  particles = []; floaters = []; aim = null; shotEndWait = 0;
+  particles = []; floaters = []; waves = []; aim = null; shotEndWait = 0; predCache = null;
   document.body.style.background = theme().bg;
   hideOverlay();
   updateHud();
   const L = LEVELS[i];
   const worldIntro = L.num === 1 && i > 0 ? `<b>${THEMES[L.theme].name}</b> dünyasına hoş geldin!<br>` : '';
-  showHint(worldIntro + L.intro);
+  const startTxt = L.start.length ? `<br>Elinde: <b>${[...new Set(L.start)].map(k => POWERS[k].name).join(', ')}</b>. Alttaki düğmeye dokun, sonra vur.` : '';
+  showHint(worldIntro + L.intro + startTxt);
+  resize();
+  renderPowers();
+}
+
+function renderPowers(popKind) {
+  const box = $('powers');
+  if (!state) { box.innerHTML = ''; return; }
+  const L = LEVELS[state.idx];
+  if (!L.start.length && !L.tokens.length) { box.innerHTML = ''; return; }
+  const usable = !state.moving && !state.result;
+  box.innerHTML = POWER_ORDER.filter(k => state.inv[k] > 0 || state.armed === k).map(k => {
+    const P = POWERS[k];
+    return `<button class="pw${state.armed === k ? ' on' : ''}${popKind === k ? ' pop' : ''}" data-pw="${k}" style="--c:${P.color}" ${usable ? '' : 'disabled'} title="${P.desc}"><svg viewBox="0 0 24 24">${POWER_SVG[k]}</svg>${P.name}<b>${state.inv[k]}</b></button>`;
+  }).join('') || '';
+  box.querySelectorAll('[data-pw]').forEach(btn => btn.onclick = () => {
+    if (!canShoot()) return;
+    const k = btn.dataset.pw;
+    state.armed = state.armed === k ? null : k;
+    predCache = null;
+    if (state.armed) { showHint(`<b>${POWERS[k].name}:</b> ${POWERS[k].desc}`); tone(660, 0.08, 0.1, 'triangle', 1.5); }
+    renderPowers();
+  });
 }
 
 function updateHud() {
@@ -840,7 +1019,9 @@ function handleEvents() {
       case 'boxHit': sfx.box(); break;
       case 'bumper': sfx.bumper(); break;
       case 'portal': sfx.portal(); burst(ev.x, ev.y, '#b47cff', 10, 120); break;
-      case 'boxBreak': sfx.boxBreak(); burst(ev.x, ev.y, '#e0a04b', 22, 260); break;
+      case 'boxBreak': sfx.boxBreak(); burst(ev.x, ev.y, ev.fire ? '#ff6b2c' : '#e0a04b', 22, 260); if (ev.fire) shake(6); break;
+      case 'explode': sfx.explode(); shake(16); burst(ev.x, ev.y, '#ffd23f', 30, 420); burst(ev.x, ev.y, '#ff6b2c', 24, 300); waves.push({ x: ev.x, y: ev.y, t: 0 }); break;
+      case 'pickup': sfx.pickup(); burst(ev.x, ev.y, POWERS[ev.power].color, 16, 180); floater(ev.x, ev.y, '+ ' + POWERS[ev.power].name, POWERS[ev.power].color); renderPowers(ev.power); break;
       case 'pocket':
         if (ev.type === 'cue') { sfx.cueIn(); floater(ev.x, ev.y, '-1 vuruş', '#ff8a80'); }
         else if (ev.type === 'black') { sfx.cueIn(); }
@@ -879,6 +1060,7 @@ function loop(now) {
           const sh = endShot(state);
           if (sh.pocketed >= 2) toast(sh.pocketed === 2 ? 'Çift!' : sh.pocketed === 3 ? 'Üçlü!' : 'Muhteşem!');
           updateHud();
+          renderPowers();
           if (state.result) { shotEndWait = 0.6; break; }
         }
       } else idleStep(state, SUB_DT);
@@ -887,6 +1069,13 @@ function loop(now) {
     shotEndWait -= dt;
     if (shotEndWait <= 0) finish();
   }
+  if (state && state.moving && state.active === 'fire' && state.balls[0].alive) {
+    const c = state.balls[0];
+    for (let i = 0; i < 2; i++) particles.push({ x: c.x + (Math.random() - 0.5) * 10, y: c.y + (Math.random() - 0.5) * 10, vx: -c.vx * 0.1 + (Math.random() - 0.5) * 40, vy: -c.vy * 0.1 + (Math.random() - 0.5) * 40, life: 0.35 + Math.random() * 0.2, t: 0, color: Math.random() < 0.5 ? '#ff6b2c' : '#ffd23f', r: 3 + Math.random() * 4 });
+  }
+  for (const w of waves) w.t += dt;
+  waves = waves.filter(w => w.t < 0.5);
+  shakeAmt = Math.max(0, shakeAmt - dt * 45);
   for (const p of particles) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.92; p.vy *= 0.92; }
   particles = particles.filter(p => p.t < p.life);
   for (const f of floaters) f.t += dt;
@@ -1188,6 +1377,11 @@ function drawPortals() {
 }
 
 function drawBall(T, b) {
+  if (b.type === 'cue' && state.active === 'ghost') ctx.globalAlpha = 0.4;
+  drawBallInner(T, b);
+  ctx.globalAlpha = 1;
+}
+function drawBallInner(T, b) {
   if (T.glow) {
     ctx.save(); glow(b.type === 'black' ? '#ff4d4d' : b.color, 16);
     ctx.fillStyle = b.color; dot(b.x, b.y, b.r); ctx.restore();
@@ -1206,6 +1400,64 @@ function drawBall(T, b) {
     ctx.beginPath(); ctx.moveTo(b.x - 4, b.y - 4); ctx.lineTo(b.x + 4, b.y + 4); ctx.moveTo(b.x + 4, b.y - 4); ctx.lineTo(b.x - 4, b.y + 4); ctx.stroke();
   }
 }
+function drawTokens() {
+  const t = performance.now() / 1000;
+  for (const tk of state.tokens) {
+    if (!tk.alive) continue;
+    const P = POWERS[tk.kind], bob = Math.sin(t * 3 + tk.x) * 3;
+    ctx.save(); ctx.translate(tk.x, tk.y + bob);
+    glow(P.color, 18);
+    ctx.fillStyle = 'rgba(10,10,25,0.85)'; dot(0, 0, 19);
+    ctx.strokeStyle = P.color; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, 19, 0, Math.PI * 2); ctx.stroke();
+    noGlow();
+    ctx.setLineDash([5, 5]); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(0, 0, 25, t * 1.5, t * 1.5 + Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    if (rotated) ctx.rotate(-Math.PI / 2);
+    const img = powerIcons[tk.kind];
+    if (img.complete) ctx.drawImage(img, -13, -13, 26, 26);
+    ctx.restore();
+  }
+}
+
+function drawCuePower() {
+  const cue = state.balls[0];
+  if (!cue.alive) return;
+  const k = state.armed || (state.moving ? state.active : null);
+  if (!k) return;
+  const P = POWERS[k], t = performance.now() / 1000;
+  ctx.save(); glow(P.color, 14);
+  ctx.strokeStyle = P.color; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cue.x, cue.y, R + 5 + Math.sin(t * 8) * 1.5, 0, Math.PI * 2); ctx.stroke();
+  if (k === 'bomb' && !state.bombDone) {
+    ctx.setLineDash([6, 8]); ctx.lineWidth = 1.5; ctx.globalAlpha = 0.5;
+    ctx.beginPath(); ctx.arc(cue.x, cue.y, BOMB_R, -t, -t + Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+function drawPrediction(a) {
+  const paths = predict(state, a.angle, a.power);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const p of paths) {
+    const cue = p.type === 'cue';
+    ctx.strokeStyle = cue ? 'rgba(255,255,255,0.85)' : p.color;
+    ctx.lineWidth = cue ? 2.5 : 3;
+    ctx.setLineDash(cue ? [8, 7] : []);
+    ctx.beginPath();
+    p.pts.forEach((q, i) => {
+      const pr = p.pts[i - 1];
+      if (!i || Math.hypot(q[0] - pr[0], q[1] - pr[1]) > 60) ctx.moveTo(q[0], q[1]); else ctx.lineTo(q[0], q[1]);
+    });
+    ctx.stroke(); ctx.setLineDash([]);
+    const e = p.pts.at(-1);
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(e[0], e[1], p.gone ? 8 : R, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+}
+
 const shadeCache = {};
 function shade(hex) {
   if (shadeCache[hex]) return shadeCache[hex];
@@ -1219,7 +1471,7 @@ function drawAim(T) {
   if (!cue.alive) return;
   const a = aimInfo();
   if (!aim) {
-    if (canShoot()) {
+    if (canShoot() && !state.armed) {
       const k = (Math.sin(performance.now() / 300) + 1) / 2;
       ctx.strokeStyle = T.aim; ctx.globalAlpha = 0.3 + k * 0.4; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(cue.x, cue.y, R + 6 + k * 4, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
@@ -1227,13 +1479,16 @@ function drawAim(T) {
     return;
   }
   if (!a) return;
-  const tr = aimTrace(state, a.angle);
-  ctx.strokeStyle = T.aim; ctx.lineWidth = 2.5; ctx.setLineDash([10, 8]);
-  ctx.beginPath(); ctx.moveTo(cue.x, cue.y); ctx.lineTo(tr.x, tr.y); ctx.stroke(); ctx.setLineDash([]);
-  ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tr.x, tr.y, R, 0, Math.PI * 2); ctx.stroke();
-  if (tr.ball) {
-    ctx.strokeStyle = 'rgba(255,220,80,0.95)'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(tr.ball.x, tr.ball.y); ctx.lineTo(tr.ball.x + tr.nx * 90, tr.ball.y + tr.ny * 90); ctx.stroke();
+  if (state.armed === 'aim') drawPrediction(a);
+  else {
+    const tr = aimTrace(state, a.angle);
+    ctx.strokeStyle = T.aim; ctx.lineWidth = 2.5; ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.moveTo(cue.x, cue.y); ctx.lineTo(tr.x, tr.y); ctx.stroke(); ctx.setLineDash([]);
+    ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(tr.x, tr.y, R, 0, Math.PI * 2); ctx.stroke();
+    if (tr.ball) {
+      ctx.strokeStyle = 'rgba(255,220,80,0.95)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(tr.ball.x, tr.ball.y); ctx.lineTo(tr.ball.x + tr.nx * 90, tr.ball.y + tr.ny * 90); ctx.stroke();
+    }
   }
   // istaka
   const back = 30 + a.power * 70;
@@ -1261,7 +1516,8 @@ function draw() {
   noGlow();
   drawBackground(T, id);
   if (!state) return;
-  ctx.setTransform(new DOMMatrix([DPR, 0, 0, DPR, 0, 0]).multiply(view));
+  const sx = shakeAmt ? (Math.random() - 0.5) * shakeAmt * 2 : 0, sy = shakeAmt ? (Math.random() - 0.5) * shakeAmt * 2 : 0;
+  ctx.setTransform(new DOMMatrix([DPR, 0, 0, DPR, sx * DPR, sy * DPR]).multiply(view));
   drawTable(T, id);
   drawZones(T, id);
   const now = performance.now() / 1000;
@@ -1270,7 +1526,14 @@ function draw() {
   for (const w of state.walls) drawWall(T, id, w);
   for (const b of state.boxes) if (b.alive) drawBox(T, id, b);
   for (const bp of state.bumpers) drawBumper(T, id, bp);
+  drawTokens();
   for (const b of state.balls) if (b.alive) drawBall(T, b);
+  drawCuePower();
+  for (const w of waves) {
+    const k = w.t / 0.5;
+    ctx.strokeStyle = `rgba(255,210,63,${1 - k})`; ctx.lineWidth = 10 * (1 - k) + 2;
+    ctx.beginPath(); ctx.arc(w.x, w.y, BOMB_R * (0.2 + 0.8 * k), 0, Math.PI * 2); ctx.stroke();
+  }
   drawAim(T);
   for (const p of particles) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.color; dot(p.x, p.y, p.r); }
   ctx.globalAlpha = 1;
@@ -1283,7 +1546,7 @@ function draw() {
 }
 
 // Test/çözücü erişimi
-window.__cep = { LEVELS, makeState, simulate, isFree, inPoly, startLevel, get state() { return state; } };
+window.__cep = { LEVELS, makeState, simulate, isFree, inPoly, startLevel, renderPowers, get state() { return state; } };
 
 resize();
 // Menü açıkken arkada ilk bölümün masası görünsün
