@@ -98,6 +98,33 @@
   .failface { width: 72px; height: 72px; margin: 0 auto 8px; }
   .failface svg { width: 100%; height: 100%; display: block; }
   .failbtns { display: flex; gap: 10px; justify-content: center; align-items: center; flex-wrap: wrap; }
+  #lives { font-family: var(--display); font-weight: 800; font-size: 15px; line-height: 1; padding: 9px 11px 7px; border-radius: 999px; background: var(--chip); border: 1px solid var(--chip-line); color: #ff5d73; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #lives[hidden] { display: none; }
+  #moves.warn { color: #fff; background: #ff7a59; border-color: transparent; }
+  #moves.bump { animation: bump .35s; }
+  @keyframes bump { 30% { transform: scale(1.18); } }
+  .hintbtn { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); display: inline-flex; align-items: center; gap: 6px; }
+  .hintbtn svg { width: 18px; height: 18px; color: #f5a623; }
+  .toast { position: absolute; left: 50%; bottom: calc(132px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; z-index: 3; max-width: calc(100% - 32px); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); background: rgba(255,255,255,.92); border: 1px solid var(--chip-line); border-radius: 14px; padding: 9px 14px; box-shadow: 0 6px 18px rgba(60,70,140,.18); pointer-events: none; }
+  .bigheart { font-size: 54px; line-height: 1; color: #ff5d73; margin-bottom: 6px; }
+  .bigheart.empty { color: #dfe3f5; }
+  .adcount { width: 64px; height: 64px; margin: 4px auto 0; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-size: 28px; font-weight: 800; color: #fff; background: #4c9dff; }
+  .lifeline { font-size: 14px; font-weight: 800; color: #ff5d73; margin: -2px 0 12px; }
+  .world { text-align: left; margin-bottom: 14px; }
+  .whead { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .wbadge { width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 14px; color: #fff; flex: none; }
+  .wname { flex: 1; font-family: var(--display); font-weight: 800; font-size: 17px; color: var(--ink); }
+  .wstars { font-size: 13px; font-weight: 800; color: #f5a623; white-space: nowrap; }
+  .wnote { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .wgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .wgrid button { aspect-ratio: 1; border-radius: 13px; border: none; cursor: pointer; padding: 0; background: #eef1ff; color: var(--ink); font-family: var(--display); font-weight: 800; font-size: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
+  .wgrid button small { font-size: 9px; color: #f5a623; letter-spacing: -1px; min-height: 9px; }
+  .wgrid button.cur { background: var(--sun); color: #fff; }
+  .wgrid button.cur small { color: #fff; }
+  .wgrid button:disabled { opacity: .35; cursor: default; }
+  .world.soon { opacity: .6; }
+  .soontag { font-size: 11px; font-weight: 800; letter-spacing: 1px; color: #fff; background: var(--muted); border-radius: 999px; padding: 4px 8px 3px; }
+  #levelGrid { display: block; max-height: 60dvh; overflow-y: auto; margin: 6px 0 12px; }
   .ghost { background: none; border: none; color: var(--muted); font-weight: 800; font-size: 15px; cursor: pointer; padding: 6px 10px; }
   #err { display: none; position: absolute; inset: 0; place-items: center; text-align: center; padding: 20px; color: var(--muted); font-weight: 700; }
   /* tutorial cards */
@@ -153,6 +180,7 @@
     <span id="levelTitle"></span>
     <button class="step" id="nextBtn" aria-label="Sonraki bölüm">›</button>
     <span id="levelLights"></span>
+    <span id="lives" title="Can">♥ 5</span>
     <span id="moves">Hamle 0</span>
   </div>
   <p id="hint"></p>
@@ -162,6 +190,8 @@
   <div id="dragHint">Küpü sürükleyerek çevir</div>
   <button id="findBtn" class="findbtn">Feneri göster</button>
   <div id="err">3B görüntü bu cihazda açılamadı.</div>
+  <button id="hintBtn" class="findbtn hintbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>İpucu</button>
+  <div id="toast" class="toast" hidden></div>
   <div class="dock">
     <button id="power" aria-label="Fenerleri aç/kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.6a8 8 0 1 0 11.4 0"/></svg></button>
   </div>
@@ -173,6 +203,22 @@
     <h2 id="failTitle">Işık hedefe ulaşmadı</h2>
     <p id="failText"></p>
     <div class="failbtns"><button class="ghost" id="failLook">Işığa bak</button><button class="btn" id="failRetry">Tekrar dene</button></div>
+  </div>
+</div>
+<div class="overlay" id="outDlg" role="dialog" aria-modal="true" aria-labelledby="outTitle">
+  <div class="card">
+    <div class="bigheart" id="outHeart" aria-hidden="true">♥</div>
+    <h2 id="outTitle">Hamle hakkın bitti</h2>
+    <p id="outText"></p>
+    <div class="failbtns" id="outBtns"></div>
+  </div>
+</div>
+<div class="overlay" id="adDlg" role="dialog" aria-modal="true" aria-labelledby="adTitle">
+  <div class="card">
+    <div class="eyebrow">Reklam</div>
+    <h2 id="adTitle">Ödüllü reklam</h2>
+    <p>Uygulamada burada kısa bir reklam gösterilecek. Bitince ödülünü alacaksın.</p>
+    <div class="adcount" id="adCount">3</div>
   </div>
 </div>
 <div class="overlay" id="win" role="dialog" aria-modal="true" aria-labelledby="winTitle">
@@ -955,6 +1001,7 @@
         const got = L.targets.filter(t => tr.ends[t.k] === t.c).length;
         winTimer = setTimeout(() => {
           if (!lightOn) return;
+          if (moves >= moveLimit) { loseLife(); showOut('moves'); return; }
           $('failText').textContent = L.targets.length > 1 ? `${L.targets.length} hedeften ${got} tanesine ulaştı. Aynaları çevirip yeniden dene.` : 'Aynaları çevirip yeniden dene.';
           $('fail').classList.add('show'); sfx.off(); $('failRetry').focus();
         }, Math.max(0, longest - offset) / BEAM_SPEED * 1000 + 900);
@@ -1088,6 +1135,12 @@
   const FLIP = { '/': '\\', '\\': '/' };
   function rotateMirror(k) {
     if (solved) return;
+    clearHint();
+    if (moves >= moveLimit) {
+      sfx.locked(); const el = $('moves'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+      toast('Hamle hakkın bitti. Işığı yakıp dene!');
+      return;
+    }
     if (k.includes('#')) {
       const [ck, part] = k.split('#'), c = cells[ck], m = mirrors[k];
       m.userData.fromQ = m.quaternion.clone(); m.userData.t0 = performance.now();
@@ -1144,8 +1197,9 @@
   }
   function load(i) {
     lvl = i; L = LEVELS[i]; moves = 0; lightOn = false; solved = false;
-    $('fail').classList.remove('show');
+    $('fail').classList.remove('show'); closeOut(); clearHint();
     build(); optimal = computeOptimal();
+    moveLimit = limited(i) ? Math.max(optimal + 4, optimal * 2) : Infinity;
     Object.values(tiles).forEach(t => t.material.opacity = t.material.color.getHex() === TILE_PLAIN ? 0 : .6);   // tint only special cells
     $('levelTitle').textContent = `Bölüm ${i + 1}`;
     $('levelLights').innerHTML = L.lanterns.map(l => `<i style="color:${hex(l.c)}" title="${COLORS[l.c].name}"></i>`).join('');
@@ -1156,10 +1210,18 @@
     updateMoves(); drawBeams(false);
     lookAtFace(L.lanterns[0].k.split(':')[0]);
     if (LEVEL_TUT[i]) showTutorials(LEVEL_TUT[i]);
+    renderLives();
+    if (limited(i) && life.n <= 0) showOut('empty');
   }
-  function updateMoves() { $('moves').textContent = 'Hamle ' + moves; }
+  let moveLimit = Infinity;
+  function updateMoves() {
+    const el = $('moves');
+    el.textContent = moveLimit === Infinity ? 'Hamle ' + moves : `Hamle ${moves}/${moveLimit}`;
+    el.classList.toggle('warn', moveLimit !== Infinity && moveLimit - moves <= 1);
+  }
   function win() {
-    const stars = moves <= optimal ? 3 : moves <= optimal + 2 ? 2 : 1;
+    const mid = moveLimit === Infinity ? optimal + 2 : optimal + Math.ceil((moveLimit - optimal) / 2);
+    const stars = moves <= optimal ? 3 : moves <= mid ? 2 : 1;
     progress[lvl] = Math.max(progress[lvl] || 0, stars); save();
     $('starsOut').innerHTML = [1, 2, 3].map(s => `<span class="${s <= stars ? 'on' : 'off'}">★</span>`).join('');
     const last = lvl === LEVELS.length - 1;
@@ -1276,16 +1338,146 @@
   function tutorialFor(i) { let k = i; while (k >= 0 && !(k in LEVEL_TUT)) k--; return k >= 0 ? LEVEL_TUT[k] : null; }
   $('tutOk').onclick = () => { if (tutQueue.length) openCard(tutQueue.shift()); else $('tutDlg').classList.remove('show'); };
   $('helpBtn').onclick = () => { const ids = tutorialFor(lvl); if (ids) showTutorials(ids, true); };
+  /* ---------- worlds ---------- */
+  const WORLDS = [
+    { name: 'Aynalar', from: 0, to: 7, col: '#4c9dff', free: true },
+    { name: 'Sensörler', from: 8, to: 11, col: '#ff9a52' },
+    { name: 'Delikler', from: 12, to: 15, col: '#9d8cff' },
+    { name: 'Renkler', from: 16, to: 19, col: '#ff6b9a' },
+    { name: 'Kuleler', from: 20, to: 23, col: '#3ec9a7' },
+    { name: 'Usta', soon: true, col: '#ffb22e' },
+  ];
+  const worldIdx = i => WORLDS.findIndex(w => !w.soon && i >= w.from && i <= w.to);
+  const limited = i => !WORLDS[worldIdx(i)].free;   // the first world is for learning: no move limit, no lives
+
+  /* ---------- lives: 5, one comes back every 20 minutes ---------- */
+  const LIFE_MAX = 5, LIFE_MS = 20 * 60 * 1000;
+  let life = { n: LIFE_MAX, t: Date.now() };
+  try { const x = JSON.parse(localStorage.getItem('fenerkup-lives') || 'null'); if (x && typeof x.n === 'number') life = x; } catch (e) {}
+  const saveLives = () => { try { localStorage.setItem('fenerkup-lives', JSON.stringify(life)); } catch (e) {} };
+  function syncLives() {
+    if (life.n >= LIFE_MAX) { life.n = LIFE_MAX; life.t = Date.now(); return; }
+    const k = Math.floor((Date.now() - life.t) / LIFE_MS);
+    if (k > 0) { life.n = Math.min(LIFE_MAX, life.n + k); life.t = life.n >= LIFE_MAX ? Date.now() : life.t + k * LIFE_MS; saveLives(); }
+  }
+  const nextLifeIn = () => { const ms = Math.max(0, LIFE_MS - (Date.now() - life.t)), m = Math.floor(ms / 60000), sec = Math.floor(ms / 1000) % 60; return m + ':' + String(sec).padStart(2, '0'); };
+  function loseLife() { syncLives(); if (life.n >= LIFE_MAX) life.t = Date.now(); life.n = Math.max(0, life.n - 1); saveLives(); renderLives(); }
+  function gainLife() { syncLives(); life.n = Math.min(LIFE_MAX, life.n + 1); saveLives(); renderLives(); }
+  function renderLives() {
+    syncLives();
+    const el = $('lives'); el.hidden = !L || !limited(lvl); el.textContent = '♥ ' + life.n;
+    el.title = life.n < LIFE_MAX ? `Sonraki can ${nextLifeIn()} sonra` : 'Canların dolu';
+    if ($('outDlg').classList.contains('show') && life.n === 0) $('outText').textContent = `Sonraki can ${nextLifeIn()} sonra dolacak. Ya da kısa bir reklam izleyip hemen 1 can kazanabilirsin.`;
+    if ($('outDlg').classList.contains('show') && life.n > 0 && outMode === 'empty') closeOut();
+  }
+  setInterval(renderLives, 1000);
+
+  /* ---------- rewarded ad placeholder ---------- */
+  function playAd(title, done) {
+    $('adTitle').textContent = title; $('adDlg').classList.add('show');
+    let n = 3; $('adCount').textContent = n;
+    const iv = setInterval(() => { n--; $('adCount').textContent = n; if (n <= 0) { clearInterval(iv); $('adDlg').classList.remove('show'); done(); } }, 1000);
+  }
+
+  /* ---------- out of moves / out of lives ---------- */
+  let outMode = '';
+  function closeOut() { $('outDlg').classList.remove('show'); outMode = ''; }
+  function showOut(mode) {
+    outMode = mode; syncLives();
+    const btns = $('outBtns'); btns.innerHTML = '';
+    const mk = (label, cls, fn) => { const b = document.createElement('button'); b.className = cls; b.textContent = label; b.onclick = fn; btns.appendChild(b); return b; };
+    $('outHeart').classList.toggle('empty', life.n === 0);
+    if (mode === 'moves') {
+      $('outTitle').textContent = 'Hamle hakkın bitti';
+      $('outText').textContent = life.n > 0 ? `1 can gitti. Kalan can: ${life.n}. Bölümü baştan dene.` : `Canın kalmadı. Sonraki can ${nextLifeIn()} sonra dolacak.`;
+    } else {
+      $('outTitle').textContent = 'Canın kalmadı';
+      $('outText').textContent = `Sonraki can ${nextLifeIn()} sonra dolacak. Ya da kısa bir reklam izleyip hemen 1 can kazanabilirsin.`;
+    }
+    if (life.n > 0) mk('Tekrar oyna', 'btn', () => { closeOut(); load(lvl); }).focus();
+    else {
+      mk('Bölümler', 'ghost', () => { closeOut(); openLevels(); });
+      mk('Reklam izle, +1 can', 'btn', () => playAd('+1 can', () => { gainLife(); closeOut(); load(lvl); })).focus();
+    }
+    $('outDlg').classList.add('show');
+  }
+
+  /* ---------- hint: the next correct piece to turn ---------- */
+  function computeHint() {
+    const tmp = {}; Object.entries(cells).forEach(([k, c]) => tmp[k] = JSON.parse(JSON.stringify(c)));
+    const P = [];
+    for (const k in tmp) {
+      const c = tmp[k];
+      if (c.t === '/' || c.t === '\\') P.push([k, 2, () => c.t === '/' ? 0 : 1, v => c.t = v ? '\\' : '/']);
+      else if (c.t === 'U' || ((c.t === 'S' || c.t === 'F') && c.fi !== undefined)) P.push([k, 4, () => c.fi, v => c.fi = v]);
+      else if (c.t === 'K') { P.push([k + '#lo', 4, () => c.lo, v => c.lo = v]); P.push([k + '#hi', 4, () => c.hi, v => c.hi = v]); }
+      else if (c.t === 'H' && (c.top === '/' || c.top === '\\')) P.push([k + '#top', 2, () => c.top === '/' ? 0 : 1, v => c.top = v ? '\\' : '/']);
+    }
+    const st = P.map(q => q[2]()), total = P.reduce((x, q) => x * q[1], 1);
+    let best = Infinity, bestD = null;
+    for (let m = 0; m < total; m++) {
+      let mm = m, cost = 0; const d = [];
+      P.forEach((q, j) => { const v = mm % q[1]; mm = Math.floor(mm / q[1]); const t = (v - st[j] + q[1]) % q[1]; d.push(t); cost += t; q[3](v); });
+      if (cost < best && isWinS(tmp, L)) { best = cost; bestD = d; }
+    }
+    if (!bestD) return null;
+    const j = bestD.findIndex(t => t > 0);
+    return j < 0 ? { done: true } : { key: P[j][0], taps: bestD[j] };
+  }
+  let hintMark = null, toastTimer = 0;
+  function toast(msg, ms = 2600) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, ms); }
+  function clearHint() { if (hintMark) { world.remove(hintMark); hintMark = null; } }
+  function showHint() {
+    const h = computeHint();
+    if (!h) return toast('Bu durumdan çözüm bulunamadı, bölümü baştan dene.');
+    if (h.done) return toast('Her şey hazır. Şimdi ışığı yak!');
+    clearHint();
+    const m = mirrors[h.key]; if (!m) return;
+    const pos = m.getWorldPosition(new THREE.Vector3()), local = world.worldToLocal(pos.clone());
+    hintMark = new THREE.Mesh(new THREE.TorusGeometry(.42, .05, 12, 40), new THREE.MeshBasicMaterial({ color: 0xffb22e, transparent: true, opacity: .95, depthTest: false }));
+    const f = h.key.split(':')[0]; hintMark.position.copy(local); hintMark.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), V(normalOf(f)));
+    hintMark.renderOrder = 10; hintMark.userData.t0 = performance.now(); world.add(hintMark);
+    lookAtFace(f);
+    toast(h.taps === 1 ? 'Parlayan parçaya 1 kez dokun.' : `Parlayan parçaya ${h.taps} kez dokun.`, 3600);
+    setTimeout(clearHint, 6000);
+  }
+  $('hintBtn').onclick = () => {
+    if (solved) return;
+    if (!limited(lvl)) showHint();
+    else playAd('İpucu', showHint);
+  };
+
   $('soundBtn').onclick = () => { soundOn = !soundOn; save(); soundIcon(); };
-  $('levelsBtn').onclick = () => {
+  function openLevels() {
     const wrap = $('levelGrid'); wrap.innerHTML = '';
-    LEVELS.forEach((_, i) => {
-      const b = document.createElement('button'); b.innerHTML = `${i + 1}<small>${'★'.repeat(progress[i] || 0)}</small>`;
-      if (i === lvl) b.classList.add('cur'); b.disabled = !unlocked(i);
-      b.onclick = () => { $('levelsDlg').classList.remove('show'); load(i); }; wrap.appendChild(b);
+    syncLives();
+    const ll = document.createElement('div'); ll.className = 'lifeline';
+    ll.textContent = life.n < LIFE_MAX ? `♥ ${life.n}/${LIFE_MAX} · sonraki can ${nextLifeIn()}` : `♥ ${life.n}/${LIFE_MAX} · canların dolu`;
+    wrap.appendChild(ll);
+    WORLDS.forEach((w, wi) => {
+      const sec = document.createElement('div'); sec.className = 'world' + (w.soon ? ' soon' : '');
+      const head = document.createElement('div'); head.className = 'whead';
+      head.innerHTML = `<span class="wbadge" style="background:${w.col}">${wi + 1}</span><span class="wname">${w.name}</span>`;
+      if (w.soon) { head.insertAdjacentHTML('beforeend', '<span class="soontag">YAKINDA</span>'); sec.appendChild(head); wrap.appendChild(sec); return; }
+      const n = w.to - w.from + 1; let st = 0; for (let i = w.from; i <= w.to; i++) st += progress[i] || 0;
+      head.insertAdjacentHTML('beforeend', `<span class="wstars">★ ${st}/${n * 3}</span>`);
+      sec.appendChild(head);
+      if (!unlocked(w.from)) { const note = document.createElement('div'); note.className = 'wnote'; note.textContent = 'Önceki dünyayı bitirince açılır'; sec.appendChild(note); }
+      else {
+        const grid = document.createElement('div'); grid.className = 'wgrid';
+        for (let i = w.from; i <= w.to; i++) {
+          const b = document.createElement('button'); b.innerHTML = `${i + 1}<small>${'★'.repeat(progress[i] || 0)}</small>`;
+          b.setAttribute('aria-label', `Bölüm ${i + 1}`);
+          if (i === lvl) b.classList.add('cur'); b.disabled = !unlocked(i);
+          b.onclick = () => { $('levelsDlg').classList.remove('show'); load(i); }; grid.appendChild(b);
+        }
+        sec.appendChild(grid);
+      }
+      wrap.appendChild(sec);
     });
     $('levelsDlg').classList.add('show');
-  };
+  }
+  $('levelsBtn').onclick = openLevels;
   $('levelsClose').onclick = () => $('levelsDlg').classList.remove('show');
   $('levelsDlg').onclick = e => { if (e.target === $('levelsDlg')) $('levelsDlg').classList.remove('show'); };
   soundIcon();
@@ -1318,6 +1510,7 @@
     });
     lanternSprites.forEach((sp, i) => { const b = lightOn && !reduce ? Math.sin(now / 300 + i) * .03 : 0; sp.scale.set(sp.userData.base + b, sp.userData.base + b, 1); });
     animateCamera(now); updateBeams(now);
+    if (hintMark) { const k = 1 + .12 * Math.sin((now - hintMark.userData.t0) / 140); hintMark.scale.set(k, k, 1); }
     Object.values(doors).forEach(g => { const to = g.userData.to ?? 1; g.scale.y += (to - g.scale.y) * .15; });
     Object.values(flowerObjs).forEach(o => { o.open += (o.to - o.open) * .12; o.petals.forEach((pv, i) => { pv.children[0].rotation.z = (1 - o.open) * 1.25; pv.children[0].position.x = .1 + .07 * o.open; }); });
     renderer.render(scene, camera);
