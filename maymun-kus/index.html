@@ -331,10 +331,10 @@ let best = store.get('mk_best', 0), bestFloor = store.get('mk_bestFloor', 0);
 let wallet = store.get('mk_coins', 0);
 const upg = Object.assign({ jump: 0, wall: 0, bird: 0, magnet: 0 }, store.get('mk_upg', {}));
 const UPG = {
-  jump: { icon: '🦘', name: 'Zıplama Gücü', desc: 'Her seviyede daha yükseğe zıplarsın', max: 5, cost: [20, 45, 90, 160, 260] },
-  wall: { icon: '🌳', name: 'Duvar Sekmesi', desc: 'Duvardan zıplayınca daha yükseğe fırlarsın', max: 5, cost: [15, 40, 80, 140, 230] },
-  bird: { icon: '🐦', name: 'Kuş Taşıması', desc: 'Kuş seni daha uzun süre taşır', max: 5, cost: [25, 55, 110, 190, 300] },
-  magnet: { icon: '🧲', name: 'Mıknatıs', desc: 'Mıknatıs daha uzun sürer ve daha uzaktan çeker', max: 5, cost: [20, 45, 90, 160, 260] },
+  jump: { icon: '🦘', name: 'Zıplama Gücü', desc: 'Her seviyede daha yükseğe zıplarsın', max: 5, cost: [40, 100, 200, 350, 550] },
+  wall: { icon: '🌳', name: 'Duvar Sekmesi', desc: 'Duvardan zıplayınca daha yükseğe fırlarsın', max: 5, cost: [40, 100, 200, 350, 550] },
+  bird: { icon: '🐦', name: 'Kuş Taşıması', desc: 'Kuş seni daha uzun süre taşır', max: 5, cost: [50, 120, 240, 400, 650] },
+  magnet: { icon: '🧲', name: 'Mıknatıs', desc: 'Mıknatıs daha uzun sürer ve daha uzaktan çeker', max: 5, cost: [40, 100, 200, 350, 550] },
 };
 
 function makeFloor(i) {
@@ -345,7 +345,7 @@ function makeFloor(i) {
   const x = Math.round(L + hash(i * 7.7 + seed) * (R - L - w));
   const fragile = i > 8 && i % 10 !== 0 && hash(i * 9.31 + seed) < Math.min(0.33, 0.1 + i * 0.0015);
   const magnet = i > 6 && !fragile && hash(i * 2.71 + seed) < 0.05;
-  const coinN = !magnet && i > 2 && hash(i * 1.37 + seed) < 0.34 ? 1 + Math.floor(hash(i * 4.4 + seed) * 3) : 0;
+  const coinN = !magnet && i > 2 && hash(i * 1.37 + seed) < 0.24 ? 1 + Math.floor(hash(i * 4.4 + seed) * 3) : 0;
   return { i, x, w, y: -i * GAP, coinN, got: 0, magnet, magGot: false, fragile, crack: 0, broken: false, fall: 0, fallV: 0 };
 }
 function getFloor(i) {
@@ -470,14 +470,14 @@ function wallHit(dir) {             // dir: duvardan uzaklaşma yönü
   if (m.ground || carry) return;
   m.face = dir;
   if (speed > 3) { sfx('wall'); shake = 2; burst(dir > 0 ? L : R, m.y - 16, 4, ['#ffffff', '#ffe08a'], 1.5); }
-  if (input.jumpQueued > 0) wallJump(dir);          // çarpmadan hemen önce basıldıysa
-  else { m.wallWin = Math.max(m.wallWin || 0, speed > 3 ? 14 : 5); m.wallDir = dir; }
+  if (input.jumpQueued > 3) wallJump(dir);          // çarpmadan hemen önce basıldıysa
+  else { m.wallWin = Math.max(m.wallWin || 0, speed > 3 ? 10 : 4); m.wallDir = dir; }
 }
 
 function wallJump(dir) {
   input.jumpQueued = 0; m.wallWin = 0;
   m.vx = dir * MAXV; m.face = dir;
-  m.vy = Math.min(m.vy, -(16.5 + upg.wall * 1.1));
+  m.vy = Math.min(m.vy, -Math.max(8, 14 + upg.wall * 0.6 - wallChain * 0.5));   // zincir uzadıkça zayıflar
   m.wallJ = true; m.spin = dir;
   wallChain++;
   sfx('big'); shake = 5;
@@ -565,7 +565,7 @@ function update() {
 
   if (input.jumpQueued > 0 && m.coyote > 0 && !carry) {
     const sp = Math.abs(m.vx);
-    m.vy = -(12.3 + sp * 0.82 + upg.jump * 0.9);
+    m.vy = -(12.3 + sp * 0.82 + upg.jump * 0.6);
     m.ground = false; m.coyote = 0; input.jumpQueued = 0;
     m.squash = -0.25;
     const big = sp > 8;
@@ -694,10 +694,13 @@ function update() {
   if (maxFloor >= 5 || scrollSpeed > 0) {
     if (scrollSpeed === 0) scrollSpeed = 0.7;
     scrollTimer++;
-    if (scrollTimer >= 60 * 30 && scrollSpeed < 4.5) {
-      scrollTimer = 0; scrollSpeed = Math.min(4.5, scrollSpeed + 0.45);
+    const MAXS = 5.4;
+    if (scrollTimer >= 60 * 30 && scrollSpeed < MAXS) {
+      scrollTimer = 0; scrollSpeed = Math.min(MAXS, scrollSpeed + 0.45);
       speedMsg = 120; sfx('fast');
     }
+    const byHeight = Math.min(MAXS, 0.7 + 0.45 * Math.floor(maxFloor / 35));   // yükseldikçe de hızlanır
+    if (byHeight > scrollSpeed + 0.01) { scrollSpeed = byHeight; scrollTimer = 0; speedMsg = 120; sfx('fast'); }
     camY -= scrollSpeed;
   }
 
@@ -1154,7 +1157,7 @@ function draw() {
     ctx.setLineDash([]);
   }
   if (m.wallWin > 0 && state === 'play') {
-    const wx = m.wallDir > 0 ? L - 8 : R, a = m.wallWin / 14;
+    const wx = m.wallDir > 0 ? L - 8 : R, a = Math.min(1, m.wallWin / 10);
     const g = ctx.createLinearGradient(wx, 0, wx + 8, 0);
     g.addColorStop(m.wallDir > 0 ? 0 : 1, 'rgba(255,225,77,0)'); g.addColorStop(m.wallDir > 0 ? 1 : 0, `rgba(255,225,77,${0.9 * a})`);
     ctx.fillStyle = g; ctx.fillRect(wx, m.y - camY - 70, 8, 90);
