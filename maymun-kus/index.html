@@ -97,6 +97,8 @@
   }
   #stick::before, #stick::after { position: absolute; top: 50%; transform: translateY(-50%); color: rgba(255,255,255,0.6); font-size: 14px; }
   #stick::before { content: "◀"; left: 8px; } #stick::after { content: "▶"; right: 8px; }
+  #stick b { position: absolute; left: 50%; transform: translateX(-50%); color: rgba(255,255,255,0.6); font-size: 12px; }
+  #stick b.u { top: 4px; } #stick b.d { bottom: 4px; }
   #stick i { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: rgba(255,255,255,0.6); box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
   #jumpRing { position: absolute; width: 80px; height: 80px; margin: -40px 0 0 -40px; border-radius: 50%; border: 3px solid rgba(255,214,80,0.9); display: none; pointer-events: none; }
 
@@ -119,7 +121,7 @@
 <div id="touch">
   <div class="zone" id="zL"><span class="hint">◀ Basılı tut, kaydır ▶</span></div>
   <div class="zone" id="zR"><span class="hint">Dokun: ZIPLA</span></div>
-  <div id="stick"><i></i></div>
+  <div id="stick"><i></i><b class="u">▲</b><b class="d">▼</b></div>
   <div id="jumpRing"></div>
 </div>
 
@@ -130,7 +132,7 @@
     <ul class="tips">
       <li>🐦 Kuşa değ, seni yukarı taşısın</li>
       <li>🧱 Duvara çarptığın an zıpla, karşı duvara doğru yön tut</li>
-      <li>🌿 Sarmaşığa tutun, sallan, zıplayıp bırak</li>
+      <li>🌿 Sarmaşıkta yukarı: tırman · zıpla: yana atla</li>
       <li>🪵 Çatlak dallar basınca kırılır</li>
       <li>🧲 Mıknatıs altınları sana çeker</li>
     </ul>
@@ -142,7 +144,7 @@
     <div class="shop-title">Geliştirmeler</div>
     <div class="shop" id="shop"></div>
     <p class="keys">Telefon: sol parmağı basılı tutup sağa sola kaydır · sağ tarafa dokununca zıplar</p>
-    <p class="keys">Klavye: ← → / A D ile koş · Boşluk / ↑ ile zıpla · P duraklat</p>
+    <p class="keys">Klavye: ← → / A D ile koş · Boşluk / ↑ ile zıpla · sarmaşıkta ↑ ↓ tırman · P duraklat</p>
   </div>
 </div>
 
@@ -252,7 +254,8 @@ window.addEventListener('resize', resize);
 resize();
 
 // ---------- Girdi ----------
-const input = { left: false, right: false, jump: false, jumpQueued: 0 };
+const input = { left: false, right: false, up: false, down: false, lean: 0, jump: false, jumpQueued: 0 };
+const jumpKeys = new Set();
 const keyMap = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'jump', ArrowUp: 'jump', KeyW: 'jump' };
 window.addEventListener('keydown', e => {
   if (state === 'menu' || state === 'over') {
@@ -260,21 +263,35 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); return; }
+  if (e.code === 'ArrowUp' || e.code === 'KeyW') input.up = true;
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') { input.down = true; e.preventDefault(); }
   const k = keyMap[e.code];
   if (!k) return;
   e.preventDefault();
-  if (k === 'jump' && !input.jump) input.jumpQueued = 8;
+  if (k === 'jump') {
+    if (e.code !== 'Space' && m && m.vine) return;   // sarmaşıkta yukarı ok = tırman
+    if (!jumpKeys.has(e.code)) input.jumpQueued = 8;  // her tuş ayrı: ↑ basılıyken Boşluk da zıplatır
+    jumpKeys.add(e.code); input.jump = true;
+    return;
+  }
   input[k] = true;
 });
-window.addEventListener('keyup', e => { const k = keyMap[e.code]; if (k) input[k] = false; });
+window.addEventListener('keyup', e => {
+  if (e.code === 'ArrowUp' || e.code === 'KeyW') input.up = false;
+  if (e.code === 'ArrowDown' || e.code === 'KeyS') input.down = false;
+  const k = keyMap[e.code];
+  if (k === 'jump') { jumpKeys.delete(e.code); input.jump = jumpKeys.size > 0 || jumpIds.size > 0; }
+  else if (k) input[k] = false;
+});
 
 // Dokunmatik: sol yarı = kaydırmalı joystick, sağ yarı = zıpla
 const touchEl = $('touch'), zL = $('zL'), zR = $('zR'), stick = $('stick'), knob = stick.firstElementChild, ring = $('jumpRing');
 const DEAD = 8, MAXD = 38;
-let moveId = null, ox = 0;
+let moveId = null, ox = 0, oy = 0;
 const jumpIds = new Set();
 function resetTouch() {
-  moveId = null; jumpIds.clear(); ox = 0;
+  moveId = null; jumpIds.clear(); ox = 0; oy = 0;
+  input.up = input.down = false; input.lean = 0;
   stick.style.display = 'none'; ring.style.display = 'none';
 }
 zL.addEventListener('pointerdown', e => {
@@ -282,25 +299,29 @@ zL.addEventListener('pointerdown', e => {
   if (moveId !== null) return;
   moveId = e.pointerId;
   try { zL.setPointerCapture(e.pointerId); } catch (_) {}
-  ox = e.clientX;
-  stick.style.left = ox + 'px'; stick.style.top = e.clientY + 'px';
+  ox = e.clientX; oy = e.clientY;
+  stick.style.left = ox + 'px'; stick.style.top = oy + 'px';
   stick.style.display = 'block'; knob.style.transform = '';
   touchEl.classList.add('used');
 });
 zL.addEventListener('pointermove', e => {
   if (e.pointerId !== moveId) return;
   e.preventDefault();
-  let dx = e.clientX - ox;
+  let dx = e.clientX - ox, dy = e.clientY - oy;
   // merkez parmağı takip eder: yön değiştirmek için geri kaydırmak yeterli
   if (dx > MAXD) { ox = e.clientX - MAXD; dx = MAXD; }
   else if (dx < -MAXD) { ox = e.clientX + MAXD; dx = -MAXD; }
-  stick.style.left = ox + 'px';
-  knob.style.transform = `translateX(${dx}px)`;
+  if (dy > MAXD) { oy = e.clientY - MAXD; dy = MAXD; }
+  else if (dy < -MAXD) { oy = e.clientY + MAXD; dy = -MAXD; }
+  stick.style.left = ox + 'px'; stick.style.top = oy + 'px';
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
   input.left = dx < -DEAD; input.right = dx > DEAD;
+  input.up = dy < -14; input.down = dy > 14;
+  input.lean = dx < -3 ? -1 : dx > 3 ? 1 : 0;           // hafif yatkınlık: sarmaşıktan atlama yönü
 });
 const endMove = e => {
   if (e.pointerId !== moveId) return;
-  moveId = null; input.left = false; input.right = false;
+  moveId = null; input.left = false; input.right = false; input.up = false; input.down = false; input.lean = 0;
   stick.style.display = 'none';
 };
 zL.addEventListener('pointerup', endMove);
@@ -318,7 +339,7 @@ zR.addEventListener('pointerdown', e => {
 });
 const endJump = e => {
   if (!jumpIds.delete(e.pointerId)) return;
-  input.jump = jumpIds.size > 0;
+  input.jump = jumpIds.size > 0 || jumpKeys.size > 0;
   if (!input.jump) ring.style.display = 'none';
 };
 zR.addEventListener('pointerup', endJump);
@@ -369,7 +390,9 @@ function resetGame() {
   score = 0; comboScore = 0; bananas = 0; maxFloor = 0; lastFloor = 0;
   combo = { active: false, floors: 0, jumps: 0, timer: 0 };
   bestCombo = 0; shake = 0; speedMsg = 0;
-  for (const k of ['left','right','jump']) input[k] = false;
+  for (const k of ['left','right','up','down','jump']) input[k] = false;
+  jumpKeys.clear();
+  input.lean = 0;
   input.jumpQueued = 0;
 }
 
@@ -575,42 +598,39 @@ function tryGrabVine() {
     if (v === m.lastVine && m.vineCd > 0) continue;
     const sw = vineSway(v), dx = Math.sin(sw), dy = Math.cos(sw);
     const t = (hx - v.ax) * dx + (hy - v.ay) * dy;
-    if (t < 25 || t > v.len) continue;
+    if (t < 5 || t > v.len) continue;
     if (Math.hypot(hx - (v.ax + dx * t), hy - (v.ay + dy * t)) < 21) { grabVine(v, t); return; }
   }
 }
 function grabVine(v, t) {
-  const th = Math.atan2(m.x - v.ax, (m.y - 28) - v.ay);
-  const len = Math.max(40, t);
-  m.vine = { v, len, th, w: clamp((m.vx * Math.cos(th) - m.vy * Math.sin(th)) / len, -0.09, 0.09) };
+  m.vine = { v, t: Math.max(20, t) };
+  input.jumpQueued = 0;                              // tutunur tutunmaz bırakmasın               // t: sarmaşık üzerindeki konum (tepeden uzaklık)
   m.vx = 0; m.vy = 0; m.spin = 0; m.rot = 0; m.wallJ = false; m.wallWin = 0;
   if (wallChain) endWallChain();
   vineChain++;
   sfx('vine');
   if (vineChain >= 2) popups.push({ text: `SARMAŞIK x${vineChain}`, x: v.ax, y: v.ay + 30, t: 40 });
-  if (!vineHint) { vineHint = true; popups.push({ text: 'Sallan, zıpla ile bırak!', x: W / 2, y: m.y - 90, t: 100 }); }
+  if (!vineHint) { vineHint = true; popups.push({ text: 'Yukarı: tırman · Zıpla: yana atla', x: W / 2, y: m.y - 90, t: 120 }); }
 }
-function updateSwing() {
-  const s = m.vine;
-  const pump = (input.right && !input.left) ? 1 : (input.left && !input.right) ? -1 : 0;
-  s.w += -(GRAV / s.len) * Math.sin(s.th);                 // sarkaç
-  if (pump && (s.w === 0 || Math.sign(s.w) === pump)) s.w += pump * 0.0016;   // sallandığın yöne basınca büyür
-  s.w = clamp(s.w * 0.997, -0.12, 0.12);
-  s.th += s.w;
-  if (s.th > 1.35) { s.th = 1.35; s.w = Math.min(0, s.w); }
-  else if (s.th < -1.35) { s.th = -1.35; s.w = Math.max(0, s.w); }
-  m.x = clamp(s.v.ax + Math.sin(s.th) * s.len, L + MR, R - MR);
-  m.y = s.v.ay + Math.cos(s.th) * s.len + 28;
-  m.vx = 0; m.vy = 0;
-  if (Math.abs(s.w) > 0.004) m.face = s.w > 0 ? 1 : -1;
-  m.rot = -s.th * 0.5;
+function updateSwing() {          // sarmaşıkta tırmanma
+  const s = m.vine, v = s.v;
+  if (input.up && !input.down) { s.t = Math.max(20, s.t - 2.4); m.run += 0.3; }
+  else if (input.down && !input.up) {
+    s.t += 3; m.run += 0.3;
+    if (s.t > v.len) { m.lastVine = v; m.vineCd = 30; m.vine = null; m.vy = 1; return; }   // alttan bırakır
+  }
+  const sw = vineSway(v);
+  m.x = clamp(v.ax + Math.sin(sw) * s.t, L + MR, R - MR);
+  m.y = v.ay + Math.cos(sw) * s.t + 28;
+  m.vx = 0; m.vy = 0; m.rot = 0;
   if (input.jumpQueued > 0) releaseVine();
 }
 function releaseVine() {
-  const s = m.vine, tv = s.len * s.w;
-  m.vx = clamp(tv * Math.cos(s.th) + m.face * 2.5, -MAXV, MAXV);
-  m.vy = Math.min(-8, -tv * Math.sin(s.th) - 8.5);
-  m.lastVine = s.v; m.vineCd = 30; m.vine = null; m.rot = 0;
+  // joystick hangi tarafa yatkınsa o tarafa atlar
+  const dir = (input.left && !input.right) ? -1 : (input.right && !input.left) ? 1 : (input.lean || m.face);
+  m.vx = dir * 8; m.face = dir;
+  m.vy = -11.5;
+  m.lastVine = m.vine.v; m.vineCd = 30; m.vine = null; m.rot = 0;
   m.vineJ = true; input.jumpQueued = 0; m.coyote = 0;
   sfx('jump');
 }
@@ -629,11 +649,8 @@ function drawVines() {
   for (const v of nearbyVines(camY + H / 2)) {
     const top = v.ay - camY;
     if (top > H + 20 || top + v.len < -40) continue;
-    const held = m.vine && m.vine.v === v;
-    let ex, ey;
-    if (held) { ex = m.x; ey = m.y - 28 - camY; }
-    else { const sw = vineSway(v); ex = v.ax + Math.sin(sw) * v.len; ey = top + Math.cos(sw) * v.len; }
-    const mx = (v.ax + ex) / 2 + (held ? 0 : Math.sin(frame * 0.05 + v.ph) * 5), my = (top + ey) / 2;
+    const sw = vineSway(v), ex = v.ax + Math.sin(sw) * v.len, ey = top + Math.cos(sw) * v.len;
+    const mx = (v.ax + ex) / 2, my = (top + ey) / 2;
     ctx.lineCap = 'round';
     ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 8;
     ctx.beginPath(); ctx.moveTo(v.ax + 2, top + 2); ctx.quadraticCurveTo(mx + 2, my + 2, ex + 2, ey + 2); ctx.stroke();
@@ -648,7 +665,7 @@ function drawVines() {
       const px = a * v.ax + b * mx + c * ex, py = a * top + b * my + c * ey;
       ctx.beginPath(); ctx.ellipse(px + side * 7, py, 7, 3.8, side * 0.6, 0, 7); ctx.fill();
     }
-    if (!held) { ctx.strokeStyle = '#6b4a22'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(ex + 4, ey, 4, Math.PI, Math.PI * 2.6); ctx.stroke(); }
+    { ctx.strokeStyle = '#6b4a22'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(ex + 4, ey, 4, Math.PI, Math.PI * 2.6); ctx.stroke(); }
     // tepe düğümü
     ctx.fillStyle = th.leaf2; ctx.beginPath(); ctx.ellipse(v.ax, top, 20, 9, 0, 0, 7); ctx.fill();
     ctx.fillStyle = th.leaf; ctx.beginPath(); ctx.ellipse(v.ax - 7, top - 4, 11, 6, -0.3, 0, 7); ctx.ellipse(v.ax + 8, top - 3, 10, 5, 0.3, 0, 7); ctx.fill();
@@ -1135,7 +1152,8 @@ function drawMonkey() {
   // kollar
   ctx.strokeStyle = furD; ctx.lineWidth = 4.5;
   ctx.beginPath();
-  if (m.vine || (air && m.vy < 0)) { ctx.moveTo(-6, -2); ctx.lineTo(-10, -16); ctx.moveTo(6, -2); ctx.lineTo(11, -16); }
+  if (m.vine) { const a = Math.sin(m.run) * 3; ctx.moveTo(-6, -2); ctx.lineTo(-4, -17 + a); ctx.moveTo(6, -2); ctx.lineTo(4, -17 - a); }
+  else if (air && m.vy < 0) { ctx.moveTo(-6, -2); ctx.lineTo(-10, -16); ctx.moveTo(6, -2); ctx.lineTo(11, -16); }
   else if (air) { ctx.moveTo(-6, -2); ctx.lineTo(-15, -6); ctx.moveTo(6, -2); ctx.lineTo(15, -7); }
   else { ctx.moveTo(-6, -2); ctx.lineTo(-9 - swing * 4, 9); ctx.moveTo(6, -2); ctx.lineTo(9 + swing * 4, 9); }
   ctx.stroke();
