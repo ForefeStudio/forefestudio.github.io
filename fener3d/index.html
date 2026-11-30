@@ -115,6 +115,7 @@
   .wbadge { width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 14px; color: #fff; flex: none; }
   .wname { flex: 1; font-family: var(--display); font-weight: 800; font-size: 17px; color: var(--ink); }
   .wstars { font-size: 13px; font-weight: 800; color: #f5a623; white-space: nowrap; }
+  .wdesc { font-size: 13px; font-weight: 700; color: var(--muted); margin: -4px 0 8px 34px; }
   .wnote { font-size: 12px; font-weight: 700; color: var(--muted); }
   .wgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
   .wgrid button { aspect-ratio: 1; border-radius: 13px; border: none; cursor: pointer; padding: 0; background: #eef1ff; color: var(--ink); font-family: var(--display); font-weight: 800; font-size: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1; }
@@ -1361,13 +1362,13 @@
   $('helpBtn').onclick = () => { const ids = tutorialFor(lvl); if (ids) showTutorials(ids, true); };
   /* ---------- worlds ---------- */
   const WORLDS = [
-    { key: 'koy', name: 'Sakin Koy', col: '#4c9dff', free: true },
-    { key: 'liman', name: 'Eski Liman', col: '#e0a256' },
-    { key: 'magara', name: 'Mercan Mağarası', col: '#9d8cff' },
-    { key: 'ada', name: 'Gökkuşağı Adası', col: '#ff6b9a' },
-    { key: 'firtina', name: 'Fırtına Burnu', col: '#7c86b8', preview: true },
-    { key: 'fener', name: 'Deniz Fenerleri', col: '#3ec9a7', preview: true },
-    { key: 'kuzey', name: 'Kuzey Işıkları', col: '#ffb22e', soon: true },
+    { key: 'koy', desc: 'Aynalar, kilitli aynalar, birden fazla fener', name: 'Sakin Koy', col: '#4c9dff', free: true },
+    { key: 'liman', desc: 'Bloklar ve içi aynalı borular', name: 'Eski Liman', col: '#e0a256' },
+    { key: 'magara', desc: 'Delikler ve eğik aynalar', name: 'Mercan Mağarası', col: '#9d8cff' },
+    { key: 'ada', desc: 'Y boru ve renk karışımı', name: 'Gökkuşağı Adası', col: '#ff6b9a' },
+    { key: 'firtina', desc: 'Fotosel, kapı ve motorlu ayna', name: 'Fırtına Burnu', col: '#7c86b8', preview: true },
+    { key: 'fener', desc: 'Katlı bloklar ve periskop kulesi', name: 'Deniz Fenerleri', col: '#3ec9a7', preview: true },
+    { key: 'kuzey', desc: 'Usta bölümler: hepsi bir arada', name: 'Kuzey Işıkları', col: '#ffb22e', soon: true },
   ];
   WORLDS.forEach(w => { const ix = LEVELS.map((L, i) => L.id.split('-')[0] === w.key ? i : -1).filter(i => i >= 0); if (ix.length) { w.from = ix[0]; w.to = ix[ix.length - 1]; } else w.soon = true; });
   const worldIdx = i => WORLDS.findIndex(w => !w.soon && i >= w.from && i <= w.to);
@@ -1481,10 +1482,11 @@
       const sec = document.createElement('div'); sec.className = 'world' + (w.soon ? ' soon' : '');
       const head = document.createElement('div'); head.className = 'whead';
       head.innerHTML = `<span class="wbadge" style="background:${w.col}">${wi + 1}</span><span class="wname">${w.name}</span>`;
-      if (w.soon) { head.insertAdjacentHTML('beforeend', '<span class="soontag">YAKINDA</span>'); sec.appendChild(head); wrap.appendChild(sec); return; }
+      const desc = document.createElement('div'); desc.className = 'wdesc'; desc.textContent = w.desc || '';
+      if (w.soon) { head.insertAdjacentHTML('beforeend', '<span class="soontag">YAKINDA</span>'); sec.append(head, desc); wrap.appendChild(sec); return; }
       const n = w.to - w.from + 1; let st = 0; for (let i = w.from; i <= w.to; i++) st += prog(i);
       head.insertAdjacentHTML('beforeend', (w.preview ? '<span class="soontag">ÖNİZLEME</span>' : '') + `<span class="wstars">★ ${st}/${n * 3}</span>`);
-      sec.appendChild(head);
+      sec.append(head, desc);
       if (!unlocked(w.from)) { const note = document.createElement('div'); note.className = 'wnote'; note.textContent = 'Önceki dünyayı bitirince açılır'; sec.appendChild(note); }
       else {
         const grid = document.createElement('div'); grid.className = 'wgrid';
