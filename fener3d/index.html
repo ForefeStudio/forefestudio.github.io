@@ -425,24 +425,51 @@
 
   /* ---------- the cube ---------- */
   const V = a => new THREE.Vector3(a[0], a[1], a[2]);
-  const TILE_SINK = .065;   // tiles are set into the body, their tops end at the surface where objects stand
+  const TILE_SINK = 0;   // tiles are set into the body, their tops end at the surface where objects stand
   // cube body with softly rounded edges (a rounded square extruded with a round bevel)
   const bodyGeo = (() => {
-    const R = .13, w = N - 2 * R - 2 * TILE_SINK, c = .04, sh = new THREE.Shape(), h = w / 2;
+    const R = .06, w = N - 2 * R - 2 * TILE_SINK, c = .04, sh = new THREE.Shape(), h = w / 2;
     sh.moveTo(-h + c, -h); sh.lineTo(h - c, -h); sh.quadraticCurveTo(h, -h, h, -h + c); sh.lineTo(h, h - c); sh.quadraticCurveTo(h, h, h - c, h); sh.lineTo(-h + c, h); sh.quadraticCurveTo(-h, h, -h, h - c); sh.lineTo(-h, -h + c); sh.quadraticCurveTo(-h, -h, -h + c, -h);
     const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: true, bevelThickness: R, bevelSize: R, bevelSegments: 8, curveSegments: 10 });
     g.translate(0, 0, -w / 2); g.computeVertexNormals(); return g;
   })();
-  const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: 0xb98559, roughness: .95 }));   // warm soil
+  const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: 0xffd3c2, roughness: .8 }));   // warm soil
   world.add(body);
-  // floating island look: a grass layer on every face, soil showing at the rounded edges
-  const grassGeo = (() => { const gs = new THREE.Shape(), h = N / 2 - .24, r = .35; gs.moveTo(-h + r, -h); gs.lineTo(h - r, -h); gs.quadraticCurveTo(h, -h, h, -h + r); gs.lineTo(h, h - r); gs.quadraticCurveTo(h, h, h - r, h); gs.lineTo(-h + r, h); gs.quadraticCurveTo(-h, h, -h, h - r); gs.lineTo(-h, -h + r); gs.quadraticCurveTo(-h, -h, -h + r, -h);
-    const g = new THREE.ExtrudeGeometry(gs, { depth: .02, bevelEnabled: true, bevelThickness: .03, bevelSize: .06, bevelSegments: 4, curveSegments: 10 }); g.computeVertexNormals(); return g; })();
-  const grassMat = new THREE.MeshStandardMaterial({ color: 0x86d06e, roughness: .85 });
+  // wallpaper: one cute pattern on every face, with the 4x4 cells drawn as soft rounded frames
+  const WALL = N - .12;    // flat part of a face
+  const wallTex = (() => {
+    const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d');
+    const px = S / WALL, X = u => (u + WALL / 2) * px;
+    g.fillStyle = '#ffd3c2'; g.fillRect(0, 0, S, S);
+    let sd = 5; const r = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+    const cols = ['#ffffff', '#ff9fbf', '#8fc8ff', '#ffd45c', '#b7a6ff'];
+    const star = (x, y, rr, c) => { g.fillStyle = c; g.beginPath(); for (let k = 0; k < 10; k++) { const a = k * Math.PI / 5 - Math.PI / 2, q = k % 2 ? rr * .45 : rr; g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } g.fill(); };
+    const cloud = (x, y, k, c) => { g.fillStyle = c; [[0, 0, 1], [-.9, .25, .7], [.9, .25, .7]].forEach(([dx, dy, rr]) => { g.beginPath(); g.arc(x + dx * 14 * k, y + dy * 14 * k, 14 * k * rr, 0, 7); g.fill(); }); };
+    for (let i = 0; i < 140; i++) {
+      const x = r() * S, y = r() * S, c = cols[r() * cols.length | 0], t = r();
+      g.globalAlpha = .9;
+      if (t < .45) { g.fillStyle = c; g.beginPath(); g.arc(x, y, 5 + r() * 6, 0, 7); g.fill(); }
+      else if (t < .8) star(x, y, 11 + r() * 8, c);
+      else cloud(x, y, .9 + r() * .4, c);
+    }
+    g.globalAlpha = 1;
+    // cell frames
+    const rr = (x, y, w, h, q) => { g.beginPath(); g.moveTo(x + q, y); g.arcTo(x + w, y, x + w, y + h, q); g.arcTo(x + w, y + h, x, y + h, q); g.arcTo(x, y + h, x, y, q); g.arcTo(x, y, x + w, y, q); g.closePath(); };
+    for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
+      const x0 = X(a - N / 2 + .07), y0 = X(b - N / 2 + .07), w = .86 * px;
+      rr(x0, y0, w, w, .18 * px); g.fillStyle = 'rgba(255,255,255,.3)'; g.fill();
+      g.lineWidth = 9; g.strokeStyle = '#e98f74'; g.stroke();
+    }
+    const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; return t;
+  })();
+  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, roughness: .85 });
   ['x-', 'x+', 'y-', 'y+', 'z-', 'z+'].forEach(f => {
-    const n = V(normalOf(f)), g = new THREE.Mesh(grassGeo, grassMat);
-    g.position.copy(n.clone().multiplyScalar(N / 2 - TILE_SINK - .03)); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
-    world.add(g);
+    const n = V(normalOf(f)), F = faceInfo(f), w = new THREE.Mesh(new THREE.PlaneGeometry(WALL, WALL), wallMat);
+    // orient so the plane's x/y follow the face's u/v axes (keeps the cell frames on the cells)
+    const ux = [0,0,0], vy = [0,0,0]; ux[F.u] = 1; vy[F.v] = 1;
+    let xa = V(ux), ya = V(vy); if (new THREE.Vector3().crossVectors(xa, ya).dot(n) < 0) ya.negate();
+    w.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xa, ya, n));
+    w.position.copy(n.clone().multiplyScalar(N / 2 + .002)); world.add(w);
   });
   const shadow = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
     const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(40,90,70,.35)'); gr.addColorStop(1, 'rgba(40,90,70,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
@@ -450,42 +477,19 @@
     m.rotation.x = -Math.PI / 2; m.position.y = -4.3; m.renderOrder = -1; return m; })();
   scene.add(shadow);
   const roundRect = (w, r) => { const s = new THREE.Shape(), h = w / 2; s.moveTo(-h + r, -h); s.lineTo(h - r, -h); s.quadraticCurveTo(h, -h, h, -h + r); s.lineTo(h, h - r); s.quadraticCurveTo(h, h, h - r, h); s.lineTo(-h + r, h); s.quadraticCurveTo(-h, h, -h, h - r); s.lineTo(-h, -h + r); s.quadraticCurveTo(-h, -h, -h + r, -h); return new THREE.ShapeGeometry(s, 4); };
-  // raised, softly bevelled tiles (a little pillow on every square)
-  const tileGeo = (() => { const s2 = new THREE.Shape(), h = .3, r = .22; s2.moveTo(-h + r, -h); s2.lineTo(h - r, -h); s2.quadraticCurveTo(h, -h, h, -h + r); s2.lineTo(h, h - r); s2.quadraticCurveTo(h, h, h - r, h); s2.lineTo(-h + r, h); s2.quadraticCurveTo(-h, h, -h, h - r); s2.lineTo(-h, -h + r); s2.quadraticCurveTo(-h, -h, -h + r, -h);
-    const g = new THREE.ExtrudeGeometry(s2, { depth: .015, bevelEnabled: true, bevelThickness: .03, bevelSize: .04, bevelSegments: 4, curveSegments: 8 }); g.computeVertexNormals(); return g; })();
-  // every face gets its own soft pastel, like a toy cube
-  // natural stone paving: each slab a touch different in tone, size and angle
-  let seedT = 11; const rndT = () => (seedT = seedT * 16807 % 2147483647) / 2147483647;
-  const STONES = [0xf3e7cf, 0xeadcc0, 0xf6eedc, 0xe6d7bd];
-  const tileBase = k => tiles[k].userData.base;
+  const tileGeo = (() => { const s2 = new THREE.Shape(), h = .43, r = .15; s2.moveTo(-h + r, -h); s2.lineTo(h - r, -h); s2.quadraticCurveTo(h, -h, h, -h + r); s2.lineTo(h, h - r); s2.quadraticCurveTo(h, h, h - r, h); s2.lineTo(-h + r, h); s2.quadraticCurveTo(-h, h, -h, h - r); s2.lineTo(-h, -h + r); s2.quadraticCurveTo(-h, -h, -h + r, -h); return new THREE.ShapeGeometry(s2, 6); })();
+  const TILE_PLAIN = 0xffffff;
+  const tileBase = () => TILE_PLAIN;
   const FACE_LIST = ['x-', 'x+', 'y-', 'y+', 'z-', 'z+'];
   const tiles = {};
-  const bladeGeo = new THREE.ConeGeometry(.018, .11, 5), bladeMat = new THREE.MeshStandardMaterial({ color: 0x5dbb52, roughness: .8 });
-  const petalBallGeo = new THREE.SphereGeometry(.04, 10, 8), centerGeo = new THREE.SphereGeometry(.018, 8, 6), centerMat = new THREE.MeshStandardMaterial({ color: 0xffd23f });
-  const FLOWER_MATS = [0xffffff, 0xff9ec4, 0xb9a8ff].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: .6 }));
   const zUp = new THREE.Vector3(0, 0, 1);
   FACE_LIST.forEach(f => {
     const n = V(normalOf(f));
     for (let u = 0; u < N; u++) for (let v = 0; v < N; v++) {
       const key = f + ':' + u + ',' + v, { p } = cellP(key);
-      const base = STONES[rndT() * STONES.length | 0];
-      const m = new THREE.Mesh(tileGeo, new THREE.MeshStandardMaterial({ color: base, roughness: .8 }));
-      m.position.copy(V(worldOf(f, p, -.035))); m.quaternion.setFromUnitVectors(zUp, n);
-      m.rotateZ((rndT() - .5) * .5); const sc = .9 + rndT() * .14; m.scale.set(sc * (.94 + rndT() * .1), sc, 1);
-      m.userData.key = key; m.userData.base = base; world.add(m); tiles[key] = m;
-    }
-    // little grass tufts and flowers on some of the grid crossings (beams run through the slab centres, never here)
-    for (let u = 1; u < N; u++) for (let v = 1; v < N; v++) {
-      if (rndT() > .55) continue;
-      const P = [0, 0, 0], F = faceInfo(f); P[F.a] = F.s < 0 ? -1 : N; P[F.u] = u - .5; P[F.v] = v - .5;
-      const pos = V(worldOf(f, P, -.02)), tuft = new THREE.Group();
-      const flower = rndT() < .55;
-      for (let i = 0; i < 4; i++) {
-        const b = new THREE.Mesh(bladeGeo, bladeMat); b.position.set((rndT() - .5) * .08, (rndT() - .5) * .08, .05);
-        b.rotation.set(Math.PI / 2 + (rndT() - .5) * .6, rndT() * 6.3, (rndT() - .5) * .6); tuft.add(b);
-      }
-      if (flower) { const fl = new THREE.Mesh(petalBallGeo, FLOWER_MATS[rndT() * FLOWER_MATS.length | 0]); fl.position.z = .12; tuft.add(fl); const c = new THREE.Mesh(centerGeo, centerMat); c.position.z = .155; tuft.add(c); }
-      tuft.scale.setScalar(1.9); tuft.position.copy(pos); tuft.quaternion.setFromUnitVectors(zUp, n); world.add(tuft);
+      const m = new THREE.Mesh(tileGeo, new THREE.MeshBasicMaterial({ color: TILE_PLAIN, transparent: true, opacity: 0, depthWrite: false }));
+      m.position.copy(V(worldOf(f, p, .006))); m.quaternion.setFromUnitVectors(zUp, n);
+      m.userData.key = key; world.add(m); tiles[key] = m;
     }
   });
 
@@ -1108,6 +1112,7 @@
   function load(i) {
     lvl = i; L = LEVELS[i]; moves = 0; lightOn = false; solved = false;
     build(); optimal = computeOptimal();
+    Object.values(tiles).forEach(t => t.material.opacity = t.material.color.getHex() === TILE_PLAIN ? 0 : .6);   // tint only special cells
     $('levelTitle').textContent = `Bölüm ${i + 1}`;
     $('levelLights').innerHTML = L.lanterns.map(l => `<i style="color:${hex(l.c)}" title="${COLORS[l.c].name}"></i>`).join('');
     $('hint').innerHTML = HINTS[i] || 'Her hedef kendi rengindeki ışığı bekliyor.';
