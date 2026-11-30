@@ -129,7 +129,7 @@
     <h1>Maymun ve Kuş</h1>
     <ul class="tips">
       <li>🐦 Kuşa değ, seni yukarı taşısın</li>
-      <li>🧱 Duvara çarptığın an zıpla, karşıya fırla</li>
+      <li>🧱 Duvara çarptığın an zıpla, karşı duvara doğru yön tut</li>
       <li>🪵 Çatlak dallar basınca kırılır</li>
       <li>🧲 Mıknatıs altınları sana çeker</li>
     </ul>
@@ -476,7 +476,7 @@ function wallHit(dir) {             // dir: duvardan uzaklaşma yönü
 
 function wallJump(dir) {
   input.jumpQueued = 0; m.wallWin = 0;
-  m.vx = dir * MAXV; m.face = dir;
+  m.vx = dir * 5; m.face = dir;          // küçük itiş: karşıya yetişmek için yön tutulmalı
   m.vy = Math.min(m.vy, -Math.max(8, 14 + upg.wall * 0.6 - wallChain * 0.5));   // zincir uzadıkça zayıflar
   m.wallJ = true; m.spin = dir;
   wallChain++;
@@ -546,13 +546,10 @@ function update() {
   frame++;
   const onG = m.ground;
   let acc = onG ? 0.5 : 0.32;
-  // duvar zıplamasından sonra ters yöne basmak uçuşu bozmasın
-  if (m.wallJ && !onG && ((input.left && m.vx > 0) || (input.right && m.vx < 0))) acc = 0.04;
   if (input.left && !input.right) { m.vx -= acc; m.face = -1; }
   else if (input.right && !input.left) { m.vx += acc; m.face = 1; }
   else if (onG) { m.vx *= 0.82; if (Math.abs(m.vx) < 0.05) m.vx = 0; }
-  else m.vx *= 0.99;
-  if (m.wallJ && !onG && m.vx) m.face = Math.sign(m.vx);
+  else m.vx *= m.wallJ ? 0.95 : 0.99;   // duvar zıplamasında yön tutulmazsa çabuk yavaşlar, karşıya yetişemez
   m.vx = clamp(m.vx, -MAXV, MAXV);
 
   if (input.jumpQueued > 0) input.jumpQueued--;
