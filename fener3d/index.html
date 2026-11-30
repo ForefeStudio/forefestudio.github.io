@@ -433,8 +433,17 @@
     const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: true, bevelThickness: R, bevelSize: R, bevelSegments: 8, curveSegments: 10 });
     g.translate(0, 0, -w / 2); g.computeVertexNormals(); return g;
   })();
-  const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: 0xfff3df, roughness: .55 }));
+  const body = new THREE.Mesh(bodyGeo, new THREE.MeshStandardMaterial({ color: 0xb98559, roughness: .95 }));   // warm soil
   world.add(body);
+  // floating island look: a grass layer on every face, soil showing at the rounded edges
+  const grassGeo = (() => { const gs = new THREE.Shape(), h = N / 2 - .24, r = .35; gs.moveTo(-h + r, -h); gs.lineTo(h - r, -h); gs.quadraticCurveTo(h, -h, h, -h + r); gs.lineTo(h, h - r); gs.quadraticCurveTo(h, h, h - r, h); gs.lineTo(-h + r, h); gs.quadraticCurveTo(-h, h, -h, h - r); gs.lineTo(-h, -h + r); gs.quadraticCurveTo(-h, -h, -h + r, -h);
+    const g = new THREE.ExtrudeGeometry(gs, { depth: .02, bevelEnabled: true, bevelThickness: .03, bevelSize: .06, bevelSegments: 4, curveSegments: 10 }); g.computeVertexNormals(); return g; })();
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0x86d06e, roughness: .85 });
+  ['x-', 'x+', 'y-', 'y+', 'z-', 'z+'].forEach(f => {
+    const n = V(normalOf(f)), g = new THREE.Mesh(grassGeo, grassMat);
+    g.position.copy(n.clone().multiplyScalar(N / 2 - TILE_SINK - .03)); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+    world.add(g);
+  });
   const shadow = (() => { const cv = document.createElement('canvas'); cv.width = cv.height = 128; const g = cv.getContext('2d');
     const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(40,90,70,.35)'); gr.addColorStop(1, 'rgba(40,90,70,0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
     const m = new THREE.Mesh(new THREE.PlaneGeometry(7.5, 7.5), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
@@ -442,21 +451,41 @@
   scene.add(shadow);
   const roundRect = (w, r) => { const s = new THREE.Shape(), h = w / 2; s.moveTo(-h + r, -h); s.lineTo(h - r, -h); s.quadraticCurveTo(h, -h, h, -h + r); s.lineTo(h, h - r); s.quadraticCurveTo(h, h, h - r, h); s.lineTo(-h + r, h); s.quadraticCurveTo(-h, h, -h, h - r); s.lineTo(-h, -h + r); s.quadraticCurveTo(-h, -h, -h + r, -h); return new THREE.ShapeGeometry(s, 4); };
   // raised, softly bevelled tiles (a little pillow on every square)
-  const tileGeo = (() => { const s2 = new THREE.Shape(), h = .38, r = .13; s2.moveTo(-h + r, -h); s2.lineTo(h - r, -h); s2.quadraticCurveTo(h, -h, h, -h + r); s2.lineTo(h, h - r); s2.quadraticCurveTo(h, h, h - r, h); s2.lineTo(-h + r, h); s2.quadraticCurveTo(-h, h, -h, h - r); s2.lineTo(-h, -h + r); s2.quadraticCurveTo(-h, -h, -h + r, -h);
+  const tileGeo = (() => { const s2 = new THREE.Shape(), h = .3, r = .22; s2.moveTo(-h + r, -h); s2.lineTo(h - r, -h); s2.quadraticCurveTo(h, -h, h, -h + r); s2.lineTo(h, h - r); s2.quadraticCurveTo(h, h, h - r, h); s2.lineTo(-h + r, h); s2.quadraticCurveTo(-h, h, -h, h - r); s2.lineTo(-h, -h + r); s2.quadraticCurveTo(-h, -h, -h + r, -h);
     const g = new THREE.ExtrudeGeometry(s2, { depth: .015, bevelEnabled: true, bevelThickness: .03, bevelSize: .04, bevelSegments: 4, curveSegments: 8 }); g.computeVertexNormals(); return g; })();
   // every face gets its own soft pastel, like a toy cube
-  const FACE_COL = { 'x-': 0x8fe3b8, 'x+': 0xb3b9f5, 'y-': 0xc4b3ff, 'y+': 0x9fd0ff, 'z-': 0xffc98f, 'z+': 0xffe680 };
-  const tileBase = k => FACE_COL[k.split(':')[0]];
+  // natural stone paving: each slab a touch different in tone, size and angle
+  let seedT = 11; const rndT = () => (seedT = seedT * 16807 % 2147483647) / 2147483647;
+  const STONES = [0xf3e7cf, 0xeadcc0, 0xf6eedc, 0xe6d7bd];
+  const tileBase = k => tiles[k].userData.base;
   const FACE_LIST = ['x-', 'x+', 'y-', 'y+', 'z-', 'z+'];
   const tiles = {};
+  const bladeGeo = new THREE.ConeGeometry(.018, .11, 5), bladeMat = new THREE.MeshStandardMaterial({ color: 0x5dbb52, roughness: .8 });
+  const petalBallGeo = new THREE.SphereGeometry(.04, 10, 8), centerGeo = new THREE.SphereGeometry(.018, 8, 6), centerMat = new THREE.MeshStandardMaterial({ color: 0xffd23f });
+  const FLOWER_MATS = [0xffffff, 0xff9ec4, 0xb9a8ff].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: .6 }));
   const zUp = new THREE.Vector3(0, 0, 1);
   FACE_LIST.forEach(f => {
     const n = V(normalOf(f));
     for (let u = 0; u < N; u++) for (let v = 0; v < N; v++) {
       const key = f + ':' + u + ',' + v, { p } = cellP(key);
-      const m = new THREE.Mesh(tileGeo, new THREE.MeshStandardMaterial({ color: FACE_COL[f], roughness: .55 }));
+      const base = STONES[rndT() * STONES.length | 0];
+      const m = new THREE.Mesh(tileGeo, new THREE.MeshStandardMaterial({ color: base, roughness: .8 }));
       m.position.copy(V(worldOf(f, p, -.035))); m.quaternion.setFromUnitVectors(zUp, n);
-      m.userData.key = key; world.add(m); tiles[key] = m;
+      m.rotateZ((rndT() - .5) * .5); const sc = .9 + rndT() * .14; m.scale.set(sc * (.94 + rndT() * .1), sc, 1);
+      m.userData.key = key; m.userData.base = base; world.add(m); tiles[key] = m;
+    }
+    // little grass tufts and flowers on some of the grid crossings (beams run through the slab centres, never here)
+    for (let u = 1; u < N; u++) for (let v = 1; v < N; v++) {
+      if (rndT() > .55) continue;
+      const P = [0, 0, 0], F = faceInfo(f); P[F.a] = F.s < 0 ? -1 : N; P[F.u] = u - .5; P[F.v] = v - .5;
+      const pos = V(worldOf(f, P, -.02)), tuft = new THREE.Group();
+      const flower = rndT() < .55;
+      for (let i = 0; i < 4; i++) {
+        const b = new THREE.Mesh(bladeGeo, bladeMat); b.position.set((rndT() - .5) * .08, (rndT() - .5) * .08, .05);
+        b.rotation.set(Math.PI / 2 + (rndT() - .5) * .6, rndT() * 6.3, (rndT() - .5) * .6); tuft.add(b);
+      }
+      if (flower) { const fl = new THREE.Mesh(petalBallGeo, FLOWER_MATS[rndT() * FLOWER_MATS.length | 0]); fl.position.z = .12; tuft.add(fl); const c = new THREE.Mesh(centerGeo, centerMat); c.position.z = .155; tuft.add(c); }
+      tuft.scale.setScalar(1.9); tuft.position.copy(pos); tuft.quaternion.setFromUnitVectors(zUp, n); world.add(tuft);
     }
   });
 
@@ -693,11 +722,11 @@
   const petalMat = new THREE.MeshStandardMaterial({ color: 0xffd166, roughness: .5 });
   const blockGeo = (() => { const g = new THREE.ExtrudeGeometry(rrShape(.58, .58, .1), { depth: BLOCK_H - .08, bevelEnabled: true, bevelThickness: .04, bevelSize: .04, bevelSegments: 3, curveSegments: 6 });
     g.rotateX(-Math.PI / 2); g.translate(0, .04, 0); return g; })();
-  const blockMat = new THREE.MeshStandardMaterial({ color: 0x6fd3a0, roughness: .6 });
-  const blockMat2 = new THREE.MeshStandardMaterial({ color: 0x52bd8a, roughness: .6 });
+  const blockMat = new THREE.MeshStandardMaterial({ color: 0xb4bfdc, roughness: .75 });
+  const blockMat2 = new THREE.MeshStandardMaterial({ color: 0x98a5cc, roughness: .75 });
   const towerMat = new THREE.MeshStandardMaterial({ color: 0xf6f8ff, roughness: .5 });
   const blockTopGeo = (() => { const g = new THREE.ShapeGeometry(rrShape(.4, .4, .08), 6); g.rotateX(-Math.PI / 2); return g; })();
-  const blockTopMat = new THREE.MeshStandardMaterial({ color: 0x9ae9bf, roughness: .5 });
+  const blockTopMat = new THREE.MeshStandardMaterial({ color: 0xd3dbef, roughness: .6 });
   function build() {
     objs.forEach(o => world.remove(o)); objs = []; mirrors = {}; lanternSprites = []; lanternLens = []; targetSprites = {}; pipeMeshes = [];
     Object.entries(tiles).forEach(([k, t]) => t.material.color.setHex(tileBase(k)));
@@ -726,7 +755,7 @@
           mg.position.copy(V(worldOf(f, p, hh * BLOCK_H))); mg.quaternion.copy(mirrorQuat(k, c.top)); mg.userData.targetQ = mg.quaternion.clone();
           add(mg); mirrors[mk] = mg;
         }
-        tiles[k].material.color.setHex(0xa6e6c4);
+        tiles[k].material.color.setHex(0xd3dbef);
       } else if (c.t === 'K') {                            // periscope: translucent body, two mirrors inside, a window at each mirror
         const n = V(normalOf(f)), base = V(worldOf(f, p, 0));
         const bodyH = c.h * LVL + BEAM_H + .26;
@@ -1135,7 +1164,7 @@
       return g;
     };
     const ground = `<path d="M10 112 H250" stroke="#2b3778" stroke-width="10" stroke-linecap="round"/>`;
-    const hump = x => `<rect x="${x - 22}" y="66" width="44" height="42" rx="8" fill="#6fd3a0"/><rect x="${x - 14}" y="72" width="28" height="8" rx="4" fill="#9ae9bf"/>`;
+    const hump = x => `<rect x="${x - 22}" y="66" width="44" height="42" rx="8" fill="#b4bfdc"/><rect x="${x - 14}" y="72" width="28" height="8" rx="4" fill="#d3dbef"/>`;
     const [lx, ly] = iso(.5, 4, 2), [ex, ey] = iso(4.3, 4.3, 2), [tx, ty] = iso(4, 1.2, 2);
 
     const CARDS = {
@@ -1182,7 +1211,7 @@
         + lantern(30, 40, RD) + lantern(30, 110, BL) + beam('M44 40 H76', RD, 't-s1') + beam('M44 110 H76', BL, 't-s1') + beam('M76 40 C130 40 120 75 160 75', RD, 't-s2') + beam('M76 110 C130 110 120 75 160 75', BL, 't-s2') + beam('M160 75 H212', PU, 't-s3') + target(226, 75, PU, 't-show3')) };
     CARDS.tower = { title: 'Yeni: Periskop kulesi', text: 'Kuledeki alttaki eğik ayna ışığı yukarı yollar, üstteki onu yeniden yatay çevirir (ya da tersi). Yüksekte giden ışık alçak blokların üzerinden geçer, blok tepesindeki aynalara ve hedeflere ulaşır. Kuledeki iki aynaya ayrı ayrı dokunup çevir.',
       svg: svg(ground + `<rect x="98" y="34" width="4" height="74" fill="#ffa8d8"/><g transform="translate(100 98) rotate(-45)"><rect x="-13" y="-2.5" width="26" height="5" rx="2.5" fill="#e9f7ff" stroke="#ffa8d8" stroke-width="1.5"/></g><g transform="translate(100 46) rotate(-45)"><rect x="-13" y="-2.5" width="26" height="5" rx="2.5" fill="#e9f7ff" stroke="#ffa8d8" stroke-width="1.5"/></g>`
-        + `<rect x="138" y="66" width="40" height="42" rx="8" fill="#6fd3a0"/><rect x="146" y="72" width="24" height="7" rx="3.5" fill="#9ae9bf"/><rect x="198" y="62" width="40" height="46" rx="8" fill="#52bd8a"/>`
+        + `<rect x="138" y="66" width="40" height="42" rx="8" fill="#b4bfdc"/><rect x="146" y="72" width="24" height="7" rx="3.5" fill="#d3dbef"/><rect x="198" y="62" width="40" height="46" rx="8" fill="#98a5cc"/>`
         + lantern(30, 98, YE) + beam('M44 98 H100', YE, 't-s1') + beam('M100 98 V46', YE, 't-s2') + beam('M100 46 H206', YE, 't-s3') + target(218, 46, YE, 't-show3')) };
     return { CARDS };
   })();
