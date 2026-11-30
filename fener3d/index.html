@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Fener Küpü</title>
-<meta name="description" content="Fener ve Aynalar'ın küp hali: altı yüzlü küpte aynalar, çıkıntılar ve içi aynalı borularla ışığı hedefe ulaştır.">
+<title>Gizemli Aynalı Küp</title>
+<meta name="description" content="Gizemli Aynalı Küp: aynaları çevir, ışığı küpün altı yüzünde dolaştırıp hedeflere ulaştır.">
 <meta name="theme-color" content="#0b1230">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,7 +36,7 @@
   button:focus-visible { outline: 3px solid #4c9dff; outline-offset: 2px; }
   .top { padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); width: 100%; max-width: 640px; margin: 0 auto; flex: none; }
   header { display: flex; align-items: center; gap: 8px; }
-  h1 { flex: 1; margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(20px, 6vw, 26px); line-height: 1; color: var(--sun); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h1 { flex: 1; margin: 0; font-family: var(--display); font-weight: 800; font-size: clamp(15px, 4.2vw, 24px); line-height: 1; color: var(--sun); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   h1 small { font-size: .55em; color: var(--muted); font-weight: 700; margin-left: 4px; }
   .iconbtn { width: 40px; height: 40px; border-radius: 14px; border: 1px solid var(--chip-line); cursor: pointer; flex: none; background: var(--chip); color: var(--ink); box-shadow: 0 3px 0 rgba(80,90,160,.12); display: grid; place-items: center; }
   .iconbtn svg { width: 20px; height: 20px; }
@@ -108,6 +108,22 @@
   .toast { position: absolute; left: 50%; bottom: calc(132px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; z-index: 3; max-width: calc(100% - 32px); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); background: rgba(255,255,255,.92); border: 1px solid var(--chip-line); border-radius: 14px; padding: 9px 14px; box-shadow: 0 6px 18px rgba(60,70,140,.18); pointer-events: none; }
   .bigheart { font-size: 54px; line-height: 1; color: #ff5d73; margin-bottom: 6px; }
   .bigheart.empty { color: #dfe3f5; }
+  .home { position: fixed; inset: 0; z-index: 8; display: flex; align-items: flex-end; justify-content: center; padding: 16px max(16px, env(safe-area-inset-left, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)); pointer-events: none; background: linear-gradient(180deg, rgba(169,220,255,.55) 0%, rgba(169,220,255,0) 30%, rgba(196,240,210,0) 60%, rgba(196,240,210,.7) 100%); }
+  .home[hidden] { display: none; }
+  .homecard { pointer-events: auto; width: min(360px, 100%); text-align: center; background: rgba(255,255,255,.88); border-radius: 28px; padding: 20px 20px 16px; box-shadow: 0 18px 50px rgba(60,70,140,.22); backdrop-filter: blur(6px); }
+  .hsub { font-family: var(--display); font-weight: 700; font-size: 18px; letter-spacing: 4px; text-transform: uppercase; color: #9d8cff; line-height: 1; }
+  .htitle { font-family: var(--display); font-weight: 800; font-size: clamp(38px, 11vw, 50px); line-height: 1.05; color: var(--sun); text-shadow: 0 3px 0 #ffd9a8; }
+  .htag { margin: 6px 0 14px; font-weight: 700; font-size: 14px; color: var(--muted); text-wrap: balance; }
+  .hplay { width: 100%; font-size: 22px; padding: 15px 0 13px; }
+  .hcont { min-height: 18px; margin: 7px 0 10px; font-size: 13px; font-weight: 800; color: var(--muted); }
+  .hrow { display: flex; gap: 8px; }
+  .hbtn { flex: 1; height: 44px; border-radius: 14px; border: 1px solid var(--chip-line); background: #eef1ff; color: var(--ink); font-family: var(--display); font-weight: 800; font-size: 15px; cursor: pointer; }
+  .hstats { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 12px; font-family: var(--display); font-weight: 800; font-size: 15px; }
+  #homeStars { color: #f5a623; } #homeLives { color: #ff5d73; }
+  .hsound { width: 36px; height: 36px; border-radius: 12px; border: 1px solid var(--chip-line); background: #eef1ff; color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+  .hsound svg { width: 18px; height: 18px; }
+  #homeLink { cursor: pointer; }
+  body.athome .top, body.athome .dock, body.athome #hintBtn, body.athome #findBtn, body.athome #dragHint, body.athome #toast { visibility: hidden; }
   .fakead { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: linear-gradient(160deg, #ffe08a, #ff9ec4 55%, #b7a6ff); color: #3a2160; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
   .fakead[hidden] { display: none; }
   .adtop { display: flex; align-items: center; gap: 10px; }
@@ -193,7 +209,7 @@
 <canvas id="stars"></canvas>
 <div class="top">
   <header>
-    <h1>Fener Küpü <small>3B</small></h1>
+    <h1 id="homeLink" role="button" tabindex="0" title="Ana menü">Gizemli Aynalı Küp</h1>
     <button class="iconbtn" id="helpBtn" title="Nasıl oynanır" aria-label="Nasıl oynanır"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.8"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/></svg></button>
     <button class="iconbtn" id="levelsBtn" title="Bölümler" aria-label="Bölümler"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2"/></svg></button>
     <button class="iconbtn" id="soundBtn" title="Ses" aria-label="Sesi aç/kapat"></button>
@@ -237,6 +253,20 @@
     <div class="failbtns" id="outBtns"></div>
   </div>
 </div>
+<div class="home" id="home">
+  <div class="homecard">
+    <div class="hsub">Gizemli</div>
+    <div class="htitle">Aynalı Küp</div>
+    <p class="htag">Aynaları çevir, ışığı küpün etrafında dolaştır, bütün hedefleri yak.</p>
+    <button class="btn hplay" id="homePlay">Oyna</button>
+    <div class="hcont" id="homeCont"></div>
+    <div class="hrow">
+      <button class="hbtn" id="homeLevels">Bölümler</button>
+      <button class="hbtn" id="homeHow">Nasıl oynanır?</button>
+    </div>
+    <div class="hstats"><span id="homeStars">★ 0</span><span id="homeLives">♥ 5</span><button class="hsound" id="homeSound" aria-label="Sesi aç/kapat"></button></div>
+  </div>
+</div>
 <div class="fakead" id="adDlg" role="dialog" aria-modal="true" aria-label="Reklam" hidden>
   <div class="adtop"><span class="adtag">Reklam · örnek</span><span id="adTimer" class="adtimer"></span><button id="adClose" class="adclose" aria-label="Reklamı kapat" hidden>✕</button></div>
   <div class="adbody">
@@ -278,7 +308,7 @@
   <div class="card">
     <h2 id="levelsTitle">Bölümler</h2>
     <div id="levelGrid"></div>
-    <button class="ghost" id="levelsClose">Kapat</button>
+    <div class="failbtns"><button class="ghost" id="levelsHome">Ana menü</button><button class="ghost" id="levelsClose">Kapat</button></div>
   </div>
 </div>
 
@@ -1119,7 +1149,7 @@
   let theta = 0, phi = 1.22, radius = 12.5, spin = 0;   // the camera stays put; dragging turns the cube itself
   function placeCamera() {
     camera.position.set(radius * Math.sin(phi) * Math.sin(theta), radius * Math.cos(phi), radius * Math.sin(phi) * Math.cos(theta));
-    camera.lookAt(0, 0, 0);
+    camera.lookAt(0, document.body.classList.contains('athome') ? -2.6 : 0, 0);
   }
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
@@ -1266,7 +1296,7 @@
     $('power').classList.toggle('nudge', i === 0 && !prog(0));
     updateMoves(); drawBeams(false);
     lookAtFace(L.lanterns[0].k.split(':')[0]);
-    if (LEVEL_TUT[L.id]) showTutorials(LEVEL_TUT[L.id]);
+    if (LEVEL_TUT[L.id] && !atHome) showTutorials(LEVEL_TUT[L.id]);
     renderLives();
     if (limited(i) && life.n <= 0) showOut('empty');
   }
@@ -1283,7 +1313,7 @@
     $('starsOut').innerHTML = [1, 2, 3].map(s => `<span class="${s <= stars ? 'on' : 'off'}">★</span>`).join('');
     const last = lvl === LEVELS.length - 1;
     $('winTitle').textContent = L.targets.length > 1 ? 'Işıklar hedefte!' : 'Işık hedefte!';
-    $('winText').textContent = `${moves} hamlede çözdün (en az: ${optimal}).` + (last ? ' Tüm küpleri bitirdin!' : '');
+    $('winText').textContent = `${moves} hamlede çözdün (en az: ${optimal}).` + (last ? ' Tüm bölümleri bitirdin!' : '');
     $('winNext').textContent = last ? 'Baştan oyna' : 'Sonraki bölüm';
     $('win').classList.add('show'); sfx.win();
     $('nextBtn').disabled = last;
@@ -1537,6 +1567,33 @@
     else playAd('İpucu', showHint);
   };
 
+  /* ---------- main menu ---------- */
+  let atHome = false;
+  function openHome() {
+    atHome = true; document.body.classList.add('athome'); $('home').hidden = false; placeCamera();
+    if (lightOn) { lightOn = false; drawBeams(false); }
+    ['win', 'fail', 'levelsDlg', 'tutDlg', 'lifeDlg'].forEach(id => $(id).classList.remove('show'));
+    let total = 0; LEVELS.forEach((_, i) => total += prog(i));
+    $('homeStars').textContent = `★ ${total}`;
+    syncLives(); $('homeLives').textContent = `♥ ${life.n}`;
+    const played = LEVELS.some((_, i) => prog(i));
+    const w = WORLDS[worldIdx(lvl)];
+    $('homePlay').textContent = played ? 'Devam et' : 'Oyna';
+    $('homeCont').textContent = played ? `${w.name} ${lvl - w.from + 1}` : '6 bölge · 68 bölüm';
+    $('homeSound').innerHTML = $('soundBtn').innerHTML;
+  }
+  function closeHome() {
+    atHome = false; document.body.classList.remove('athome'); $('home').hidden = true; placeCamera();
+    lookAtFace(L.lanterns[0].k.split(':')[0]);
+    if (LEVEL_TUT[L.id]) showTutorials(LEVEL_TUT[L.id]);
+  }
+  $('homePlay').onclick = closeHome;
+  $('homeLevels').onclick = () => { closeHome(); $('tutDlg').classList.remove('show'); openLevels(); };
+  $('homeHow').onclick = () => { closeHome(); showTutorials(['wrap', 'basics'], true); };
+  $('homeSound').onclick = () => { $('soundBtn').click(); $('homeSound').innerHTML = $('soundBtn').innerHTML; };
+  $('homeLink').onclick = openHome;
+  $('homeLink').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openHome(); } };
+
   $('soundBtn').onclick = () => { soundOn = !soundOn; save(); soundIcon(); };
   function openLevels() {
     const wrap = $('levelGrid'); wrap.innerHTML = '';
@@ -1570,6 +1627,7 @@
     $('levelsDlg').classList.add('show');
   }
   $('levelsBtn').onclick = openLevels;
+  $('levelsHome').onclick = () => { $('levelsDlg').classList.remove('show'); openHome(); };
   $('levelsClose').onclick = () => $('levelsDlg').classList.remove('show');
   $('levelsDlg').onclick = e => { if (e.target === $('levelsDlg')) $('levelsDlg').classList.remove('show'); };
   soundIcon();
@@ -1602,6 +1660,7 @@
     });
     lanternSprites.forEach((sp, i) => { const b = lightOn && !reduce ? Math.sin(now / 300 + i) * .03 : 0; sp.scale.set(sp.userData.base + b, sp.userData.base + b, 1); });
     animateCamera(now); updateBeams(now);
+    if (atHome && !reduce) world.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(.2, 1, .1).normalize(), .004));
     if (hintMark) { const k = 1 + .12 * Math.sin((now - hintMark.userData.t0) / 140); hintMark.scale.set(k, k, 1); }
     Object.values(doors).forEach(g => { const to = g.userData.to ?? 1; g.scale.y += (to - g.scale.y) * .15; });
     Object.values(flowerObjs).forEach(o => { o.open += (o.to - o.open) * .12; o.petals.forEach((pv, i) => { pv.children[0].rotation.z = (1 - o.open) * 1.25; pv.children[0].position.x = .1 + .07 * o.open; }); });
@@ -1610,7 +1669,9 @@
   }
   resize();
   let start = 0; while (prog(start) && start < LEVELS.length - 1) start++;
+  atHome = true;
   load(start);
+  openHome();
   requestAnimationFrame(frameLoop);
 })();
 </script>
