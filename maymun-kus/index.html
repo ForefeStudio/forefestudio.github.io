@@ -53,7 +53,12 @@
   .stat b { display: block; font-size: 22px; color: #fff; }
   .stat span { font-size: 12px; opacity: .75; }
   .btn.ghost { background: rgba(255,255,255,0.14); color: #fff; box-shadow: 0 5px 0 rgba(0,0,0,0.25); margin-left: 6px; }
-  .shop { display: grid; gap: 8px; margin-top: 12px; text-align: left; }
+  .tips { list-style: none; margin: 8px 0 4px; padding: 0; display: grid; gap: 3px; font-size: 13.5px; text-align: left; justify-content: center; }
+  #menu .emoji { font-size: 44px; }
+  #menu h1 { font-size: 27px; }
+  #menu .btn { margin-top: 10px; }
+  .shop-title { margin: 16px 0 0; font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; opacity: .7; }
+  .shop { display: grid; gap: 8px; margin-top: 8px; text-align: left; }
   .upg { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; }
   .upg .ico { font-size: 24px; width: 30px; text-align: center; }
   .upg .info { flex: 1; min-width: 0; }
@@ -122,15 +127,19 @@
   <div class="card">
     <div class="emoji">🐒🐦</div>
     <h1>Maymun ve Kuş</h1>
-    <p>Hızlan, zıpla, gövdelerden sek. <b>Uçan kuşa değ, seni yukarı taşısın!</b></p>
-    <p>🧱 Duvara çarptığın an zıpla: karşı duvara fırlarsın. Zamanlamayı tutturdukça zincir devam eder!</p>
-    <p>Çatlak dallara dikkat: üstüne basınca kırılır. 🧲 Mıknatıs altınları sana çeker. 🪙 Altınlarla maymununu geliştir.</p>
+    <ul class="tips">
+      <li>🐦 Kuşa değ, seni yukarı taşısın</li>
+      <li>🧱 Duvara çarptığın an zıpla, karşıya fırla</li>
+      <li>🪵 Çatlak dallar basınca kırılır</li>
+      <li>🧲 Mıknatıs altınları sana çeker</li>
+    </ul>
     <div class="stats">
       <div class="stat"><b id="menuBest">0</b><span>En iyi skor</span></div>
       <div class="stat"><b id="menuCoins" class="wallet">0</b><span>Altının</span></div>
     </div>
-    <div class="shop" id="shop"></div>
     <button class="btn" id="startBtn">OYNA</button>
+    <div class="shop-title">Geliştirmeler</div>
+    <div class="shop" id="shop"></div>
     <p class="keys">Telefon: sol parmağı basılı tutup sağa sola kaydır · sağ tarafa dokununca zıplar</p>
     <p class="keys">Klavye: ← → / A D ile koş · Boşluk / ↑ ile zıpla · P duraklat</p>
   </div>
