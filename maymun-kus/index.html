@@ -72,6 +72,22 @@
   .buy:disabled { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.5); cursor: default; box-shadow: none; }
   .unlock { margin: 10px 0 0; font-size: 13px; font-weight: 700; }
   .unlock.on { color: var(--accent); }
+  [hidden] { display: none !important; }
+  .btn.ad2x { display: block; width: 100%; margin: 12px 0 0; background: linear-gradient(90deg, #7b5cff, #b44cff); color: #fff; box-shadow: 0 5px 0 #4b2fb0; font-size: 16px; }
+  .btn.ad2x:disabled { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.6); box-shadow: none; cursor: default; }
+  #ad { z-index: 20; background: rgba(0,0,0,0.88); }
+  #ad .adbox { width: 100%; max-width: 360px; display: grid; gap: 12px; text-align: center; }
+  #ad .adtop { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; opacity: .8; }
+  #ad .adcount { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.5); display: flex; align-items: center; justify-content: center; font-size: 15px; letter-spacing: 0; }
+  #ad .adart {
+    aspect-ratio: 4 / 5; max-width: 100%; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+    background: repeating-linear-gradient(45deg, #2a2a3a 0 18px, #33334a 18px 36px); border: 2px dashed rgba(255,255,255,0.35);
+  }
+  #ad .adart b { font-size: 24px; letter-spacing: 2px; }
+  #ad .adart span { font-size: 13px; opacity: .7; padding: 0 20px; }
+  #ad .adbar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); overflow: hidden; }
+  #ad .adbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 1s linear; }
+  #ad .adskip { background: none; border: 0; color: rgba(255,255,255,0.6); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
   .wallet { font-weight: 800; color: var(--accent); }
   .keys { font-size: 12px !important; opacity: .7 !important; }
   .new-best { color: var(--accent); font-weight: 800; animation: pulse 0.8s infinite alternate; }
@@ -151,6 +167,16 @@
   </div>
 </div>
 
+<div class="overlay" id="ad">
+  <div class="adbox">
+    <div class="adtop"><span id="adKind">Test reklamı</span><span class="adcount" id="adCount">5</span></div>
+    <div class="adart"><div style="font-size:54px">📺</div><b>TEST REKLAMI</b><span>Gerçek reklam burada gösterilecek. Bu ekran yalnızca deneme içindir.</span></div>
+    <div class="adbar"><i id="adBar"></i></div>
+    <button class="btn" id="adClose" hidden>KAPAT ✕</button>
+    <button class="adskip" id="adSkip" hidden>Vazgeç (ödül verilmez)</button>
+  </div>
+</div>
+
 <div class="overlay" id="pause">
   <div class="card">
     <h2>Duraklatıldı</h2>
@@ -170,6 +196,7 @@
       <div class="stat"><b id="oBanana" class="wallet">0</b><span>Toplanan altın</span></div>
     </div>
     <p id="oWallet"></p>
+    <button class="btn ad2x" id="x2Btn">📺 Reklam izle: 2x altın</button>
     <button class="btn" id="againBtn">TEKRAR</button><button class="btn ghost" id="shopBtn">MAĞAZA</button>
   </div>
 </div>
@@ -261,6 +288,7 @@ const input = { left: false, right: false, up: false, down: false, lean: 0, jump
 const jumpKeys = new Set();
 const keyMap = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'jump', ArrowUp: 'jump', KeyW: 'jump' };
 window.addEventListener('keydown', e => {
+  if (adOpen) { e.preventDefault(); return; }
   if (state === 'menu' || state === 'over') {
     if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); startGame(); }
     return;
@@ -409,7 +437,59 @@ function resetGame() {
 }
 
 function show(id, on) { $(id).classList.toggle('show', on); }
-function startGame() {
+// ---------- Reklamlar (test / yer tutucu) ----------
+// Gerçek reklam SDK'sı eklenince sadece showAd() içi değiştirilecek.
+const AD_EVERY_RUNS = 5, AD_EVERY_MS = 3 * 60 * 1000, AD_SECONDS = 5;
+let adOpen = false, adTimer = null, adDone = null, adKindNow = '', lastAdAt = Date.now(), runsSinceAd = 0, runCoins = 0, x2Used = false;
+function showAd(kind, onDone) {          // kind: 'reward' | 'inter'
+  adOpen = true; adKindNow = kind; adDone = onDone;
+  let left = AD_SECONDS;
+  $('adKind').textContent = kind === 'reward' ? 'Ödüllü reklam · test' : 'Geçiş reklamı · test';
+  $('adCount').textContent = left;
+  $('adClose').hidden = true; $('adSkip').hidden = kind !== 'reward';
+  const bar = $('adBar'); bar.style.transition = 'none'; bar.style.width = '0';
+  requestAnimationFrame(() => { bar.style.transition = `width ${AD_SECONDS}s linear`; bar.style.width = '100%'; });
+  show('ad', true);
+  clearInterval(adTimer);
+  adTimer = setInterval(() => {
+    left--; $('adCount').textContent = Math.max(0, left);
+    if (left <= 0) {
+      clearInterval(adTimer); $('adCount').textContent = '✓';
+      $('adSkip').hidden = true; $('adClose').hidden = false;
+      $('adClose').textContent = kind === 'reward' ? 'ÖDÜLÜ AL 🎁' : 'KAPAT ✕';
+    }
+  }, 1000);
+}
+function finishAd(completed) {
+  clearInterval(adTimer); show('ad', false);
+  adOpen = false; lastAdAt = Date.now();
+  const cb = adDone; adDone = null;
+  if (cb) cb(completed);
+}
+$('adClose').onclick = () => finishAd(true);
+$('adSkip').onclick = () => finishAd(false);
+
+$('x2Btn').onclick = () => {
+  if (x2Used || runCoins <= 0 || adOpen) return;
+  showAd('reward', ok => {
+    if (!ok) return;
+    x2Used = true;
+    wallet += runCoins; store.set('mk_coins', wallet);
+    $('oBanana').textContent = '+' + runCoins * 2;
+    $('oWallet').innerHTML = `Toplam altının: <span class="wallet">🪙 ${wallet}</span>`;
+    $('x2Btn').disabled = true; $('x2Btn').textContent = `✓ 2x alındı (+${runCoins} altın)`;
+    sfx('buy');
+  });
+};
+
+function startGame() {                    // OYNA / TEKRAR: gerekirse önce geçiş reklamı
+  if (adOpen) return;
+  const due = runsSinceAd >= AD_EVERY_RUNS || Date.now() - lastAdAt >= AD_EVERY_MS;
+  if (due) { runsSinceAd = 0; showAd('inter', () => beginRun()); }
+  else beginRun();
+}
+function beginRun() {
+  runsSinceAd++;
   resetGame();
   state = 'play';
   show('menu', false); show('over', false); show('pause', false);
@@ -428,6 +508,9 @@ function gameOver() {
   if (isBest) { best = score; store.set('mk_best', best); }
   if (maxFloor > bestFloor) { bestFloor = maxFloor; store.set('mk_bestFloor', bestFloor); }
   wallet += bananas; store.set('mk_coins', wallet);
+  runCoins = bananas; x2Used = false;
+  $('x2Btn').hidden = runCoins <= 0; $('x2Btn').disabled = false;
+  $('x2Btn').textContent = `📺 Reklam izle: 2x altın (+${runCoins})`;
   $('oScore').textContent = score; $('oFloor').textContent = maxFloor;
   $('oCombo').textContent = bestCombo; $('oBanana').textContent = '+' + bananas;
   $('oWallet').innerHTML = `Toplam altının: <span class="wallet">🪙 ${wallet}</span>`;
@@ -1365,7 +1448,7 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // test kancası
-window.__maymun = { run: k => vineRun(k), vines: y => nearbyVines(y), get vineChain() { return vineChain; }, get wallChain() { return wallChain; }, floor: i => getFloor(i), get magnetT() { return magnetT; }, get flyN() { return flyCoins.length; }, get bird() { return bird; }, get carry() { return carry; }, get breaking() { return breaking; }, upg, get wallet() { return wallet; }, get state() { return state; }, get m() { return m; }, get score() { return score; }, get maxFloor() { return maxFloor; }, start: startGame };
+window.__maymun = { run: k => vineRun(k), vines: y => nearbyVines(y), get vineChain() { return vineChain; }, get wallChain() { return wallChain; }, floor: i => getFloor(i), get magnetT() { return magnetT; }, get flyN() { return flyCoins.length; }, get bird() { return bird; }, get carry() { return carry; }, get breaking() { return breaking; }, upg, get wallet() { return wallet; }, get state() { return state; }, get m() { return m; }, get score() { return score; }, get maxFloor() { return maxFloor; }, start: startGame, get adOpen() { return adOpen; }, get runsSinceAd() { return runsSinceAd; } };
 })();
 </script>
 </body>
