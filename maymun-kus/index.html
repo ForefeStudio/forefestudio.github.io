@@ -152,6 +152,7 @@
       <li>🧱 Zıplama + Duvar Sekmesi MAKS: duvardan duvara zıpla</li>
       <li>🌿 Sarmaşıkta yukarı: tırman · zıpla: yana atla</li>
       <li>🌰 Tepeden düşen ceviz kozalarından kaç</li>
+      <li>🍌 Düşen muzu ye: bir süre daha yükseğe zıpla</li>
       <li>🪵 Çatlak dallar basınca kırılır</li>
       <li>🧲 Mıknatıs altınları sana çeker</li>
     </ul>
@@ -267,6 +268,7 @@ function sfx(type) {
     else if (type === 'vine') set('triangle', 350, 700, 0.12, 0.08);
     else if (type === 'bonk') set('square', 220, 70, 0.25, 0.1);
     else if (type === 'warn') set('sine', 900, 700, 0.12, 0.05);
+    else if (type === 'eat') set('triangle', 500, 1600, 0.3, 0.1);
     else if (type === 'over') set('sawtooth', 400, 60, 0.7, 0.08);
   } catch (e) {}
 }
@@ -383,7 +385,7 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 
 // ---------- Oyun durumu ----------
 let state = 'menu';
-let pods = [], podTimer = 0, m, floors, camY, bird, birdTimer, carry, breaking, seed = 0, magnetT = 0, magnetMax = 1, flyCoins = [], wallChain = 0, lockHint = false, vineSegs = {}, vineChain = 0, vineHint = false, scrollSpeed, scrollTimer, frame, particles, popups;
+let pods = [], podTimer = 0, energyT = 0, energyMax = 1, m, floors, camY, bird, birdTimer, carry, breaking, seed = 0, magnetT = 0, magnetMax = 1, flyCoins = [], wallChain = 0, lockHint = false, vineSegs = {}, vineChain = 0, vineHint = false, scrollSpeed, scrollTimer, frame, particles, popups;
 let score, comboScore, bananas, maxFloor, lastFloor, combo, bestCombo, shake, speedMsg;
 let best = store.get('mk_best', 0), bestFloor = store.get('mk_bestFloor', 0);
 let wallet = store.get('mk_coins', 0);
@@ -426,7 +428,7 @@ function resetGame() {
   floors = [];
   bird = null; birdTimer = 60 * 6; carry = null; breaking = [];
   pods = []; podTimer = 60 * 5;
-  magnetT = 0; flyCoins = []; wallChain = 0; lockHint = false; vineSegs = {}; vineChain = 0;
+  magnetT = 0; energyT = 0; flyCoins = []; wallChain = 0; lockHint = false; vineSegs = {}; vineChain = 0;
   m = { x: W / 2, y: 0, vx: 0, vy: 0, ground: true, floor: 0, face: 1, coyote: 0, rot: 0, spin: 0, run: 0, squash: 0 };
   camY = -H + 70;
   scrollSpeed = 0; scrollTimer = 0; frame = 0;
@@ -794,8 +796,9 @@ function drawVines() {
 function updatePods() {
   if (maxFloor >= 10 && --podTimer <= 0) {
     const x = clamp(m.x + (Math.random() - 0.5) * 240, L + 22, R - 22);
-    pods.push({ x, y: camY - 40, warn: 60, vy: 0.5, rot: 0, spin: (Math.random() - 0.5) * 0.12 });
-    sfx('warn');
+    const kind = Math.random() < 0.3 ? 'banana' : 'pod';
+    pods.push({ kind, x, y: camY - 40, warn: 60, vy: 0.5, rot: 0, spin: (Math.random() - 0.5) * 0.12 });
+    if (kind === 'pod') sfx('warn');
     podTimer = Math.round(60 * Math.max(2.6, 6.5 - maxFloor * 0.008) * (0.8 + Math.random() * 0.5));
   }
   const term = Math.max(1.8, 4.6 - scrollSpeed * 0.55);   // ekranda kaçılabilir hızda kalsın
@@ -803,11 +806,17 @@ function updatePods() {
     if (p.warn > 0) { p.warn--; p.y = camY - 40; continue; }  // önce uyarı işareti
     p.vy = Math.min(term, p.vy + 0.1);
     p.y += p.vy; p.rot += p.spin;
-    if (!carry && !(m.stun > 0) && Math.hypot(m.x - p.x, (m.y - 17) - p.y) < 25) {
-      p.hit = true; stunMonkey(p.x);
-    }
+    const near = Math.hypot(m.x - p.x, (m.y - 17) - p.y);
+    if (p.kind === 'banana' && near < 30) { p.hit = true; eatBanana(p); }
+    else if (p.kind !== 'banana' && !carry && !(m.stun > 0) && near < 25) { p.hit = true; stunMonkey(p.x); }
   }
   pods = pods.filter(p => !p.hit && p.y < camY + H + 60);
+}
+function eatBanana(p) {
+  energyMax = energyT = 60 * 8;          // 8 saniye daha yüksek zıplama
+  sfx('eat');
+  burst(p.x, p.y, 12, ['#ffe14d', '#fff3a0', '#9be15d'], 3);
+  popups.push({ text: 'ENERJİ! 🍌', x: m.x, y: m.y - 60, t: 55 });
 }
 function stunMonkey(fromX) {
   m.stun = 40;        // ~0.7 sn kontrol kaybı
@@ -822,6 +831,16 @@ function stunMonkey(fromX) {
 }
 function drawPods() {
   for (const p of pods) {
+    if (p.warn > 0 && p.kind === 'banana') {   // muz: sarı rozet
+      ctx.globalAlpha = 0.75 + 0.25 * Math.sin(frame * 0.3);
+      ctx.fillStyle = '#ffd92e'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(p.x, 84, 16, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.globalAlpha = 1; drawBanana(p.x, 84);
+      ctx.strokeStyle = 'rgba(255,217,46,0.35)'; ctx.lineWidth = 2; ctx.setLineDash([4, 8]);
+      ctx.beginPath(); ctx.moveTo(p.x, 102); ctx.lineTo(p.x, 102 + 120 * (1 - p.warn / 60)); ctx.stroke(); ctx.setLineDash([]);
+      continue;
+    }
+    if (p.kind === 'banana') { drawBanana(p.x, p.y - camY); continue; }
     if (p.warn > 0) {   // ekranın tepesinde yanıp sönen uyarı
       const a = Math.floor(p.warn / 6) % 2 ? 1 : 0.7;
       ctx.globalAlpha = a;
@@ -870,7 +889,7 @@ function update() {
 
   if (input.jumpQueued > 0 && m.coyote > 0 && !carry) {
     const sp = Math.abs(m.vx);
-    m.vy = -(12.3 + sp * 0.82 + upg.jump * 0.6);
+    m.vy = -(12.3 + sp * 0.82 + upg.jump * 0.6 + (energyT > 0 ? 3.5 : 0));   // muz enerjisi: +3.5
     m.ground = false; m.coyote = 0; input.jumpQueued = 0;
     m.squash = -0.25;
     const big = sp > 8;
@@ -959,6 +978,7 @@ function update() {
       popups.push({ text: 'MIKNATIS!', x: bx, y: by - 10, t: 55 });
     }
   }
+  if (energyT > 0) energyT--;
   if (magnetT > 0) {
     magnetT--;
     const RAD = 160 + upg.magnet * 25;
@@ -1394,6 +1414,13 @@ function drawHUD() {
     ctx.fillStyle = 'rgba(255,255,255,0.2)'; roundRect(220, 27, 60, 8, 4); ctx.fill();
     ctx.fillStyle = magnetT < 120 ? '#ff8a5c' : '#ffd23f'; roundRect(220, 27, 60 * magnetT / magnetMax, 8, 4); ctx.fill();
   }
+  if (energyT > 0) {
+    const ey = magnetT > 0 ? 50 : 16;
+    ctx.fillStyle = 'rgba(15,30,10,0.55)'; roundRect(186, ey, 104, 30, 15); ctx.fill();
+    drawBanana(204, ey + 15);
+    ctx.fillStyle = 'rgba(255,255,255,0.2)'; roundRect(220, ey + 11, 60, 8, 4); ctx.fill();
+    ctx.fillStyle = energyT < 120 ? '#ff8a5c' : '#9be15d'; roundRect(220, ey + 11, 60 * energyT / energyMax, 8, 4); ctx.fill();
+  }
 
   // combo göstergesi (sol gövde üzerinde dikey bar)
   const bh = 160, bx = 10, by = 80;
@@ -1479,6 +1506,12 @@ function draw() {
     txt('ZIPLA!', m.wallDir > 0 ? L + 40 : R - 40, m.y - camY - 52, 15, `rgba(255,225,77,${a})`);
   }
   for (const c of flyCoins) drawCoin(c.x, c.y - camY, c.k);
+  if (energyT > 0 && state === 'play') {
+    const blink = energyT < 120 && Math.floor(frame / 8) % 2;
+    ctx.fillStyle = `rgba(255,230,80,${blink ? 0.08 : 0.22 + 0.08 * Math.sin(frame * 0.2)})`;
+    ctx.beginPath(); ctx.arc(m.x, m.y - camY - 17, 26, 0, 7); ctx.fill();
+    if (!m.ground && frame % 3 === 0) burst(m.x, m.y - 4, 1, ['#ffe14d'], 0.8);
+  }
   drawMonkey();
   if (m.stun > 0 && state === 'play') {     // sersem yıldızları
     for (let k = 0; k < 3; k++) {
@@ -1519,7 +1552,7 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // test kancası
-window.__maymun = { get pods() { return pods; }, get camY() { return camY; }, run: k => vineRun(k), vines: y => nearbyVines(y), get vineChain() { return vineChain; }, get wallChain() { return wallChain; }, floor: i => getFloor(i), get magnetT() { return magnetT; }, get flyN() { return flyCoins.length; }, get bird() { return bird; }, get carry() { return carry; }, get breaking() { return breaking; }, upg, get wallet() { return wallet; }, get state() { return state; }, get m() { return m; }, get score() { return score; }, get maxFloor() { return maxFloor; }, start: startGame, get adOpen() { return adOpen; }, get runsSinceAd() { return runsSinceAd; } };
+window.__maymun = { get energyT() { return energyT; }, get pods() { return pods; }, get camY() { return camY; }, run: k => vineRun(k), vines: y => nearbyVines(y), get vineChain() { return vineChain; }, get wallChain() { return wallChain; }, floor: i => getFloor(i), get magnetT() { return magnetT; }, get flyN() { return flyCoins.length; }, get bird() { return bird; }, get carry() { return carry; }, get breaking() { return breaking; }, upg, get wallet() { return wallet; }, get state() { return state; }, get m() { return m; }, get score() { return score; }, get maxFloor() { return maxFloor; }, start: startGame, get adOpen() { return adOpen; }, get runsSinceAd() { return runsSinceAd; } };
 })();
 </script>
 </body>
