@@ -182,6 +182,7 @@
   .cardx svg { width: 16px; height: 16px; }
   .nextfloat { position: absolute; left: 50%; translate: -50% 0; bottom: calc(26px + env(safe-area-inset-bottom, 0px)); z-index: 3; animation: pop .35s cubic-bezier(.3,1.6,.5,1); }
   .nextfloat[hidden] { display: none; }
+  body.reviewing #hintBtn, body.reviewing #findBtn { display: none; }
   .ghost { background: none; border: none; color: var(--muted); font-weight: 800; font-size: 15px; cursor: pointer; padding: 6px 10px; }
   #err { display: none; position: absolute; inset: 0; place-items: center; text-align: center; padding: 20px; color: var(--muted); font-weight: 700; }
   /* tutorial cards */
@@ -1306,7 +1307,7 @@
   }
   function load(i) {
     lvl = i; L = LEVELS[i]; moves = 0; lightOn = false; solved = false;
-    $('fail').classList.remove('show'); closeOut(); clearHint(); seenFx = new Set(); $('nextFloat').hidden = true;
+    $('fail').classList.remove('show'); closeOut(); clearHint(); seenFx = new Set(); $('nextFloat').hidden = true; document.body.classList.remove('reviewing');
     build(); optimal = computeOptimal();
     moveLimit = limited(i) ? Math.max(optimal + 4, optimal * 2) : Infinity;
     Object.values(tiles).forEach(t => t.material.opacity = t.material.color.getHex() === TILE_PLAIN ? 0 : .6);   // tint only special cells
@@ -1345,10 +1346,10 @@
   $('failRetry').onclick = () => { $('fail').classList.remove('show'); countRetry(() => { if (lightOn) { lightOn = false; drawBeams(false); } }); };
   $('failLook').onclick = () => $('fail').classList.remove('show');
   $('power').onclick = () => { if (solved) return; lightOn = !lightOn; $('power').classList.remove('nudge'); lightOn ? sfx.on() : sfx.off(); drawBeams(lightOn); };
-  const goNext = () => { $('win').classList.remove('show'); $('nextFloat').hidden = true; load(lvl === LEVELS.length - 1 ? 0 : lvl + 1); };
+  const goNext = () => { $('win').classList.remove('show'); $('nextFloat').hidden = true; document.body.classList.remove('reviewing'); load(lvl === LEVELS.length - 1 ? 0 : lvl + 1); };
   $('winNext').onclick = goNext;
   // close the card to look at the solved cube; a floating button leads on to the next level
-  $('winClose').onclick = () => { $('win').classList.remove('show'); $('nextFloat').textContent = $('winNext').textContent + ' ›'; $('nextFloat').hidden = false; toast('Küpü çevirip ışığın yolunu incele', 2400); };
+  $('winClose').onclick = () => { $('win').classList.remove('show'); $('nextFloat').textContent = $('winNext').textContent + ' ›'; $('nextFloat').hidden = false; document.body.classList.add('reviewing'); toast('Küpü çevirip ışığın yolunu incele', 2400); };
   $('nextFloat').onclick = goNext;
   $('resetBtn').onclick = () => countRetry(() => load(lvl));
   $('prevBtn').onclick = () => lvl > 0 && load(lvl - 1);
