@@ -1016,7 +1016,7 @@
       const arrow = new THREE.Mesh(new THREE.ShapeGeometry(sh), new THREE.MeshBasicMaterial({ color: col }));
       const side = new THREE.Vector3().crossVectors(d, n);
       arrow.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, d, n));
-      arrow.position.copy(V(worldOf(f, p, .015))).addScaledVector(d, .66); add(arrow);
+      arrow.scale.setScalar(.62); arrow.position.copy(V(worldOf(f, p, .015))).addScaledVector(d, .39); add(arrow);   // inside the lantern's own cell, clear of whatever stands next to it
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: spriteTex('lantern', hex(l.c), 'off'), transparent: true }));
       sp.position.copy(base).addScaledVector(d, -.12).addScaledVector(n, .38); sp.scale.set(.46, .46, 1); sp.userData = { col: hex(l.c), base: .46 };
       add(sp); lanternSprites.push(sp);
