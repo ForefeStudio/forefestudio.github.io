@@ -108,20 +108,31 @@
   .toast { position: absolute; left: 50%; bottom: calc(132px + env(safe-area-inset-bottom, 0px)); translate: -50% 0; z-index: 3; max-width: calc(100% - 32px); text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); background: rgba(255,255,255,.92); border: 1px solid var(--chip-line); border-radius: 14px; padding: 9px 14px; box-shadow: 0 6px 18px rgba(60,70,140,.18); pointer-events: none; }
   .bigheart { font-size: 54px; line-height: 1; color: #ff5d73; margin-bottom: 6px; }
   .bigheart.empty { color: #dfe3f5; }
-  .home { position: fixed; inset: 0; z-index: 8; display: flex; align-items: flex-end; justify-content: center; padding: 16px max(16px, env(safe-area-inset-left, 0px)) calc(24px + env(safe-area-inset-bottom, 0px)); pointer-events: none; background: linear-gradient(180deg, rgba(169,220,255,.55) 0%, rgba(169,220,255,0) 30%, rgba(196,240,210,0) 60%, rgba(196,240,210,.7) 100%); }
+  .home { position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; justify-content: space-between; align-items: center; pointer-events: none;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(22px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
   .home[hidden] { display: none; }
-  .homecard { pointer-events: auto; width: min(360px, 100%); text-align: center; background: rgba(255,255,255,.88); border-radius: 28px; padding: 20px 20px 16px; box-shadow: 0 18px 50px rgba(60,70,140,.22); backdrop-filter: blur(6px); }
-  .hsub { font-family: var(--display); font-weight: 700; font-size: 18px; letter-spacing: 4px; text-transform: uppercase; color: #9d8cff; line-height: 1; }
-  .htitle { font-family: var(--display); font-weight: 800; font-size: clamp(38px, 11vw, 50px); line-height: 1.05; color: var(--sun); text-shadow: 0 3px 0 #ffd9a8; }
-  .htag { margin: 6px 0 14px; font-weight: 700; font-size: 14px; color: var(--muted); text-wrap: balance; }
-  .hplay { width: 100%; font-size: 22px; padding: 15px 0 13px; }
-  .hcont { min-height: 18px; margin: 7px 0 10px; font-size: 13px; font-weight: 800; color: var(--muted); }
-  .hrow { display: flex; gap: 8px; }
-  .hbtn { flex: 1; height: 44px; border-radius: 14px; border: 1px solid var(--chip-line); background: #eef1ff; color: var(--ink); font-family: var(--display); font-weight: 800; font-size: 15px; cursor: pointer; }
-  .hstats { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 12px; font-family: var(--display); font-weight: 800; font-size: 15px; }
+  .home > * { pointer-events: auto; }
+  .hstats { position: absolute; top: calc(14px + env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); display: flex; gap: 8px; }
+  .hchip { font-family: var(--display); font-weight: 800; font-size: 15px; line-height: 1; padding: 9px 12px 7px; border-radius: 999px; background: rgba(255,255,255,.8); box-shadow: 0 3px 0 rgba(80,90,160,.12); }
   #homeStars { color: #f5a623; } #homeLives { color: #ff5d73; }
-  .hsound { width: 36px; height: 36px; border-radius: 12px; border: 1px solid var(--chip-line); background: #eef1ff; color: var(--ink); display: grid; place-items: center; cursor: pointer; }
-  .hsound svg { width: 18px; height: 18px; }
+  .hhead { margin-top: 44px; text-align: center; }
+  .hsub { display: inline-block; font-family: var(--display); font-weight: 800; font-size: 15px; letter-spacing: 3px; text-transform: uppercase; color: #fff; background: #9d8cff; border-radius: 999px; padding: 6px 14px 4px 17px; box-shadow: 0 3px 0 #7a68e0; }
+  .htitle { margin: 6px 0 0; font-family: var(--display); font-weight: 800; font-size: clamp(48px, 14vw, 66px); line-height: 1; color: #ffb02e;
+    text-shadow: 0 2px 0 #fff, 2px 0 0 #fff, -2px 0 0 #fff, 0 -2px 0 #fff, 2px 2px 0 #fff, -2px 2px 0 #fff, 2px -2px 0 #fff, -2px -2px 0 #fff, 0 7px 0 #f08a1c, 0 12px 18px rgba(60,70,140,.25); }
+  .htag { margin: 12px auto 0; max-width: 280px; font-weight: 800; font-size: 15px; color: #4b5596; text-shadow: 0 1px 0 rgba(255,255,255,.7); }
+  .hfoot { width: min(360px, 100%); display: flex; flex-direction: column; gap: 12px; }
+  .hplay { width: 100%; border: none; cursor: pointer; border-radius: 24px; padding: 14px 0 12px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    background: linear-gradient(180deg, #ffc04d, #ff9f2e); box-shadow: 0 7px 0 #e07b12, 0 14px 26px rgba(224,123,18,.35); color: #fff; animation: breathe 2.4s ease-in-out infinite; }
+  .hplay:active { transform: translateY(5px); box-shadow: 0 2px 0 #e07b12; animation: none; }
+  @keyframes breathe { 50% { transform: scale(1.03); } }
+  .hplaytxt { font-family: var(--display); font-weight: 800; font-size: 30px; line-height: 1; text-shadow: 0 2px 0 rgba(160,70,0,.35); }
+  .hcont { font-weight: 800; font-size: 13px; color: rgba(255,255,255,.92); }
+  .hrow { display: flex; gap: 10px; }
+  .hround { flex: 1; height: 58px; border-radius: 18px; border: none; cursor: pointer; background: rgba(255,255,255,.88); color: var(--ink); box-shadow: 0 5px 0 rgba(80,90,160,.16);
+    display: flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--display); font-weight: 800; font-size: 15px; }
+  .hround svg { width: 20px; height: 20px; flex: none; }
+  .hround:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(80,90,160,.16); }
+  #homeSound { flex: 0 0 58px; }
   #homeLink { cursor: pointer; }
   body.athome .top { display: none; }
   body.athome .dock, body.athome .nextfloat, body.athome #hintBtn, body.athome #findBtn, body.athome #dragHint, body.athome #toast { visibility: hidden; }
@@ -261,17 +272,19 @@
   </div>
 </div>
 <div class="home" id="home">
-  <div class="homecard">
+  <div class="hstats"><span class="hchip" id="homeStars">★ 0</span><span class="hchip" id="homeLives">♥ 5</span></div>
+  <div class="hhead">
     <div class="hsub">Gizemli</div>
-    <div class="htitle">Aynalı Küp</div>
-    <p class="htag">Aynaları çevir, ışığı küpün etrafında dolaştır, bütün hedefleri yak.</p>
-    <button class="btn hplay" id="homePlay">Oyna</button>
-    <div class="hcont" id="homeCont"></div>
+    <h2 class="htitle">Aynalı Küp</h2>
+    <p class="htag">Aynaları çevir, ışığı küpün etrafında dolaştır.</p>
+  </div>
+  <div class="hfoot">
+    <button class="hplay" id="homePlay"><span class="hplaytxt" id="homePlayTxt">Oyna</span><span class="hcont" id="homeCont"></span></button>
     <div class="hrow">
-      <button class="hbtn" id="homeLevels">Bölümler</button>
-      <button class="hbtn" id="homeHow">Nasıl oynanır?</button>
+      <button class="hround" id="homeLevels" aria-label="Bölümler"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2"/></svg><span>Bölümler</span></button>
+      <button class="hround" id="homeHow" aria-label="Nasıl oynanır"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.3a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.2-2.5 3.8"/><circle cx="12" cy="17.3" r=".6" fill="currentColor"/></svg><span>Nasıl oynanır</span></button>
+      <button class="hround" id="homeSound" aria-label="Sesi aç/kapat"></button>
     </div>
-    <div class="hstats"><span id="homeStars">★ 0</span><span id="homeLives">♥ 5</span><button class="hsound" id="homeSound" aria-label="Sesi aç/kapat"></button></div>
   </div>
 </div>
 <div class="fakead" id="adDlg" role="dialog" aria-modal="true" aria-label="Reklam" hidden>
@@ -1158,7 +1171,7 @@
   function placeCamera() {
     const home = document.body.classList.contains('athome'), r = home ? radius * 1.3 : radius;   // a bit further back on the main menu so the whole cube fits
     camera.position.set(r * Math.sin(phi) * Math.sin(theta), r * Math.cos(phi), r * Math.sin(phi) * Math.cos(theta));
-    camera.lookAt(0, home ? -3.2 : 0, 0);
+    camera.lookAt(0, home ? -.6 : 0, 0);
   }
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight;
@@ -1591,7 +1604,7 @@
     syncLives(); $('homeLives').textContent = `♥ ${life.n}`;
     const played = LEVELS.some((_, i) => prog(i));
     const w = WORLDS[worldIdx(lvl)];
-    $('homePlay').textContent = played ? 'Devam et' : 'Oyna';
+    $('homePlayTxt').textContent = played ? 'Devam et' : 'Oyna';
     $('homeCont').textContent = played ? `${w.name} ${lvl - w.from + 1}` : '6 bölge · 68 bölüm';
     $('homeSound').innerHTML = $('soundBtn').innerHTML;
   }
