@@ -364,10 +364,19 @@ const UPG = {
 function makeFloor(i) {
   if (i === 0) return { i, x: L, w: R - L, y: 0, banana: false };
   if (i % ZONE === 0) return { i, x: L, w: R - L, y: -i * GAP, banana: false, milestone: true };
+  // sarmaşık bölgesi: arada dal yok; altında giriş, üstünde çıkış dalı
+  const run = vineRun(Math.floor(i / VSEG));
+  if (i >= run.from && i <= run.to) return { i, x: -999, w: 0, y: -i * GAP, empty: true, coinN: 0, got: 0 };
+  const entry = i === run.f0, exit = run.f0 > 0 && i === run.to + 1;
   const base = Math.max(64, 175 - i * 0.45);
-  const w = Math.round(base + (hash(i * 3.1 + seed) - 0.5) * 50);
-  const x = Math.round(L + hash(i * 7.7 + seed) * (R - L - w));
-  const fragile = i > 8 && i % 10 !== 0 && hash(i * 9.31 + seed) < Math.min(0.33, 0.1 + i * 0.0015);
+  let w = Math.round(base + (hash(i * 3.1 + seed) - 0.5) * 50);
+  let x = Math.round(L + hash(i * 7.7 + seed) * (R - L - w));
+  if (entry) { const v = run.vines[0]; w = 170; x = Math.round(clamp(v.ax - w / 2, L, R - w)); }
+  if (exit) {   // son sarmaşığın yanından ortaya doğru uzanan geniş çıkış dalı
+    const v = run.vines[run.vines.length - 1];
+    if (v.ax < W / 2) { x = Math.round(v.ax + 15); w = R - x; } else { x = L; w = Math.round(v.ax - 15 - L); }
+  }
+  const fragile = !entry && !exit && i > 8 && i % 10 !== 0 && hash(i * 9.31 + seed) < Math.min(0.33, 0.1 + i * 0.0015);
   const magnet = i > 6 && !fragile && hash(i * 2.71 + seed) < 0.05;
   const coinN = !magnet && i > 2 && hash(i * 1.37 + seed) < 0.24 ? 1 + Math.floor(hash(i * 4.4 + seed) * 3) : 0;
   return { i, x, w, y: -i * GAP, coinN, got: 0, magnet, magGot: false, fragile, crack: 0, broken: false, fall: 0, fallV: 0 };
@@ -569,27 +578,34 @@ function updateCarry() {
 
 // ---------- Sarmaşıklar ----------
 const VSEG = 30;
-function vinesInSeg(k) {
+const VSTEP = 100;   // sarmaşıklar arası dikey mesafe
+function vineRun(k) {
   if (vineSegs[k]) return vineSegs[k];
-  const out = [];
+  const run = { vines: [], f0: -1, from: -1, to: -1 };
   if (k >= 1 && hash(k * 5.3 + seed) < 0.85) {
     const f0 = k * VSEG + 4 + Math.floor(hash(k * 2.9 + seed) * 10);
     const n = 4 + Math.floor(hash(k * 7.1 + seed) * 3);
     let side = hash(k * 3.7 + seed) < 0.5 ? 0 : 1;
     for (let j = 0; j < n; j++) {
       const r = hash(k * 11.3 + j * 1.7 + seed);
-      const x = side ? R - 95 - r * 40 : L + 95 + r * 40;
-      out.push({ ax: x, ay: -f0 * GAP - 125 - j * 88, len: 110 + hash(k + j * 3.3 + seed) * 25, ph: r * 6 });
+      const x = side ? R - 62 - r * 28 : L + 62 + r * 28;
+      run.vines.push({ ax: x, ay: -f0 * GAP - 125 - j * VSTEP, len: 110 + hash(k + j * 3.3 + seed) * 20, ph: r * 6 });
       side = 1 - side;
     }
+    const topAy = run.vines[n - 1].ay;
+    const to = Math.floor((-topAy + 30) / GAP) - 1;          // en üst sarmaşığın tepesine kadar dal yok
+    if (Math.floor(f0 / ZONE) === Math.floor((to + 1) / ZONE) && (to + 1) % ZONE !== 0) {
+      run.f0 = f0; run.from = f0 + 1; run.to = to;
+    } else run.vines = [];                                   // bölge tabelasıyla çakışmasın
   }
-  return (vineSegs[k] = out);
+  return (vineSegs[k] = run);
 }
+const vinesInSeg = k => vineRun(k).vines;
 function nearbyVines(y) {
   const k = Math.floor(Math.floor(-y / GAP) / VSEG);
   return vinesInSeg(k - 1).concat(vinesInSeg(k), vinesInSeg(k + 1));
 }
-const vineSway = v => Math.sin(frame * 0.03 + v.ph) * 0.08;
+const vineSway = v => Math.sin(frame * 0.02 + v.ph) * 0.02;   // çok hafif sallanır
 
 function tryGrabVine() {
   if (m.ground || carry || m.vine) return;
@@ -974,6 +990,7 @@ function leafCluster(x, y, dir, th, s = 1) {
 }
 
 function drawBranch(p) {
+  if (p.empty) return;
   const th = THEME();
   const y = p.y - camY + (p.fall || 0);
   if (y < -40 || y > H + 40) return;
@@ -1333,7 +1350,7 @@ function loop(now) {
 requestAnimationFrame(loop);
 
 // test kancası
-window.__maymun = { vines: y => nearbyVines(y), get vineChain() { return vineChain; }, get wallChain() { return wallChain; }, floor: i => getFloor(i), get magnetT() { return magnetT; }, get flyN() { return flyCoins.length; }, get bird() { return bird; }, get carry() { return carry; }, get breaking() { return breaking; }, upg, get wallet() { return wallet; }, get state() { return state; }, get m() { return m; }, get score() { return score; }, get maxFloor() { return maxFloor; }, start: startGame };
+window.__maymun = { run: k => vineRun(k), vines: y => nearbyVines(y), get vineChain() { return vineChain; }, get wallChain() { return wallChain; }, floor: i => getFloor(i), get magnetT() { return magnetT; }, get flyN() { return flyCoins.length; }, get bird() { return bird; }, get carry() { return carry; }, get breaking() { return breaking; }, upg, get wallet() { return wallet; }, get state() { return state; }, get m() { return m; }, get score() { return score; }, get maxFloor() { return maxFloor; }, start: startGame };
 })();
 </script>
 </body>
