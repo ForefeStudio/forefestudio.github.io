@@ -70,6 +70,8 @@
   .buy { font: inherit; font-weight: 800; font-size: 13px; border: 0; border-radius: 999px; padding: 8px 12px;
     background: var(--accent); color: var(--ink); cursor: pointer; white-space: nowrap; box-shadow: 0 3px 0 var(--accent-dark); }
   .buy:disabled { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.5); cursor: default; box-shadow: none; }
+  .unlock { margin: 10px 0 0; font-size: 13px; font-weight: 700; }
+  .unlock.on { color: var(--accent); }
   .wallet { font-weight: 800; color: var(--accent); }
   .keys { font-size: 12px !important; opacity: .7 !important; }
   .new-best { color: var(--accent); font-weight: 800; animation: pulse 0.8s infinite alternate; }
@@ -131,7 +133,7 @@
     <h1>Maymun ve Kuş</h1>
     <ul class="tips">
       <li>🐦 Kuşa değ, seni yukarı taşısın</li>
-      <li>🧱 Duvara çarptığın an zıpla, karşı duvara doğru yön tut</li>
+      <li>🧱 Zıplama + Duvar Sekmesi MAKS: duvardan duvara zıpla</li>
       <li>🌿 Sarmaşıkta yukarı: tırman · zıpla: yana atla</li>
       <li>🪵 Çatlak dallar basınca kırılır</li>
       <li>🧲 Mıknatıs altınları sana çeker</li>
@@ -143,6 +145,7 @@
     <button class="btn" id="startBtn">OYNA</button>
     <div class="shop-title">Geliştirmeler</div>
     <div class="shop" id="shop"></div>
+    <p class="unlock" id="unlock"></p>
     <p class="keys">Telefon: sol parmağı basılı tutup sağa sola kaydır · sağ tarafa dokununca zıplar</p>
     <p class="keys">Klavye: ← → / A D ile koş · Boşluk / ↑ ile zıpla · sarmaşıkta ↑ ↓ tırman · P duraklat</p>
   </div>
@@ -349,14 +352,14 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 
 // ---------- Oyun durumu ----------
 let state = 'menu';
-let m, floors, camY, bird, birdTimer, carry, breaking, seed = 0, magnetT = 0, magnetMax = 1, flyCoins = [], wallChain = 0, vineSegs = {}, vineChain = 0, vineHint = false, scrollSpeed, scrollTimer, frame, particles, popups;
+let m, floors, camY, bird, birdTimer, carry, breaking, seed = 0, magnetT = 0, magnetMax = 1, flyCoins = [], wallChain = 0, lockHint = false, vineSegs = {}, vineChain = 0, vineHint = false, scrollSpeed, scrollTimer, frame, particles, popups;
 let score, comboScore, bananas, maxFloor, lastFloor, combo, bestCombo, shake, speedMsg;
 let best = store.get('mk_best', 0), bestFloor = store.get('mk_bestFloor', 0);
 let wallet = store.get('mk_coins', 0);
 const upg = Object.assign({ jump: 0, wall: 0, bird: 0, magnet: 0 }, store.get('mk_upg', {}));
 const UPG = {
   jump: { icon: '🦘', name: 'Zıplama Gücü', desc: 'Her seviyede daha yükseğe zıplarsın', max: 5, cost: [40, 100, 200, 350, 550] },
-  wall: { icon: '🌳', name: 'Duvar Sekmesi', desc: 'Duvardan zıplayınca daha yükseğe fırlarsın', max: 5, cost: [40, 100, 200, 350, 550] },
+  wall: { icon: '🌳', name: 'Duvar Sekmesi', desc: 'MAKS olunca (Zıplama Gücü de MAKS iken) duvardan duvara zıplamayı açar', max: 5, cost: [40, 100, 200, 350, 550] },
   bird: { icon: '🐦', name: 'Kuş Taşıması', desc: 'Kuş seni daha uzun süre taşır', max: 5, cost: [50, 120, 240, 400, 650] },
   magnet: { icon: '🧲', name: 'Mıknatıs', desc: 'Mıknatıs daha uzun sürer ve daha uzaktan çeker', max: 5, cost: [40, 100, 200, 350, 550] },
 };
@@ -391,7 +394,7 @@ function resetGame() {
   seed = Math.floor(Math.random() * 1000);
   floors = [];
   bird = null; birdTimer = 60 * 6; carry = null; breaking = [];
-  magnetT = 0; flyCoins = []; wallChain = 0; vineSegs = {}; vineChain = 0;
+  magnetT = 0; flyCoins = []; wallChain = 0; lockHint = false; vineSegs = {}; vineChain = 0;
   m = { x: W / 2, y: 0, vx: 0, vy: 0, ground: true, floor: 0, face: 1, coyote: 0, rot: 0, spin: 0, run: 0, squash: 0 };
   camY = -H + 70;
   scrollSpeed = 0; scrollTimer = 0; frame = 0;
@@ -451,6 +454,9 @@ function renderShop() {
     };
     row.appendChild(b); el.appendChild(row);
   }
+  const u = $('unlock'), on = wallJumpOn();
+  u.className = 'unlock' + (on ? ' on' : '');
+  u.textContent = on ? '🧱 Duvardan duvara zıplama açık!' : `🔒 Duvardan duvara zıplama: Zıplama Gücü ${upg.jump}/5 · Duvar Sekmesi ${upg.wall}/5`;
 }
 
 $('startBtn').onclick = startGame;
@@ -499,12 +505,21 @@ function burst(x, y, n, colors, spread = 3) {
 // ---------- Altın / duvar / kuş ----------
 const coinX = (p, k) => p.x + p.w * (k + 1) / (p.coinN + 1);
 
+function wallJumpOn() { return upg.jump >= UPG.jump.max && upg.wall >= UPG.wall.max; }
+
 function wallHit(dir) {             // dir: duvardan uzaklaşma yönü
   const speed = Math.abs(m.vx);
   m.vx = 0;                          // kendiliğinden sekme yok: duvarda durur
   if (m.ground || carry) return;
   m.face = dir;
   if (speed > 3) { sfx('wall'); shake = 2; burst(dir > 0 ? L : R, m.y - 16, 4, ['#ffffff', '#ffe08a'], 1.5); }
+  if (!wallJumpOn()) {                               // kilitli: sadece durur ve düşer
+    if (!lockHint && speed > 6 && input.jumpQueued > 0) {
+      lockHint = true;
+      popups.push({ text: '🔒 Duvar zıplaması', sub: 'Zıplama Gücü + Duvar Sekmesi MAKS olmalı', t: 120, big: true });
+    }
+    return;
+  }
   if (input.jumpQueued > 3) wallJump(dir);          // çarpmadan hemen önce basıldıysa
   else { m.wallWin = Math.max(m.wallWin || 0, speed > 3 ? 10 : 4); m.wallDir = dir; }
 }
