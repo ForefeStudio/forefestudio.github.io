@@ -879,16 +879,16 @@ function stunMonkey(fromX) {
 function drawStick(x, y, rot, s) {   // kuru dal: 56 px (kozanın 2 katı)
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s);
   ctx.lineCap = 'round';
-  // kurumuş gri odun: yeşil/kahverengi dallardan ayırt edilsin
+  // kurumuş açık kahve odun: koyu çerçeve, yapraksız → canlı dallardan ayırt edilsin
   ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(-26, 4); ctx.lineTo(28, 3); ctx.stroke();
-  ctx.strokeStyle = '#3e3832'; ctx.lineWidth = 4.5;
+  ctx.strokeStyle = '#4a2c12'; ctx.lineWidth = 4.5;
   ctx.beginPath(); ctx.moveTo(-10, -1); ctx.lineTo(-17, -12); ctx.moveTo(12, -1); ctx.lineTo(19, -10); ctx.moveTo(4, 1); ctx.lineTo(9, 10); ctx.stroke();
   ctx.lineWidth = 11; ctx.beginPath(); ctx.moveTo(-28, 0); ctx.quadraticCurveTo(0, -3, 28, 0); ctx.stroke();
-  ctx.strokeStyle = '#a39a8f'; ctx.lineWidth = 7.5; ctx.beginPath(); ctx.moveTo(-28, 0); ctx.quadraticCurveTo(0, -3, 28, 0); ctx.stroke();
-  ctx.strokeStyle = '#a39a8f'; ctx.lineWidth = 2;
+  ctx.strokeStyle = '#d4a865'; ctx.lineWidth = 7.5; ctx.beginPath(); ctx.moveTo(-28, 0); ctx.quadraticCurveTo(0, -3, 28, 0); ctx.stroke();
+  ctx.strokeStyle = '#d4a865'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(-10, -1); ctx.lineTo(-16.5, -11); ctx.moveTo(12, -1); ctx.lineTo(18.5, -9); ctx.moveTo(4, 1); ctx.lineTo(8.5, 9); ctx.stroke();
-  ctx.strokeStyle = '#e2dcd2'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-23, -2.5); ctx.quadraticCurveTo(0, -5, 23, -2.5); ctx.stroke();
-  ctx.fillStyle = '#4e463e'; ctx.beginPath(); ctx.ellipse(-4, 0.5, 2.6, 1.8, 0, 0, 7); ctx.ellipse(17, 0.5, 2, 1.4, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#f3dcae'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-23, -2.5); ctx.quadraticCurveTo(0, -5, 23, -2.5); ctx.stroke();
+  ctx.fillStyle = '#7a4a1e'; ctx.beginPath(); ctx.ellipse(-4, 0.5, 2.6, 1.8, 0, 0, 7); ctx.ellipse(17, 0.5, 2, 1.4, 0, 0, 7); ctx.fill();
   ctx.restore();
 }
 function drawPodShape(x, y, rot, r) {
