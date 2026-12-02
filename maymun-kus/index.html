@@ -95,7 +95,6 @@
   #ad .adbar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); overflow: hidden; }
   #ad .adbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 1s linear; }
   #ad .adskip { background: none; border: 0; color: rgba(255,255,255,0.6); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
-  .btn.scene { display: block; margin: 14px auto 0; font-size: 14px; padding: 10px 20px; }
   .reset { margin-top: 12px; background: none; border: 0; font: inherit; font-size: 12px; color: rgba(255,255,255,0.5); text-decoration: underline; cursor: pointer; }
   .reset.armed { color: #ff8a5c; font-weight: 800; text-decoration: none; background: rgba(255,90,60,0.15); padding: 8px 14px; border-radius: 999px; }
   .wallet { font-weight: 800; color: var(--accent); }
@@ -199,7 +198,6 @@
     </div>
     <p class="keys">Telefon: sol parmağı basılı tutup sağa sola kaydır · sağ tarafa dokununca zıplar</p>
     <p class="keys">Klavye: ← → / A D ile koş · Boşluk / ↑ ile zıpla · sarmaşıkta ↑ ↓ tırman · P duraklat</p>
-    <button class="btn ghost scene" id="sceneBtn">🎬 Kavuşma sahnesini dene</button>
     <button class="reset" id="resetBtn">İlerlemeyi sıfırla</button>
   </div>
 </div>
@@ -656,7 +654,6 @@ function renderShop() {
 
 $('startBtn').onclick = startGame;
 $('againBtn').onclick = startGame;
-$('sceneBtn').onclick = () => { if (adOpen) return; wantTest = true; beginRun(); };   // reklamsız, doğrudan 994. dal
 $('winClose').onclick = () => { show('over', false); $('winReopen').hidden = false; };   // kartı kapat, sahneyi izle
 $('winReopen').onclick = () => { $('winReopen').hidden = true; show('over', true); };
 $('contBtn').onclick = () => {             // kavuşmadan sonra sonsuz mod
