@@ -406,7 +406,7 @@ const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in win
 
 // ---------- Oyun durumu ----------
 let state = 'menu';
-let chap = { done: new Set(), esc: null }, reunion = null, credited = 0, winMode = false, baby = null, intro = null, throwCount = 0, pods = [], podTimer = 0, energyT = 0, energyMax = 1, shieldT = 0, shieldMax = 1, m, floors, camY, bird, birdTimer, carry, breaking, seed = 0, magnetT = 0, magnetMax = 1, flyCoins = [], wallChain = 0, lockHint = false, vineSegs = {}, vineChain = 0, vineHint = false, scrollSpeed, scrollTimer, frame, particles, popups;
+let testRun = false, chap = { done: new Set(), esc: null }, reunion = null, credited = 0, winMode = false, baby = null, intro = null, throwCount = 0, pods = [], podTimer = 0, energyT = 0, energyMax = 1, shieldT = 0, shieldMax = 1, m, floors, camY, bird, birdTimer, carry, breaking, seed = 0, magnetT = 0, magnetMax = 1, flyCoins = [], wallChain = 0, lockHint = false, vineSegs = {}, vineChain = 0, vineHint = false, scrollSpeed, scrollTimer, frame, particles, popups;
 let score, comboScore, bananas, maxFloor, lastFloor, combo, bestCombo, shake, speedMsg;
 // Tek seferlik sıfırlama: kayıt sürümü değişince eski ilerleme bir kez silinir
 const SAVE_VER = 3;
@@ -527,7 +527,20 @@ function startGame() {                    // OYNA / TEKRAR: gerekirse önce geç
 function beginRun() {
   runsSinceAd++;
   resetGame();
-  if (!store.get('mk_intro', false)) intro = { t: 0, done: false };   // ilk oyun: yavru maymun tanıtımı
+  testRun = location.hash === '#kavusma';                              // deneme: kavuşma sahnesinin hemen altından başla
+  if (!testRun && !store.get('mk_intro', false)) intro = { t: 0, done: false };   // ilk oyun: yavru maymun tanıtımı
+  if (testRun) {
+    const f = getFloor(994);
+    m.x = f.x + f.w / 2; m.y = f.y; m.ground = true; m.floor = 994;
+    maxFloor = lastFloor = 994; camY = m.y - H * 0.5;
+    for (let i = 994; i < GOAL; i++) {                               // denemede kolay merdiven: geniş, sağlam, ortada
+      const g = getFloor(i); g.fragile = false; g.w = 200; g.x = Math.round((W - 200) / 2);
+    }
+    m.x = W / 2;
+    for (let k = ZONE; k < GOAL; k += ZONE) chap.done.add(k);
+    scrollSpeed = 0.6; podTimer = 1e9;
+    popups.push({ text: 'DENEME MODU', sub: 'Birkaç dal tırman: yavru 1000. dalda! (kayıt yapılmaz)', t: 170, big: true });
+  }
   state = 'play';
   show('menu', false); show('over', false); show('pause', false);
   resetTouch(); show('touch', isTouch); show('topBtns', true);
@@ -547,17 +560,17 @@ function gameOver(reason) {
   $('oStory').textContent = winMode ? 'Yavruna kavuştun! İstersen rekor için tırmanmaya devam et.' : (chap.done.has(GOAL) ? 'Yavru güvende. Rekor için tekrar dene!' : 'Yavru hâlâ tepede… tekrar dene!');
   $('contBtn').hidden = !winMode;
   const isBest = score > best;
-  if (isBest) { best = score; store.set('mk_best', best); }
-  if (maxFloor > bestFloor) { bestFloor = maxFloor; store.set('mk_bestFloor', bestFloor); }
+  if (isBest && !testRun) { best = score; store.set('mk_best', best); }
+  if (maxFloor > bestFloor && !testRun) { bestFloor = maxFloor; store.set('mk_bestFloor', bestFloor); }
   runCoins = bananas - credited; credited = bananas;          // devam edilirse altın iki kez sayılmasın
-  wallet += runCoins; store.set('mk_coins', wallet);
+  if (!testRun) { wallet += runCoins; store.set('mk_coins', wallet); }
   x2Used = false;
-  $('x2Btn').hidden = runCoins <= 0; $('x2Btn').disabled = false;
+  $('x2Btn').hidden = runCoins <= 0 || testRun; $('x2Btn').disabled = false;
   $('x2Btn').textContent = `📺 Reklam izle: 2x altın (+${runCoins})`;
   $('oScore').textContent = score; $('oFloor').textContent = maxFloor;
   $('oCombo').textContent = bestCombo; $('oBanana').textContent = '+' + runCoins;
   $('oWallet').innerHTML = `Toplam altının: <span class="wallet">🪙 ${wallet}</span>`;
-  $('newBest').style.display = isBest && score > 0 ? 'block' : 'none';
+  $('newBest').style.display = isBest && score > 0 && !testRun ? 'block' : 'none';
   show('touch', false); show('topBtns', false);
   setTimeout(() => show('over', true), 450);
 }
@@ -1092,7 +1105,7 @@ function startReunion() {
   reunion = { t: 0, x: clamp(m.x + 30 * (m.x < W / 2 ? 1 : -1), L + 20, R - 20), y: m.y };
   m.face = reunion.x > m.x ? 1 : -1;
   bananas += 300;
-  store.set('mk_rescued', store.get('mk_rescued', 0) + 1);
+  if (!testRun) store.set('mk_rescued', store.get('mk_rescued', 0) + 1);
   state = 'reunion';
   popups = []; speedMsg = 0; chap.esc = null;          // sahne sade kalsın
   show('touch', false); show('topBtns', false);
@@ -1313,7 +1326,7 @@ function update() {
       speedMsg = 120; sfx('fast');
     }
     const byHeight = Math.min(MAXS, 0.7 + 0.45 * Math.floor(maxFloor / 35));   // yükseldikçe de hızlanır
-    if (byHeight > scrollSpeed + 0.01) { scrollSpeed = byHeight; scrollTimer = 0; speedMsg = 120; sfx('fast'); }
+    if (!testRun && byHeight > scrollSpeed + 0.01) { scrollSpeed = byHeight; scrollTimer = 0; speedMsg = 120; sfx('fast'); }
     camY -= scrollSpeed;
   }
 
@@ -1337,9 +1350,10 @@ let _theme = THEMES[0];
 function THEME() { return _theme; }
 function computeTheme() {
   const f = Math.max(0, -(camY + H / 2) / GAP);
-  const seg = Math.floor(f / ZONE), t = (f % ZONE);
+  const last = f >= GOAL - ZONE;                       // son bölge ve kavuşma sonrası: bulutların üstünde kal
+  const seg = last ? THEMES.length - 1 : Math.floor(f / ZONE), t = (f % ZONE);
   const a = THEMES[seg % THEMES.length], b = THEMES[(seg + 1) % THEMES.length];
-  const k = t > ZONE - 20 ? (t - (ZONE - 20)) / 20 : 0;   // son 20 dalda yavaş geçiş
+  const k = !last && t > ZONE - 20 ? (t - (ZONE - 20)) / 20 : 0;   // son 20 dalda yavaş geçiş
   if (k <= 0) { _theme = a; return; }
   const o = {};
   for (const key of ['far','mid','branch','bark','leaf','leaf2']) o[key] = lerpCol(a[key], b[key], k);
@@ -1349,7 +1363,7 @@ function computeTheme() {
 }
 function themeName() {
   const f = Math.max(0, maxFloor);
-  return THEMES[Math.floor(f / ZONE) % THEMES.length].name;
+  return THEMES[Math.min(THEMES.length - 1, Math.floor(f / ZONE))].name;
 }
 
 // ---------- Çizim ----------
