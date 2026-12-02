@@ -402,7 +402,7 @@ let state = 'menu';
 let baby = null, intro = null, throwCount = 0, pods = [], podTimer = 0, energyT = 0, energyMax = 1, shieldT = 0, shieldMax = 1, m, floors, camY, bird, birdTimer, carry, breaking, seed = 0, magnetT = 0, magnetMax = 1, flyCoins = [], wallChain = 0, lockHint = false, vineSegs = {}, vineChain = 0, vineHint = false, scrollSpeed, scrollTimer, frame, particles, popups;
 let score, comboScore, bananas, maxFloor, lastFloor, combo, bestCombo, shake, speedMsg;
 // Tek seferlik sıfırlama: kayıt sürümü değişince eski ilerleme bir kez silinir
-const SAVE_VER = 2;
+const SAVE_VER = 3;
 if (store.get('mk_ver', 1) !== SAVE_VER) {
   for (const k of ['mk_coins', 'mk_upg', 'mk_best', 'mk_bestFloor', 'mk_intro']) { try { localStorage.removeItem(k); } catch (e) {} }
   store.set('mk_ver', SAVE_VER);
