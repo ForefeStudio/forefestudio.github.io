@@ -95,6 +95,9 @@
   #ad .adbar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); overflow: hidden; }
   #ad .adbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 1s linear; }
   #ad .adskip { background: none; border: 0; color: rgba(255,255,255,0.6); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+  .menulink { display: block; margin: 14px auto 0; background: none; border: 0; font: inherit; font-size: 15px; font-weight: 700;
+    color: rgba(255,255,255,0.8); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 6px 10px; }
+  .menulink:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
   .reset { margin-top: 12px; background: none; border: 0; font: inherit; font-size: 12px; color: rgba(255,255,255,0.5); text-decoration: underline; cursor: pointer; }
   .reset.armed { color: #ff8a5c; font-weight: 800; text-decoration: none; background: rgba(255,90,60,0.15); padding: 8px 14px; border-radius: 999px; }
   .wallet { font-weight: 800; color: var(--accent); }
@@ -229,6 +232,8 @@
   <div class="card">
     <h2>Duraklatıldı</h2>
     <button class="btn" id="resumeBtn">DEVAM</button>
+    <button class="menulink" id="pauseMenuBtn">Ana menü</button>
+    <p class="keys">Altın ve rekorun kaydedilir.</p>
   </div>
 </div>
 
@@ -249,6 +254,7 @@
     <button class="btn ad2x" id="x2Btn">📺 Reklam izle: 2x altın</button>
     <button class="btn" id="contBtn" hidden>DEVAM ET ⬆</button>
     <button class="btn" id="againBtn">TEKRAR</button><button class="btn ghost" id="shopBtn">MAĞAZA</button>
+    <button class="menulink" id="overMenuBtn">Ana menü</button>
   </div>
 </div>
 
@@ -580,6 +586,21 @@ function beginRun() {
   resetTouch(); show('touch', isTouch); show('topBtns', true);
   sfx('jump');
 }
+function goMenu() {                         // ana menüye dön
+  if (state === 'play' || state === 'pause' || state === 'reunion') {   // oyun ortasında: toplananları kaydet
+    endCombo(); endWallChain(); endVineChain();
+    if (!testRun) {
+      if (score > best) { best = score; store.set('mk_best', best); }
+      if (maxFloor > bestFloor) { bestFloor = maxFloor; store.set('mk_bestFloor', bestFloor); }
+      wallet += bananas - credited; store.set('mk_coins', wallet);
+    }
+    credited = bananas;
+  }
+  state = 'menu'; winMode = false;
+  show('pause', false); show('over', false); show('shopScreen', false);
+  show('touch', false); show('topBtns', false); $('winReopen').hidden = true;
+  resetGame(); updateMenu(); show('menu', true);
+}
 function togglePause() {
   if (state === 'play') { state = 'pause'; show('pause', true); }
   else if (state === 'pause') { state = 'play'; show('pause', false); }
@@ -654,6 +675,8 @@ function renderShop() {
 
 $('startBtn').onclick = startGame;
 $('againBtn').onclick = startGame;
+$('pauseMenuBtn').onclick = goMenu;
+$('overMenuBtn').onclick = goMenu;
 $('winClose').onclick = () => { show('over', false); $('winReopen').hidden = false; };   // kartı kapat, sahneyi izle
 $('winReopen').onclick = () => { $('winReopen').hidden = true; show('over', true); };
 $('contBtn').onclick = () => {             // kavuşmadan sonra sonsuz mod
