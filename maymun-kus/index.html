@@ -31,7 +31,7 @@
   }
   .overlay.show { display: flex; }
   .card {
-    width: 100%; max-width: 360px; text-align: center;
+    position: relative; width: 100%; max-width: 360px; text-align: center;
     background: var(--panel); border: 2px solid rgba(255,255,255,0.12);
     border-radius: 22px; padding: 22px 20px 20px;
     box-shadow: 0 18px 40px rgba(0,0,0,0.35);
@@ -133,6 +133,17 @@
   #topBtns button:active { transform: scale(0.92); }
   #topBtns button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   #topBtns svg { width: 22px; height: 22px; display: block; }
+  .xbtn {
+    position: absolute; top: 10px; right: 10px; width: 36px; height: 36px; border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.25); color: #fff;
+    display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+  }
+  .xbtn svg { width: 16px; height: 16px; }
+  .xbtn:focus-visible, .reopen:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .reopen {
+    position: fixed; left: 50%; transform: translateX(-50%); z-index: 6;
+    bottom: calc(22px + env(safe-area-inset-bottom)); margin: 0 !important; font-size: 15px !important; padding: 11px 22px !important;
+  }
   .kicker { font-size: 12px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; color: #cfe8b0; margin-top: 2px; }
   #menu .kicker + h1 { margin-top: 0; }
   .rescued { font-size: 13px !important; font-weight: 800; color: var(--accent); margin: 0 0 4px !important; }
@@ -184,6 +195,8 @@
   </div>
 </div>
 
+<button class="btn reopen" id="winReopen" hidden>Sonuçları göster</button>
+
 <div class="overlay" id="ad">
   <div class="adbox">
     <div class="adtop"><span id="adKind">Test reklamı</span><span class="adcount" id="adCount">5</span></div>
@@ -203,6 +216,7 @@
 
 <div class="overlay" id="over">
   <div class="card">
+    <button class="xbtn" id="winClose" aria-label="Kapat ve sahneyi izle" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
     <div class="emoji" id="oEmoji">🙈</div>
     <h2 id="oTitle">Düştün!</h2>
     <p class="story" id="oStory">Yavru hâlâ tepede… tekrar dene!</p>
@@ -526,6 +540,7 @@ function startGame() {                    // OYNA / TEKRAR: gerekirse önce geç
 }
 function beginRun() {
   runsSinceAd++;
+  $('winReopen').hidden = true;
   resetGame();
   testRun = location.hash === '#kavusma';                              // deneme: kavuşma sahnesinin hemen altından başla
   if (!testRun && !store.get('mk_intro', false)) intro = { t: 0, done: false };   // ilk oyun: yavru maymun tanıtımı
@@ -558,7 +573,7 @@ function gameOver(reason) {
   $('oEmoji').textContent = winMode ? '🤗' : '🙈';
   $('oTitle').textContent = winMode ? 'Kurtarıldı! 🎉' : 'Düştün!';
   $('oStory').textContent = winMode ? 'Yavruna kavuştun! İstersen rekor için tırmanmaya devam et.' : (chap.done.has(GOAL) ? 'Yavru güvende. Rekor için tekrar dene!' : 'Yavru hâlâ tepede… tekrar dene!');
-  $('contBtn').hidden = !winMode;
+  $('contBtn').hidden = !winMode; $('winClose').hidden = !winMode; $('winReopen').hidden = true;
   const isBest = score > best;
   if (isBest && !testRun) { best = score; store.set('mk_best', best); }
   if (maxFloor > bestFloor && !testRun) { bestFloor = maxFloor; store.set('mk_bestFloor', bestFloor); }
@@ -620,7 +635,10 @@ function renderShop() {
 
 $('startBtn').onclick = startGame;
 $('againBtn').onclick = startGame;
+$('winClose').onclick = () => { show('over', false); $('winReopen').hidden = false; };   // kartı kapat, sahneyi izle
+$('winReopen').onclick = () => { $('winReopen').hidden = true; show('over', true); };
 $('contBtn').onclick = () => {             // kavuşmadan sonra sonsuz mod
+  $('winReopen').hidden = true;
   show('over', false); reunion = null; winMode = false; state = 'play';
   resetTouch(); show('touch', isTouch); show('topBtns', true);
 };
