@@ -512,7 +512,10 @@ function beginRun() {
   $('winReopen').hidden = true;
   resetGame();
   testRun = wantTest || location.hash === '#kavusma'; wantTest = false;                              // deneme: kavuşma sahnesinin hemen altından başla
-  if (!testRun && !store.get('mk_intro', false)) intro = { t: 0, done: false };   // ilk oyun: yavru maymun tanıtımı
+  if (!testRun && !store.get('mk_intro', false)) {             // ilk oyun: açılış sahnesi
+    const bf = getFloor(14);
+    intro = { t: 0, done: false, cam0: camY, bx: bf.x + bf.w / 2, by: bf.y, babyCam: bf.y - H * 0.42, hitT: 0, sayT: -1, worried: false };
+  }
   if (testRun) {
     const f = getFloor(994);
     m.x = f.x + f.w / 2; m.y = f.y; m.ground = true; m.floor = 994;
@@ -525,7 +528,7 @@ function beginRun() {
     scrollSpeed = 0.6; podTimer = 1e9;
     popups.push({ text: 'DENEME MODU', sub: 'Birkaç dal tırman: yavru 1000. dalda! (kayıt yapılmaz)', t: 170, big: true });
   }
-  state = 'play';
+  state = intro && !intro.done ? 'intro' : 'play';
   show('menu', false); show('over', false); show('pause', false); show('shopScreen', false);
   resetTouch(); show('touch', true); show('topBtns', true);
   sfx('jump');
@@ -868,17 +871,60 @@ function spawnDrop(kind, x, isIntro) {
     spin: kind === 'stick' ? 0 : (Math.random() - 0.5) * 0.12, ph: Math.random() * 6 });
   if (kind !== 'banana') sfx('warn');
 }
-function updateBaby() {
-  if (intro && !intro.done) {
-    intro.t++;
-    if (intro.t === 8) popups.push({ text: 'Yavrum! Orası çok yüksek! 😟', x: m.x, y: m.y - 70, t: 95 });
-    if (intro.t === 60) { baby = { t: 0, kind: 'pod', x: m.x, big: true, intro: true, say: 'hihi! buradayım!' }; sfx('giggle'); }
-    const introPod = pods.some(p => p.intro);
-    if (intro.t > 140 && !baby && !introPod) {        // atış bitti: hikâye yazısı
-      intro.done = true; store.set('mk_intro', true);
-      popups.push({ text: 'Yavru çok yükseğe çıktı!', sub: 'Yanına ulaşmak için tırman. Attığı kozalara dikkat!', t: 220, big: true });
-    }
+// ---------- Açılış sahnesi ----------
+const ease = k => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+function updateIntroScene() {
+  const I = intro, t = ++I.t;
+  if (m.stun > 0) m.stun--;
+  m.squash *= 0.8;
+  if (t >= 20 && t < 120) {                                   // sağa sola bakıp yavrusunu arar
+    if ((t - 20) % 32 === 0) m.face = t === 20 ? -1 : -m.face;
+    m.x = clamp(m.x + m.face * 0.8, L + 40, R - 40); m.run += 0.12; m.vx = m.face * 0.8;   // yürüme animasyonu
+    if (t === 26) popups.push({ text: 'Yavrum? Neredesin?', x: W / 2, y: m.y - 72, t: 95 });
   }
+  if (t === 120) m.vx = 0;
+  if (t === 128) { pods.push({ kind: 'pod', x: m.x, y: camY - 30, warn: 0, vy: 4, rot: 0, spin: 0.15, intro: true }); sfx('warn'); }
+  for (const p of pods) {
+    if (!p.intro) continue;
+    p.vy += 0.25; p.y += p.vy; p.rot += p.spin;
+    if (p.y >= m.y - 38) { p.hit = true; introBonk(); I.hitT = t; I.worried = true; }
+  }
+  pods = pods.filter(p => !p.hit);
+  if (I.hitT) {
+    const k = t - I.hitT;
+    if (k === 14) { m.lookUp = true; m.rot = -0.14 * m.face; }   // başını kaldırıp yukarı bakar
+    if (k === 40) popups.push({ text: '?!', x: m.x, y: m.y - 56, t: 40 });
+    if (k >= 55 && k <= 95) camY = I.cam0 + (I.babyCam - I.cam0) * ease((k - 55) / 40);   // kamera hızla yukarı
+    if (k === 98) { I.sayT = 0; sfx('giggle'); }
+    if (I.sayT >= 0) I.sayT++;
+    if (k >= 170 && k <= 200) camY = I.babyCam + (I.cam0 - I.babyCam) * ease((k - 170) / 30);   // ve geri
+    if (k === 204) { m.rot = 0; popups.push({ text: 'Eyvah! 😟', x: m.x, y: m.y - 72, t: 90 }); }
+    if (k === 262) finishIntro();
+  }
+  if (input.jumpQueued > 0 && t > 15) { input.jumpQueued = 0; finishIntro(); }   // sağa dokununca geç
+}
+function finishIntro() {
+  if (!intro || intro.done) return;
+  intro.done = true; store.set('mk_intro', true);
+  camY = intro.cam0; m.lookUp = false; m.rot = 0; m.stun = 0;
+  pods = pods.filter(p => !p.intro);
+  state = 'play';
+  popups = popups.filter(p => !p.big);
+  popups.push({ text: 'Yavru çok yükseğe çıktı!', sub: 'Yanına ulaşmak için tırman. Attığı kozalara dikkat!', t: 220, big: true });
+}
+function drawIntroBaby() {
+  if (!intro || intro.done) return;
+  const y = intro.by - camY;
+  if (y < -80 || y > H + 60) return;
+  const pulse = 0.5 + 0.5 * Math.sin(frame * 0.12);            // göz ona gitsin: parlak hale
+  const g = ctx.createRadialGradient(intro.bx, y - 16, 2, intro.bx, y - 16, 44 + pulse * 6);
+  g.addColorStop(0, 'rgba(255,250,210,0.9)'); g.addColorStop(0.5, 'rgba(255,240,160,0.4)'); g.addColorStop(1, 'rgba(255,240,160,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(intro.bx, y - 16, 50 + pulse * 6, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(intro.bx, y); ctx.scale(BABY_S * 1.1, BABY_S * 1.1); drawBabyMonkey(intro.sayT >= 0 ? 60 : 30, null); ctx.restore();
+  if (intro.sayT >= 0 && intro.sayT < 75) txt('hihi! 🐒', intro.bx, y - 50, 18, '#fff');
+}
+
+function updateBaby() {
   if (!baby) return;
   baby.t++;
   if (baby.t === 40) { spawnDrop(baby.kind, baby.x, baby.intro); sfx('giggle'); }
@@ -1748,15 +1794,16 @@ function drawMonkey() {
   ctx.fillStyle = '#1a1208';
   if (blink) { ctx.fillRect(-2, -16.5, 3.5, 1.2); ctx.fillRect(4, -16.5, 3.5, 1.2); }
   else {
-    ctx.beginPath(); ctx.arc(0.5, -16, 1.8, 0, 7); ctx.arc(6, -16, 1.8, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(1.1, -16.6, 0.6, 0, 7); ctx.arc(6.6, -16.6, 0.6, 0, 7); ctx.fill();
+    const ey = m.lookUp ? -1.3 : 0;                         // yukarı bakarken göz bebekleri yukarıda
+    ctx.beginPath(); ctx.arc(0.5, -16 + ey, 1.8, 0, 7); ctx.arc(6, -16 + ey, 1.8, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(1.1, -16.6 + ey, 0.6, 0, 7); ctx.arc(6.6, -16.6 + ey, 0.6, 0, 7); ctx.fill();
   }
   // burun + ağız
   ctx.fillStyle = '#7a4a2a';
   ctx.beginPath(); ctx.arc(2.5, -11.5, 0.9, 0, 7); ctx.arc(4.8, -11.5, 0.9, 0, 7); ctx.fill();
   ctx.strokeStyle = '#7a4a2a'; ctx.lineWidth = 1.3;
   ctx.beginPath();
-  const worried = artWorried || (intro && !intro.done && state === 'play');
+  const worried = artWorried || (intro && !intro.done && intro.worried);
   if (worried) {                         // endişeli: kalkık kaşlar, aşağı kıvrık ağız, ter damlası
     ctx.arc(3.6, -6.8, 2.6, Math.PI + 0.35, -0.35); ctx.stroke();
     ctx.strokeStyle = '#4a2c12'; ctx.lineWidth = 1.4;
@@ -1892,6 +1939,7 @@ function draw() {
   for (let i = bot; i <= top; i++) drawBranch(getFloor(i));
   drawVines();
   drawChapterBabies();
+  drawIntroBaby();
   drawParticles();
   if (magnetT > 0 && state === 'play') {
     const blink = magnetT < 120 && Math.floor(frame / 8) % 2;
@@ -1951,6 +1999,13 @@ function loop(now) {
   const step = 1000 / 60;
   while (accum >= step) {
     if (state === 'play') update();
+    else if (state === 'intro') {
+      frame++; updateIntroScene();
+      for (const p of particles) { p.x += p.vx; p.y += p.vy; p.vy += p.leaf ? 0.06 : 0.15; p.life--; }
+      particles = particles.filter(p => p.life > 0);
+      for (const p of popups) p.t--; popups = popups.filter(p => p.t > 0);
+      if (shake > 0) shake *= 0.8;
+    }
     else if (state === 'menu') menuIdle();
     else if (state === 'reunion') { frame++; reunion.t++; updateReunionBird(); for (const p of particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.life--; } particles = particles.filter(p => p.life > 0); if (reunion.t === 170) gameOver('win'); }
     else if (state === 'over' && winMode) { frame++; if (reunion) { reunion.t++; updateReunionBird(); } }
