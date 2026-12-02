@@ -58,6 +58,13 @@
   #menu h1 { font-size: 27px; }
   #menu .btn { margin-top: 10px; }
   .shop-title { margin: 16px 0 0; font-size: 12px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase; opacity: .7; }
+  .menu-btns { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+  .menu-btns .btn { margin: 0; }
+  #menuShopBtn { margin-left: 0; }
+  .shop-wallet { font-size: 15px !important; margin: 0 0 4px !important; }
+  #shopScreen .card { padding-top: 18px; }
+  .coin { display: inline-block; width: 1em; height: 1em; border-radius: 50%; vertical-align: -0.14em; margin-right: 0.2em;
+    background: radial-gradient(circle at 35% 35%, #fff3a0 0 18%, #ffd23f 19% 62%, #e0a400 63%); box-shadow: inset 0 0 0 0.08em #b98500; }
   .shop { display: grid; gap: 8px; margin-top: 8px; text-align: left; }
   .upg { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.08); border-radius: 12px; padding: 8px 10px; }
   .upg .ico { font-size: 24px; width: 30px; text-align: center; }
@@ -186,10 +193,10 @@
       <div class="stat"><b id="menuBest">0</b><span>En iyi skor</span></div>
       <div class="stat"><b id="menuCoins" class="wallet">0</b><span>Altının</span></div>
     </div>
-    <button class="btn" id="startBtn">OYNA</button>
-    <div class="shop-title">Geliştirmeler</div>
-    <div class="shop" id="shop"></div>
-    <p class="unlock" id="unlock"></p>
+    <div class="menu-btns">
+      <button class="btn" id="startBtn">OYNA</button>
+      <button class="btn ghost" id="menuShopBtn">🛒 MAĞAZA</button>
+    </div>
     <p class="keys">Telefon: sol parmağı basılı tutup sağa sola kaydır · sağ tarafa dokununca zıplar</p>
     <p class="keys">Klavye: ← → / A D ile koş · Boşluk / ↑ ile zıpla · sarmaşıkta ↑ ↓ tırman · P duraklat</p>
     <button class="btn ghost scene" id="sceneBtn">🎬 Kavuşma sahnesini dene</button>
@@ -206,6 +213,17 @@
     <div class="adbar"><i id="adBar"></i></div>
     <button class="btn" id="adClose" hidden>KAPAT ✕</button>
     <button class="adskip" id="adSkip" hidden>Vazgeç (ödül verilmez)</button>
+  </div>
+</div>
+
+<div class="overlay" id="shopScreen">
+  <div class="card">
+    <button class="xbtn" id="shopClose" aria-label="Mağazayı kapat"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+    <h2>🛒 Mağaza</h2>
+    <p class="shop-wallet">Altının: <b class="wallet" id="shopCoins">0</b></p>
+    <div class="shop" id="shop"></div>
+    <p class="unlock" id="unlock"></p>
+    <button class="btn" id="shopPlay">OYNA</button>
   </div>
 </div>
 
@@ -331,6 +349,7 @@ const jumpKeys = new Set();
 const keyMap = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'jump', ArrowUp: 'jump', KeyW: 'jump' };
 window.addEventListener('keydown', e => {
   if (adOpen) { e.preventDefault(); return; }
+  if ($('shopScreen').classList.contains('show')) { if (e.code === 'Escape') closeShop(); return; }
   if (state === 'menu' || state === 'over') {
     if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); startGame(); }
     return;
@@ -528,7 +547,7 @@ $('x2Btn').onclick = () => {
     x2Used = true;
     wallet += runCoins; store.set('mk_coins', wallet);
     $('oBanana').textContent = '+' + runCoins * 2;
-    $('oWallet').innerHTML = `Toplam altının: <span class="wallet">🪙 ${wallet}</span>`;
+    $('oWallet').innerHTML = `Toplam altının: <span class="wallet"><i class="coin"></i>${wallet}</span>`;
     $('x2Btn').disabled = true; $('x2Btn').textContent = `✓ 2x alındı (+${runCoins} altın)`;
     sfx('buy');
   });
@@ -559,7 +578,7 @@ function beginRun() {
     popups.push({ text: 'DENEME MODU', sub: 'Birkaç dal tırman: yavru 1000. dalda! (kayıt yapılmaz)', t: 170, big: true });
   }
   state = 'play';
-  show('menu', false); show('over', false); show('pause', false);
+  show('menu', false); show('over', false); show('pause', false); show('shopScreen', false);
   resetTouch(); show('touch', isTouch); show('topBtns', true);
   sfx('jump');
 }
@@ -586,7 +605,7 @@ function gameOver(reason) {
   $('x2Btn').textContent = `📺 Reklam izle: 2x altın (+${runCoins})`;
   $('oScore').textContent = score; $('oFloor').textContent = maxFloor;
   $('oCombo').textContent = bestCombo; $('oBanana').textContent = '+' + runCoins;
-  $('oWallet').innerHTML = `Toplam altının: <span class="wallet">🪙 ${wallet}</span>`;
+  $('oWallet').innerHTML = `Toplam altının: <span class="wallet"><i class="coin"></i>${wallet}</span>`;
   $('newBest').style.display = isBest && score > 0 && !testRun ? 'block' : 'none';
   show('touch', false); show('topBtns', false);
   setTimeout(() => show('over', true), 450);
@@ -611,7 +630,7 @@ $('resetBtn').onclick = () => {
 
 function updateMenu() {
   const n = store.get('mk_rescued', 0);
-  $('rescued').hidden = n <= 0; $('rescued').textContent = `🏅 Yavruyu ${n} kez kurtardın`; $('menuBest').textContent = best; $('menuCoins').textContent = '🪙 ' + wallet; renderShop(); }
+  $('rescued').hidden = n <= 0; $('rescued').textContent = `🏅 Yavruyu ${n} kez kurtardın`; $('menuBest').textContent = best; $('menuCoins').innerHTML = '<i class="coin"></i>' + wallet; $('shopCoins').innerHTML = '<i class="coin"></i>' + wallet; renderShop(); }
 function renderShop() {
   const el = $('shop'); el.innerHTML = '';
   for (const key of Object.keys(UPG)) {
@@ -620,7 +639,7 @@ function renderShop() {
     row.innerHTML = `<div class="ico">${u.icon}</div><div class="info"><div class="name">${u.name}</div><div class="desc">${u.desc}</div><div class="pips">${Array.from({ length: u.max }, (_, i) => `<i class="${i < lv ? 'on' : ''}"></i>`).join('')}</div></div>`;
     const b = document.createElement('button');
     b.className = 'buy'; b.id = 'buy-' + key;
-    b.textContent = maxed ? 'MAKS' : `🪙 ${cost}`;
+    b.innerHTML = maxed ? 'MAKS' : `<i class="coin"></i>${cost}`;
     b.disabled = maxed || wallet < cost;
     b.onclick = () => {
       if (maxed || wallet < cost) return;
@@ -645,7 +664,12 @@ $('contBtn').onclick = () => {             // kavuşmadan sonra sonsuz mod
   show('over', false); reunion = null; winMode = false; state = 'play';
   resetTouch(); show('touch', isTouch); show('topBtns', true);
 };
-$('shopBtn').onclick = () => { show('over', false); state = 'menu'; resetGame(); updateMenu(); show('menu', true); };
+function openShop() { updateMenu(); show('shopScreen', true); }
+function closeShop() { show('shopScreen', false); updateMenu(); show('menu', true); }
+$('shopBtn').onclick = () => { show('over', false); $('winReopen').hidden = true; state = 'menu'; resetGame(); show('menu', false); openShop(); };
+$('menuShopBtn').onclick = () => { show('menu', false); openShop(); };
+$('shopClose').onclick = closeShop;
+$('shopPlay').onclick = () => { show('shopScreen', false); startGame(); };
 $('resumeBtn').onclick = togglePause;
 $('pauseBtn').onclick = togglePause;
 const ICON_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
@@ -1262,7 +1286,7 @@ function update() {
       if (Math.abs(m.x - bx) < 20 && Math.abs((m.y - 16) - by) < 28) {
         p.got |= 1 << k; bananas++; sfx('banana');
         burst(bx, by, 8, ['#ffd23f', '#fff3a0'], 2.5);
-        popups.push({ text: '+1 🪙', x: bx, y: by, t: 45 });
+        popups.push({ text: '+1', x: bx, y: by, t: 45 });
       }
     }
   }
@@ -1764,7 +1788,12 @@ function drawHUD() {
   ctx.fillStyle = 'rgba(15,30,10,0.55)';
   roundRect(8, 8, 170, 54, 12); ctx.fill();
   txt(`${score}`, 18, 26, 20, '#ffcc33', 'left');
-  txt(`Dal ${maxFloor}${chap.done.has(GOAL) ? '' : '/' + GOAL}  ·  🪙 ${bananas}`, 18, 48, 13, '#fff', 'left', false);
+  const dalTxt = `Dal ${maxFloor}${chap.done.has(GOAL) ? '' : '/' + GOAL}`;
+  txt(dalTxt, 18, 48, 13, '#fff', 'left', false);
+  const cx0 = 18 + ctx.measureText(dalTxt).width + 16;          // emoji yerine çizilmiş altın
+  ctx.save(); ctx.translate(cx0, 48); ctx.scale(0.62, 0.62); ctx.fillStyle = '#e0a400'; ctx.beginPath(); ctx.arc(0, 0, 10, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, 0, 8, 0, 7); ctx.fill(); ctx.restore();
+  txt(`${bananas}`, cx0 + 10, 48, 13, '#fff', 'left', false);
   let slotY = 16;
   if (magnetT > 0) {
     ctx.fillStyle = 'rgba(15,30,10,0.55)'; roundRect(186, 16, 104, 30, 15); ctx.fill();
