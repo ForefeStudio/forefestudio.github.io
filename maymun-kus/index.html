@@ -88,6 +88,8 @@
   #ad .adbar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.15); overflow: hidden; }
   #ad .adbar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 1s linear; }
   #ad .adskip { background: none; border: 0; color: rgba(255,255,255,0.6); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+  .reset { margin-top: 12px; background: none; border: 0; font: inherit; font-size: 12px; color: rgba(255,255,255,0.5); text-decoration: underline; cursor: pointer; }
+  .reset.armed { color: #ff8a5c; font-weight: 800; text-decoration: none; background: rgba(255,90,60,0.15); padding: 8px 14px; border-radius: 999px; }
   .wallet { font-weight: 800; color: var(--accent); }
   .keys { font-size: 12px !important; opacity: .7 !important; }
   .new-best { color: var(--accent); font-weight: 800; animation: pulse 0.8s infinite alternate; }
@@ -166,6 +168,7 @@
     <p class="unlock" id="unlock"></p>
     <p class="keys">Telefon: sol parmağı basılı tutup sağa sola kaydır · sağ tarafa dokununca zıplar</p>
     <p class="keys">Klavye: ← → / A D ile koş · Boşluk / ↑ ile zıpla · sarmaşıkta ↑ ↓ tırman · P duraklat</p>
+    <button class="reset" id="resetBtn">İlerlemeyi sıfırla</button>
   </div>
 </div>
 
@@ -530,6 +533,24 @@ function gameOver() {
   show('touch', false); show('topBtns', false);
   setTimeout(() => show('over', true), 450);
 }
+// İlerlemeyi sıfırla: iki adımlı onay (tarayıcı confirm() kullanılmıyor)
+let resetArmed = null;
+$('resetBtn').onclick = () => {
+  const b = $('resetBtn');
+  if (!resetArmed) {
+    b.classList.add('armed'); b.textContent = 'Emin misin? Altın, geliştirmeler ve rekor silinecek. Tekrar bas';
+    resetArmed = setTimeout(() => { resetArmed = null; b.classList.remove('armed'); b.textContent = 'İlerlemeyi sıfırla'; }, 4000);
+    return;
+  }
+  clearTimeout(resetArmed); resetArmed = null;
+  for (const k of ['mk_coins', 'mk_upg', 'mk_best', 'mk_bestFloor', 'mk_intro']) { try { localStorage.removeItem(k); } catch (e) {} }
+  wallet = 0; best = 0; bestFloor = 0;
+  for (const k of Object.keys(upg)) upg[k] = 0;
+  b.classList.remove('armed'); b.textContent = '✓ Sıfırlandı, baştan başlıyorsun';
+  setTimeout(() => { b.textContent = 'İlerlemeyi sıfırla'; }, 2500);
+  sfx('buy'); updateMenu();
+};
+
 function updateMenu() { $('menuBest').textContent = best; $('menuCoins').textContent = '🪙 ' + wallet; renderShop(); }
 function renderShop() {
   const el = $('shop'); el.innerHTML = '';
