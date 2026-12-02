@@ -513,8 +513,8 @@ function beginRun() {
   resetGame();
   testRun = wantTest || location.hash === '#kavusma'; wantTest = false;                              // deneme: kavuşma sahnesinin hemen altından başla
   if (!testRun && !store.get('mk_intro', false)) {             // ilk oyun: açılış sahnesi
-    const bf = getFloor(14);
-    intro = { t: 0, done: false, cam0: camY, bx: bf.x + bf.w / 2, by: bf.y, babyCam: bf.y - H * 0.42, hitT: 0, sayT: -1, worried: false };
+    const by = -GOAL * GAP;                                    // yavru 1000. dalda oturuyor
+    intro = { t: 0, done: false, cam0: camY, bx: W / 2 + 70, by, babyCam: by - H * 0.5, hitT: 0, sayT: -1, worried: false, panning: false };
   }
   if (testRun) {
     const f = getFloor(994);
@@ -894,12 +894,13 @@ function updateIntroScene() {
     const k = t - I.hitT;
     if (k === 14) { m.lookUp = true; m.rot = -0.14 * m.face; }   // başını kaldırıp yukarı bakar
     if (k === 40) popups.push({ text: '?!', x: m.x, y: m.y - 56, t: 40 });
-    if (k >= 55 && k <= 95) camY = I.cam0 + (I.babyCam - I.cam0) * ease((k - 55) / 40);   // kamera hızla yukarı
-    if (k === 98) { I.sayT = 0; sfx('giggle'); }
+    I.panning = (k >= 55 && k <= 155) || (k >= 235 && k <= 300);
+    if (k >= 55 && k <= 155) camY = I.cam0 + (I.babyCam - I.cam0) * ease((k - 55) / 100);   // 1000 dal boyunca hızla yukarı
+    if (k === 158) { I.sayT = 0; sfx('giggle'); }
     if (I.sayT >= 0) I.sayT++;
-    if (k >= 170 && k <= 200) camY = I.babyCam + (I.cam0 - I.babyCam) * ease((k - 170) / 30);   // ve geri
-    if (k === 204) { m.rot = 0; popups.push({ text: 'Eyvah! 😟', x: m.x, y: m.y - 72, t: 90 }); }
-    if (k === 262) finishIntro();
+    if (k >= 235 && k <= 300) camY = I.babyCam + (I.cam0 - I.babyCam) * ease((k - 235) / 65);   // ve hızla geri
+    if (k === 304) { m.rot = 0; popups.push({ text: 'Eyvah! Tam 1000 dal yukarıda! 😟', x: W / 2, y: m.y - 72, t: 110 }); }
+    if (k === 372) finishIntro();
   }
   if (input.jumpQueued > 0 && t > 15) { input.jumpQueued = 0; finishIntro(); }   // sağa dokununca geç
 }
@@ -914,6 +915,7 @@ function finishIntro() {
 }
 function drawIntroBaby() {
   if (!intro || intro.done) return;
+  drawIntroCounter();
   const y = intro.by - camY;
   if (y < -80 || y > H + 60) return;
   const pulse = 0.5 + 0.5 * Math.sin(frame * 0.12);            // göz ona gitsin: parlak hale
@@ -922,6 +924,11 @@ function drawIntroBaby() {
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(intro.bx, y - 16, 50 + pulse * 6, 0, 7); ctx.fill();
   ctx.save(); ctx.translate(intro.bx, y); ctx.scale(BABY_S * 1.1, BABY_S * 1.1); drawBabyMonkey(intro.sayT >= 0 ? 60 : 30, null); ctx.restore();
   if (intro.sayT >= 0 && intro.sayT < 75) txt('hihi! 🐒', intro.bx, y - 50, 18, '#fff');
+}
+function drawIntroCounter() {                                   // kamera tırmanırken dal sayacı
+  if (!intro || intro.done || !intro.panning) return;
+  const f = clamp(Math.round(-(camY + H * 0.5) / GAP), 0, GOAL);
+  txt(`${f}. dal`, W / 2, H * 0.5, 40, '#ffe14d');
 }
 
 function updateBaby() {
