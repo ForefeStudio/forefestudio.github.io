@@ -1468,16 +1468,35 @@
 
   /* ---------- lives: 5, one comes back every 20 minutes ---------- */
   const LIFE_MAX = 5, LIFE_MS = 20 * 60 * 1000;
-  let life = { n: LIFE_MAX, t: Date.now() };
-  try { const x = JSON.parse(localStorage.getItem('fenerkup-lives') || 'null'); if (x && typeof x.n === 'number') life = x; } catch (e) {}
-  const saveLives = () => { try { localStorage.setItem('fenerkup-lives', JSON.stringify(life)); } catch (e) {} };
-  function syncLives() {
-    if (life.n >= LIFE_MAX) { life.n = LIFE_MAX; life.t = Date.now(); return; }
-    const k = Math.floor((Date.now() - life.t) / LIFE_MS);
-    if (k > 0) { life.n = Math.min(LIFE_MAX, life.n + k); life.t = life.n >= LIFE_MAX ? Date.now() : life.t + k * LIFE_MS; saveLives(); }
+  /* Trusted clock: the phone's own clock is never used for lives (moving it forward or back changes nothing).
+     Online: the web server's time (the Date header of a request to this same page).
+     Offline: only time that passes while the game is open counts, measured with performance.now(),
+     which the user cannot change. Time spent closed AND offline is counted once the game is online again. */
+  let life = { n: LIFE_MAX, t: 0, seen: 0 };
+  try { const x = JSON.parse(localStorage.getItem('fenerkup-lives') || 'null'); if (x && typeof x.n === 'number') life = Object.assign(life, x); } catch (e) {}
+  const perf0 = performance.now(), seen0 = life.seen || 0;
+  let serverOffset = null;                                   // server ms minus performance.now()
+  const trustedNow = () => serverOffset !== null ? serverOffset + performance.now() : seen0 + (performance.now() - perf0);
+  async function syncTime() {
+    try {
+      const r = await fetch(location.href.split('#')[0], { method: 'HEAD', cache: 'no-store' });
+      const d = Date.parse(r.headers.get('date') || '');
+      if (!isNaN(d)) { const t0 = trustedNow(); serverOffset = d + 500 - performance.now(); if (!life.seen || life.t > trustedNow() + LIFE_MS) life.t = Math.min(life.t || trustedNow(), trustedNow()); syncLives(); renderLives && renderLives(); }
+    } catch (e) { /* offline: keep counting only the time the game is open */ }
   }
-  const nextLifeIn = () => { const ms = Math.max(0, LIFE_MS - (Date.now() - life.t)), m = Math.floor(ms / 60000), sec = Math.floor(ms / 1000) % 60; return m + ':' + String(sec).padStart(2, '0'); };
-  function loseLife() { syncLives(); if (life.n >= LIFE_MAX) life.t = Date.now(); life.n = Math.max(0, life.n - 1); saveLives(); renderLives(); }
+  const saveLives = () => { life.seen = Math.max(life.seen || 0, trustedNow()); try { localStorage.setItem('fenerkup-lives', JSON.stringify(life)); } catch (e) {} };
+  function syncLives() {
+    const now = trustedNow();
+    if (life.n >= LIFE_MAX) { life.n = LIFE_MAX; life.t = now; return; }
+    if (life.t > now) life.t = now;                          // never a countdown longer than one life
+    const k = Math.floor((now - life.t) / LIFE_MS);
+    if (k > 0) { life.n = Math.min(LIFE_MAX, life.n + k); life.t = life.n >= LIFE_MAX ? now : life.t + k * LIFE_MS; }
+    saveLives();
+  }
+  const nextLifeIn = () => { const ms = Math.max(0, LIFE_MS - (trustedNow() - life.t)), m = Math.floor(ms / 60000), sec = Math.floor(ms / 1000) % 60; return m + ':' + String(sec).padStart(2, '0'); };
+  syncTime(); setInterval(syncTime, 5 * 60 * 1000);
+  addEventListener('online', syncTime); document.addEventListener('visibilitychange', () => { if (!document.hidden) syncTime(); });
+  function loseLife() { syncLives(); if (life.n >= LIFE_MAX) life.t = trustedNow(); life.n = Math.max(0, life.n - 1); saveLives(); renderLives(); }
   function gainLife() { syncLives(); life.n = Math.min(LIFE_MAX, life.n + 1); saveLives(); renderLives(); }
   function renderLives() {
     syncLives();
