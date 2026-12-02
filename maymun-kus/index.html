@@ -152,7 +152,7 @@
     position: fixed; left: 50%; transform: translateX(-50%); z-index: 6;
     bottom: calc(22px + env(safe-area-inset-bottom)); margin: 0 !important; font-size: 15px !important; padding: 11px 22px !important;
   }
-  .kicker { font-size: 12px; font-weight: 800; letter-spacing: 3px; text-transform: uppercase; color: #cfe8b0; margin-top: 2px; }
+  .kicker { font-size: 12px; font-weight: 800; letter-spacing: 3px; color: #cfe8b0; margin-top: 2px; }
   #menu .kicker + h1 { margin-top: 0; }
   .rescued { font-size: 13px !important; font-weight: 800; color: var(--accent); margin: 0 0 4px !important; }
   .story { font-size: 14px !important; font-style: italic; color: #ffe9a8; margin: 2px 0 6px !important; }
@@ -176,7 +176,7 @@
 <div class="overlay show" id="menu">
   <div class="card">
     <div class="emoji">🐒🌳</div>
-    <div class="kicker">Jumping Monkey</div>
+    <div class="kicker" lang="en">JUMPING MONKEY</div>
     <h1>Treetop Rescue</h1>
     <p class="story">Yavru maymun ağacın en tepesine, 1000. dala tırmanmış! Endişeleniyorsun: yanına ulaşmak için tırman.</p>
     <p class="rescued" id="rescued" hidden></p>
@@ -186,7 +186,7 @@
       <li>🌿 Sarmaşıkta yukarı: tırman · zıpla: yana atla</li>
       <li>🐒 Yavru tepeden koza ve kuru dal atar · 🍃 şemsiye korur</li>
       <li>🍌 Düşen muzu ye: bir süre daha yükseğe zıpla</li>
-      <li>🪵 Çatlak dallar basınca kırılır</li>
+      <li>⚠️ Çatlak dallar basınca kırılır</li>
       <li>🧲 Mıknatıs altınları sana çeker</li>
     </ul>
     <div class="stats">
@@ -197,8 +197,7 @@
       <button class="btn" id="startBtn">OYNA</button>
       <button class="btn ghost" id="menuShopBtn">🛒 MAĞAZA</button>
     </div>
-    <p class="keys">Telefon: sol parmağı basılı tutup sağa sola kaydır · sağ tarafa dokununca zıplar</p>
-    <p class="keys">Klavye: ← → / A D ile koş · Boşluk / ↑ ile zıpla · sarmaşıkta ↑ ↓ tırman · P duraklat</p>
+    <p class="keys">Sol tarafı basılı tutup kaydır: koş, sarmaşıkta yukarı/aşağı tırman · Sağ tarafa dokun: zıpla</p>
   </div>
 </div>
 
@@ -346,37 +345,6 @@ resize();
 
 // ---------- Girdi ----------
 const input = { left: false, right: false, up: false, down: false, lean: 0, jump: false, jumpQueued: 0 };
-const jumpKeys = new Set();
-const keyMap = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'jump', ArrowUp: 'jump', KeyW: 'jump' };
-window.addEventListener('keydown', e => {
-  if (adOpen) { e.preventDefault(); return; }
-  if ($('shopScreen').classList.contains('show')) { if (e.code === 'Escape') closeShop(); return; }
-  if (state === 'menu' || state === 'over') {
-    if (e.code === 'Enter' || e.code === 'Space') { e.preventDefault(); startGame(); }
-    return;
-  }
-  if (e.code === 'KeyP' || e.code === 'Escape') { togglePause(); return; }
-  if (e.code === 'ArrowUp' || e.code === 'KeyW') input.up = true;
-  if (e.code === 'ArrowDown' || e.code === 'KeyS') { input.down = true; e.preventDefault(); }
-  const k = keyMap[e.code];
-  if (!k) return;
-  e.preventDefault();
-  if (k === 'jump') {
-    if (e.code !== 'Space' && m && m.vine) return;   // sarmaşıkta yukarı ok = tırman
-    if (!jumpKeys.has(e.code)) input.jumpQueued = 8;  // her tuş ayrı: ↑ basılıyken Boşluk da zıplatır
-    jumpKeys.add(e.code); input.jump = true;
-    return;
-  }
-  input[k] = true;
-});
-window.addEventListener('keyup', e => {
-  if (e.code === 'ArrowUp' || e.code === 'KeyW') input.up = false;
-  if (e.code === 'ArrowDown' || e.code === 'KeyS') input.down = false;
-  const k = keyMap[e.code];
-  if (k === 'jump') { jumpKeys.delete(e.code); input.jump = jumpKeys.size > 0 || jumpIds.size > 0; }
-  else if (k) input[k] = false;
-});
-
 // Dokunmatik: sol yarı = kaydırmalı joystick, sağ yarı = zıpla
 const touchEl = $('touch'), zL = $('zL'), zR = $('zR'), stick = $('stick'), knob = stick.firstElementChild, ring = $('jumpRing');
 const DEAD = 8, MAXD = 38;
@@ -432,13 +400,12 @@ zR.addEventListener('pointerdown', e => {
 });
 const endJump = e => {
   if (!jumpIds.delete(e.pointerId)) return;
-  input.jump = jumpIds.size > 0 || jumpKeys.size > 0;
+  input.jump = jumpIds.size > 0;
   if (!input.jump) ring.style.display = 'none';
 };
 zR.addEventListener('pointerup', endJump);
 zR.addEventListener('pointercancel', endJump);
 zR.addEventListener('lostpointercapture', endJump);
-const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
 // ---------- Oyun durumu ----------
 let state = 'menu';
@@ -503,7 +470,6 @@ function resetGame() {
   combo = { active: false, floors: 0, jumps: 0, timer: 0 };
   bestCombo = 0; shake = 0; speedMsg = 0;
   for (const k of ['left','right','up','down','jump']) input[k] = false;
-  jumpKeys.clear();
   input.lean = 0;
   input.jumpQueued = 0;
 }
@@ -580,7 +546,7 @@ function beginRun() {
   }
   state = 'play';
   show('menu', false); show('over', false); show('pause', false); show('shopScreen', false);
-  resetTouch(); show('touch', isTouch); show('topBtns', true);
+  resetTouch(); show('touch', true); show('topBtns', true);
   sfx('jump');
 }
 function goMenu() {                         // ana menüye dön
@@ -661,7 +627,7 @@ $('winReopen').onclick = () => { $('winReopen').hidden = true; show('over', true
 $('contBtn').onclick = () => {             // kavuşmadan sonra sonsuz mod
   $('winReopen').hidden = true;
   show('over', false); reunion = null; winMode = false; state = 'play';
-  resetTouch(); show('touch', isTouch); show('topBtns', true);
+  resetTouch(); show('touch', true); show('topBtns', true);
 };
 function openShop() { updateMenu(); show('shopScreen', true); }
 function closeShop() { show('shopScreen', false); updateMenu(); show('menu', true); }
