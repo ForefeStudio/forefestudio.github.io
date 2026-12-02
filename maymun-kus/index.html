@@ -1868,7 +1868,9 @@ function drawHUD() {
     ctx.globalAlpha = Math.min(1, p.t / 25);
     if (p.big) {
       if (p.t0 === undefined) p.t0 = p.t;                       // ilk 20 karede büyükten normale iner
-      const s = 1 + Math.max(0, (p.t - (p.t0 - 20)) / 20) * 0.5, age = p.t0 - p.t;
+      ctx.font = '900 34px system-ui, -apple-system, sans-serif';
+      const fit = Math.min(1, (W - 36) / ctx.measureText(p.text).width);          // uzun başlık ekrana sığsın
+      const s = (1 + Math.max(0, (p.t - (p.t0 - 20)) / 20) * 0.5) * fit, age = p.t0 - p.t;
       ctx.save(); ctx.translate(W / 2, H * 0.38 - Math.min(age, 110) * 0.3); ctx.scale(s, s);
       txt(p.text, 0, 0, 34, '#ffe14d'); txt(p.sub, 0, 30, 15, '#fff');
       ctx.restore();
