@@ -1144,12 +1144,24 @@ function checkChapters() {
     popups.push({ text: 'Az kaldı! 🐒', sub: `Yavru yine yukarı kaçtı · +${reward} altın`, t: 150, big: true });
   }
 }
+function updateReunionBird() {      // kuş da gelip yanlarında süzülür
+  if (!bird || bird.state !== 'celebrate') return;
+  bird.t++;
+  const dx = bird.tx - bird.x, dy = bird.ty - bird.y;
+  bird.x += dx * 0.045; bird.y += dy * 0.045 + Math.sin(bird.t * 0.08) * 0.35;
+  bird.dir = Math.abs(dx) > 8 ? Math.sign(dx) : (bird.tx < m.x ? 1 : -1);   // varınca maymunlara döner
+}
 function startReunion() {
   endCombo(); endWallChain(); endVineChain();
   m.vx = 0; m.vine = null;
   reunion = { t: 0, x: clamp(m.x + 24 * (m.x < W / 2 ? 1 : -1), L + 20, R - 20), y: m.y };
   m.face = reunion.x > m.x ? 1 : -1;
   bananas += 300;
+  { const left = Math.min(m.x, reunion.x), right = Math.max(m.x, reunion.x);
+    const tx = left - 38 > L + 22 ? left - 38 : right + 38;             // yanlarında, boş tarafta
+    const from = bird && bird.state !== 'leave' ? bird : { x: tx < W / 2 ? -40 : W + 40, y: m.y - 170 };
+    bird = { x: from.x, y: from.y, t: 0, dir: 1, state: 'celebrate', tx, ty: m.y - 34 };
+    carry = null; }
   if (!testRun) store.set('mk_rescued', store.get('mk_rescued', 0) + 1);
   state = 'reunion';
   popups = []; speedMsg = 0; chap.esc = null;          // sahne sade kalsın
@@ -1947,8 +1959,8 @@ function loop(now) {
   while (accum >= step) {
     if (state === 'play') update();
     else if (state === 'menu') menuIdle();
-    else if (state === 'reunion') { frame++; reunion.t++; for (const p of particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.life--; } particles = particles.filter(p => p.life > 0); if (reunion.t === 170) gameOver('win'); }
-    else if (state === 'over' && winMode) { frame++; if (reunion) reunion.t++; }
+    else if (state === 'reunion') { frame++; reunion.t++; updateReunionBird(); for (const p of particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.05; p.life--; } particles = particles.filter(p => p.life > 0); if (reunion.t === 170) gameOver('win'); }
+    else if (state === 'over' && winMode) { frame++; if (reunion) { reunion.t++; updateReunionBird(); } }
     else if (state === 'over') { for (const p of particles) { p.x += p.vx; p.y += p.vy; p.vy += 0.1; p.life--; } m.y += 6; m.rot += 0.1; }
     accum -= step;
   }
