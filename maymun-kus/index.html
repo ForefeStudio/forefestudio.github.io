@@ -1102,7 +1102,7 @@ function checkChapters() {
 function startReunion() {
   endCombo(); endWallChain(); endVineChain();
   m.vx = 0; m.vine = null;
-  reunion = { t: 0, x: clamp(m.x + 30 * (m.x < W / 2 ? 1 : -1), L + 20, R - 20), y: m.y };
+  reunion = { t: 0, x: clamp(m.x + 24 * (m.x < W / 2 ? 1 : -1), L + 20, R - 20), y: m.y };
   m.face = reunion.x > m.x ? 1 : -1;
   bananas += 300;
   if (!testRun) store.set('mk_rescued', store.get('mk_rescued', 0) + 1);
@@ -1112,6 +1112,7 @@ function startReunion() {
   sfx('combo'); setTimeout(() => sfx('giggle'), 300);
   burst((m.x + reunion.x) / 2, m.y - 30, 30, ['#ff6b8a', '#ffd23f', '#ffffff', '#9be15d'], 4);
 }
+const BABY_S = 0.6;   // oyun içinde yavru babasından küçük görünsün
 function drawChapterBabies() {
   for (let f = ZONE; f <= GOAL; f += ZONE) {
     const y = -f * GAP - camY;
@@ -1120,15 +1121,15 @@ function drawChapterBabies() {
     if (chap.done.has(f) && !esc) continue;                     // kaçtı ya da kavuşuldu
     let bx = W / 2 + 70, by = y;
     if (esc) { by -= esc.t * esc.t * 0.06; bx += Math.sin(esc.t * 0.35) * 8; }   // yukarı zıplayıp kaçar
-    ctx.save(); ctx.translate(bx, by); drawBabyMonkey(60, null); ctx.restore();
-    if (esc && esc.t < 110) txt(esc.say, W / 2 + 70, y - 60, 14, '#fff');
-    else if (!esc && maxFloor >= f - 8) txt(f === GOAL ? 'buradayım! 🥺' : 'hihi!', bx, by - 58, 13, '#fff');
+    ctx.save(); ctx.translate(bx, by); ctx.scale(BABY_S, BABY_S); drawBabyMonkey(60, null); ctx.restore();
+    if (esc && esc.t < 110) txt(esc.say, W / 2 + 70, y - 44, 14, '#fff');
+    else if (!esc && maxFloor >= f - 8) txt(f === GOAL ? 'buradayım! 🥺' : 'hihi!', bx, by - 40, 13, '#fff');
   }
 }
 function drawReunion() {
   if (!reunion) return;
   const t = reunion.t, y = reunion.y - camY;
-  ctx.save(); ctx.translate(reunion.x, y); if (reunion.x < m.x) ctx.scale(-1, 1); drawBabyMonkey(60, null); ctx.restore();
+  ctx.save(); ctx.translate(reunion.x, y); ctx.scale(reunion.x < m.x ? -BABY_S : BABY_S, BABY_S); drawBabyMonkey(60, null); ctx.restore();
   const mx = (m.x + reunion.x) / 2;
   for (let i = 0; i < 7; i++) {            // yükselen kalpler
     const ph = (t * 0.012 + i / 7) % 1, hx = mx + Math.sin(i * 2.3 + t * 0.05) * 22, hy = y - 40 - ph * 140, sz = 7 + (i % 3) * 2;
