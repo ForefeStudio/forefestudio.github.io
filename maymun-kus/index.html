@@ -125,17 +125,23 @@
   #topBtns { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 8px; z-index: 4; display: none; gap: 6px; }
   #topBtns.show { display: flex; }
   #topBtns button {
-    width: 38px; height: 38px; border-radius: 10px; border: 0;
-    background: rgba(0,0,0,0.35); color: #fff; font-size: 17px; cursor: pointer;
+    width: 42px; height: 42px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.55);
+    background: rgba(20,40,16,0.55); color: #fff; cursor: pointer; padding: 0;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.25); backdrop-filter: blur(4px);
   }
+  #topBtns button:active { transform: scale(0.92); }
+  #topBtns button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  #topBtns svg { width: 22px; height: 22px; display: block; }
+  .story { font-size: 14px !important; font-style: italic; color: #ffe9a8; margin: 2px 0 6px !important; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 
 <div id="topBtns">
-  <button id="muteBtn" aria-label="Ses">🔊</button>
-  <button id="pauseBtn" aria-label="Duraklat">⏸</button>
+  <button id="muteBtn" aria-label="Sesi kapat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg></button>
+  <button id="pauseBtn" aria-label="Duraklat"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.6"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.6"/></svg></button>
 </div>
 
 <div id="touch">
@@ -149,11 +155,12 @@
   <div class="card">
     <div class="emoji">🐒🐦</div>
     <h1>Maymun ve Kuş</h1>
+    <p class="story">Yavru maymun ağacın en tepesine tırmanmış! Endişeleniyorsun: yanına ulaşmak için tırman.</p>
     <ul class="tips">
       <li>🐦 Kuşa değ, seni yukarı taşısın</li>
       <li>🧱 Zıplama + Duvar Sekmesi MAKS: duvardan duvara zıpla</li>
       <li>🌿 Sarmaşıkta yukarı: tırman · zıpla: yana atla</li>
-      <li>🐒 Yaramaz yavru koza ve kuru dal atar · 🍃 şemsiye korur</li>
+      <li>🐒 Yavru tepeden koza ve kuru dal atar · 🍃 şemsiye korur</li>
       <li>🍌 Düşen muzu ye: bir süre daha yükseğe zıpla</li>
       <li>🪵 Çatlak dallar basınca kırılır</li>
       <li>🧲 Mıknatıs altınları sana çeker</li>
@@ -193,6 +200,7 @@
   <div class="card">
     <div class="emoji">🙈</div>
     <h2>Düştün!</h2>
+    <p class="story">Yavru hâlâ tepede… tekrar dene!</p>
     <div id="newBest" class="new-best" style="display:none">YENİ REKOR!</div>
     <div class="stats">
       <div class="stat"><b id="oScore">0</b><span>Skor</span></div>
@@ -586,8 +594,11 @@ $('againBtn').onclick = startGame;
 $('shopBtn').onclick = () => { show('over', false); state = 'menu'; resetGame(); updateMenu(); show('menu', true); };
 $('resumeBtn').onclick = togglePause;
 $('pauseBtn').onclick = togglePause;
-$('muteBtn').textContent = muted ? '🔇' : '🔊';
-$('muteBtn').onclick = () => { muted = !muted; store.set('maymun_muted', muted); $('muteBtn').textContent = muted ? '🔇' : '🔊'; };
+const ICON_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6"/><path d="M18.5 6.5a8 8 0 0 1 0 11"/></svg>';
+const ICON_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
+function paintMute() { $('muteBtn').innerHTML = muted ? ICON_OFF : ICON_ON; $('muteBtn').setAttribute('aria-label', muted ? 'Sesi aç' : 'Sesi kapat'); }
+paintMute();
+$('muteBtn').onclick = () => { muted = !muted; store.set('maymun_muted', muted); paintMute(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') togglePause(); });
 updateMenu();
 
@@ -836,11 +847,12 @@ function spawnDrop(kind, x, isIntro) {
 function updateBaby() {
   if (intro && !intro.done) {
     intro.t++;
-    if (intro.t === 45) { baby = { t: 0, kind: 'pod', x: m.x, big: true, intro: true }; sfx('giggle'); }
+    if (intro.t === 8) popups.push({ text: 'Yavrum! Orası çok yüksek! 😟', x: m.x, y: m.y - 70, t: 95 });
+    if (intro.t === 60) { baby = { t: 0, kind: 'pod', x: m.x, big: true, intro: true, say: 'hihi! buradayım!' }; sfx('giggle'); }
     const introPod = pods.some(p => p.intro);
-    if (intro.t > 120 && !baby && !introPod) {        // atış bitti: hikâye yazısı
+    if (intro.t > 140 && !baby && !introPod) {        // atış bitti: hikâye yazısı
       intro.done = true; store.set('mk_intro', true);
-      popups.push({ text: 'Yaramaz yavru! 🐒', sub: 'Tepeden koza ve kuru dal atıyor. Kaç ve tırman!', t: 200, big: true });
+      popups.push({ text: 'Yavru çok yükseğe çıktı!', sub: 'Yanına ulaşmak için tırman. Attığı kozalara dikkat!', t: 220, big: true });
     }
   }
   if (!baby) return;
@@ -855,7 +867,7 @@ function updatePods() {
     const pad = kind === 'stick' ? 34 : 22;
     const x = clamp(m.x + (Math.random() - 0.5) * 240, L + pad, R - pad);
     throwCount++;
-    if (!baby && (throwCount <= 2 || Math.random() < 0.4)) baby = { t: 0, kind, x, big: false };   // ara ara köşede görünür
+    if (!baby && (throwCount <= 2 || Math.random() < 0.4)) baby = { t: 0, kind, x, big: false, say: ['hihi!', 'buradayım!', 'yakala beni!'][Math.floor(Math.random() * 3)] };   // ara ara köşede görünür
     else spawnDrop(kind, x);
     podTimer = Math.round(60 * Math.max(2.6, 6.5 - maxFloor * 0.008) * (0.8 + Math.random() * 0.5));
   }
@@ -948,7 +960,7 @@ function drawBaby() {
   ctx.restore();
   // konuşma
   if (t > 42 && t < end - 8) {
-    const say = baby.kind === 'banana' ? 'al! ❤' : big ? 'hihi! yakala!' : 'hihi!';
+    const say = baby.kind === 'banana' ? 'al! ❤' : (baby.say || 'hihi!');
     txt(say, cx + (big ? 0 : 8), cy + R0 * k + 16, big ? 18 : 13, '#fff');
   }
 }
@@ -1587,7 +1599,15 @@ function drawMonkey() {
   ctx.beginPath(); ctx.arc(2.5, -11.5, 0.9, 0, 7); ctx.arc(4.8, -11.5, 0.9, 0, 7); ctx.fill();
   ctx.strokeStyle = '#7a4a2a'; ctx.lineWidth = 1.3;
   ctx.beginPath();
-  if (air || combo.active) { ctx.ellipse(3.6, -8, 2.2, 1.8, 0, 0, 7); ctx.stroke(); }
+  const worried = intro && !intro.done && state === 'play';
+  if (worried) {                         // endişeli: kalkık kaşlar, aşağı kıvrık ağız, ter damlası
+    ctx.arc(3.6, -6.8, 2.6, Math.PI + 0.35, -0.35); ctx.stroke();
+    ctx.strokeStyle = '#4a2c12'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(-2.2, -19); ctx.lineTo(2, -20.8); ctx.moveTo(4.5, -20.8); ctx.lineTo(8.7, -19); ctx.stroke();
+    ctx.fillStyle = '#8fd3ff';
+    ctx.beginPath(); ctx.moveTo(-9, -24); ctx.quadraticCurveTo(-6.5, -19, -9, -18); ctx.quadraticCurveTo(-11.5, -19, -9, -24); ctx.fill();
+  }
+  else if (air || combo.active) { ctx.ellipse(3.6, -8, 2.2, 1.8, 0, 0, 7); ctx.stroke(); }
   else { ctx.arc(3.6, -9.5, 3, 0.2, Math.PI - 0.2); ctx.stroke(); }
   ctx.restore();
 }
