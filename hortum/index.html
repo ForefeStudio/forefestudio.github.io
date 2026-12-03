@@ -936,8 +936,8 @@ function endGame(why) {
   S.running = false; S.ended = true;
   const pct = S.eaten / totalValue;
   const stars = pct >= STAR3 ? 3 : pct >= STAR2 ? 2 : pct >= GOAL ? 1 : 0;
-  const best = Math.max(pct, parseFloat(localStorage.getItem('hortum_best') || '0'));
-  localStorage.setItem('hortum_best', String(best));
+  let best = pct;
+  try { best = Math.max(pct, parseFloat(localStorage.getItem('hortum_best') || '0')); localStorage.setItem('hortum_best', String(best)); } catch (e) {}
   $('endTitle').textContent = why === 'dissipated' ? '💨 Hortum dağıldı!' : why === 'all' ? '🏆 Çiftlik tamamen yutuldu!' : stars ? '🌪️ Tebrikler!' : '⏱ Süre doldu';
   $('endStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('endPct').textContent = Math.floor(pct * 100) + '%';
