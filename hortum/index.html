@@ -586,15 +586,49 @@ function streakTex() {
   const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const PROFILE = t => 0.32 + 1.25 * Math.pow(t, 1.7);
-const lathePts = []; for (let i = 0; i <= 20; i++) { const t = i / 20; lathePts.push(new THREE.Vector2(PROFILE(t), t)); }
-const funnelGeo = new THREE.LatheGeometry(lathePts, 32);
+// Huni her karede yeniden şekillenir: kıvrılır, burulur, dalgalanır
+const lathePts = []; for (let i = 0; i <= 48; i++) { const t = i / 48; lathePts.push(new THREE.Vector2(PROFILE(t), t)); }
+function makeFunnelGeo() {
+  const g = new THREE.LatheGeometry(lathePts, 40);
+  const p = g.attributes.position, n = p.count;
+  const base = new Float32Array(n * 3); // açı, yükseklik (t), birim yarıçap
+  for (let i = 0; i < n; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    base[i * 3] = Math.atan2(z, x); base[i * 3 + 1] = y; base[i * 3 + 2] = Math.hypot(x, z);
+  }
+  g.userData.base = base;
+  return g;
+}
 const tex1 = streakTex(), tex2 = streakTex();
 tex2.repeat.x = 2;
 const tornado = new THREE.Group();
-const funnelOuter = new THREE.Mesh(funnelGeo, new THREE.MeshBasicMaterial({ map: tex1, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.75, color: '#c9c3b8' }));
-const funnelInner = new THREE.Mesh(funnelGeo, new THREE.MeshBasicMaterial({ map: tex2, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.8, color: '#8d857a' }));
-funnelInner.scale.set(0.7, 1, 0.7);
+const funnelOuter = new THREE.Mesh(makeFunnelGeo(), new THREE.MeshBasicMaterial({ map: tex1, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.75, color: '#c9c3b8' }));
+const funnelInner = new THREE.Mesh(makeFunnelGeo(), new THREE.MeshBasicMaterial({ map: tex2, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.8, color: '#8d857a' }));
+funnelOuter.frustumCulled = funnelInner.frustumCulled = false;
 tornado.add(funnelInner, funnelOuter);
+// hortum ekseninin t yüksekliğindeki yana kayması (dünya birimi)
+const bendOut = { x: 0, z: 0 };
+function bendAt(t) {
+  const R = radius(), fH = funnelH(), s = Math.pow(t, 1.3);
+  const amp = fH * 0.2 + R * 0.35;
+  bendOut.x = s * amp * Math.sin(perfT * 0.6 + t * 3.2) + t * R * 0.3 * Math.sin(t * 7 - perfT * 2.3) - S.vx * 0.3 * s;
+  bendOut.z = s * amp * 0.75 * Math.cos(perfT * 0.47 + t * 2.6) + t * R * 0.3 * Math.cos(t * 6 - perfT * 2.0) - S.vz * 0.3 * s;
+  return bendOut;
+}
+function shapeFunnel(mesh, k, twist) {
+  const g = mesh.geometry, base = g.userData.base, p = g.attributes.position.array;
+  const R = radius() * 0.9 * k, fH = funnelH();
+  let lastT = -1, ox = 0, oz = 0;
+  for (let i = 0, n = base.length / 3; i < n; i++) {
+    const a0 = base[i * 3], t = base[i * 3 + 1], ru = base[i * 3 + 2];
+    if (t !== lastT) { const b = bendAt(t); ox = b.x; oz = b.z; lastT = t; }
+    const a = a0 + t * twist;
+    const ripple = 1 + 0.12 * Math.sin(t * 13 - perfT * 6) + 0.06 * Math.sin(a0 * 3 + t * 9 - perfT * 4);
+    const r = ru * R * ripple;
+    p[i * 3] = ox + Math.cos(a) * r; p[i * 3 + 1] = t * fH; p[i * 3 + 2] = oz + Math.sin(a) * r;
+  }
+  g.attributes.position.needsUpdate = true;
+}
 scene.add(tornado);
 // gölge
 const tShadow = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
@@ -757,7 +791,8 @@ function updateObjects(dt) {
       o.ang += (2.2 + 7 / (o.rad + 1)) * dt;
       o.rad += (R * 0.75 - o.rad) * Math.min(1, dt * 1.6);
       o.h += (3 + o.h * 0.55 + P * 0.04) * dt;
-      o.root.position.set(S.x + Math.cos(o.ang) * o.rad, o.h, S.z + Math.sin(o.ang) * o.rad);
+      const b = bendAt(clamp(o.h / fH, 0, 1));
+      o.root.position.set(S.x + b.x + Math.cos(o.ang) * o.rad, o.h, S.z + b.z + Math.sin(o.ang) * o.rad);
       o.root.rotation.x += o.spin.x * dt; o.root.rotation.y += o.spin.y * dt; o.root.rotation.z += o.spin.z * dt;
       if (o.h > fH * 0.8) { o.fade -= dt * 2.5; o.root.scale.setScalar(Math.max(0.01, o.fade)); if (o.fade <= 0) swallowed(o); }
       continue;
@@ -849,10 +884,9 @@ function update(dt) {
 
   // hortum görseli
   const R = radius(), fH = funnelH();
-  const wob = Math.sin(perfT * 1.7) * 0.6, wob2 = Math.cos(perfT * 1.3) * 0.6;
   tornado.position.set(S.x, 0, S.z);
-  tornado.scale.set(R * 0.9, fH, R * 0.9);
-  tornado.rotation.set(wob2 * 0.04, 0, wob * 0.04);
+  shapeFunnel(funnelOuter, 1, 2.4);
+  shapeFunnel(funnelInner, 0.7, 3.2);
   const strong = 0.55 + S.power / 100 * 0.35;
   funnelOuter.material.opacity = strong; funnelInner.material.opacity = strong + 0.1;
   tex1.offset.x -= dt * (0.6 + S.power * 0.012); tex2.offset.x -= dt * (1.0 + S.power * 0.018);
@@ -866,7 +900,8 @@ function update(dt) {
   for (let i = 0; i < SWIRL; i++) {
     const s = swirlSeed[i]; s.a += s.w * dt * (1 + S.power * 0.02); s.t += dt * 0.12; if (s.t > 1) s.t -= 1;
     const r = PROFILE(s.t) * R * 0.9 * s.j;
-    swirlPos[i * 3] = S.x + Math.cos(s.a) * r; swirlPos[i * 3 + 1] = s.t * fH; swirlPos[i * 3 + 2] = S.z + Math.sin(s.a) * r;
+    const b = bendAt(s.t);
+    swirlPos[i * 3] = S.x + b.x + Math.cos(s.a) * r; swirlPos[i * 3 + 1] = s.t * fH; swirlPos[i * 3 + 2] = S.z + b.z + Math.sin(s.a) * r;
   }
   dustGeo.attributes.position.needsUpdate = true; swirlGeo.attributes.position.needsUpdate = true;
   dust.material.size = 0.9 + R * 0.12;
