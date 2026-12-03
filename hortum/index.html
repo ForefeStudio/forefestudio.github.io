@@ -106,7 +106,7 @@
 <div id="flash"></div>
 
 <div id="hud">
-  <div class="meter">⏱ <span id="time">4:00</span></div>
+  <div class="meter">⏱ <span id="time">5:00</span></div>
   <div class="meter">🌪 Yutulan <div class="bar"><i id="eatBar"></i><b id="goalMark"></b></div> <span id="pct">0%</span></div>
   <div class="meter"><span id="ef">EF0</span> <div class="bar"><i id="powBar"></i></div></div>
 </div>
@@ -124,7 +124,7 @@
 <div id="intro" class="overlay">
   <div class="card">
     <h1>🌪️ Hortum: Çiftlik</h1>
-    <p>Sen bir hortumsun. Amacın <b>çiftliği yutmak!</b> 4 dakikada çiftliğin en az <b>%60</b>'ını yut.</p>
+    <p>Sen bir hortumsun. Amacın <b>çiftliği yutmak!</b> 5 dakikada çiftliğin en az <b>%50</b>'sini yut.</p>
     <div class="formula">
       Büyümek için <b>kararsız hava</b> lazım:<br>
       ❄️ <span class="cold">Üstte soğuk hava</span> (yerdeki mavi gölgeler, yağan buz taneleri)<br>
@@ -163,9 +163,9 @@ window.THREE={ACESFilmicToneMapping:et,AddEquation:y,AddOperation:J,AdditiveAnim
 const THREE = window.THREE;
 
 // ---------- Ayarlar ----------
-const LIMIT = 240;          // saniye
-const GOAL = 0.60;          // kazanmak için yutulma oranı
-const STAR2 = 0.80, STAR3 = 0.95;
+const LIMIT = 300;          // saniye
+const GOAL = 0.50;          // kazanmak için yutulma oranı
+const STAR2 = 0.70, STAR3 = 0.90;
 const H = 110;              // harita yarı genişliği
 const EF_STEP = 17;         // her EF seviyesi için güç
 
@@ -210,22 +210,23 @@ function heatAt(x, z, r = 0) {
 }
 
 // ---------- Soğuk hava kütleleri ----------
-let wind = { a: 0.35, s: 3.2 };
+let wind = { a: 0.35, s: 2.0 };
 let blobs = [];
 function makeBlobs() {
   blobs = [
-    { x: 50, z: -55, r: 30, s: 1.0 },
-    { x: -40, z: -70, r: 26, s: 0.9 },
-    { x: 40, z: 30, r: 24, s: 0.85 },
-    { x: -85, z: 20, r: 28, s: 0.95 },
-    { x: -10, z: 80, r: 22, s: 0.8 },
+    { x: 50, z: -55, r: 36, s: 1.0 },
+    { x: -40, z: -70, r: 32, s: 0.95 },
+    { x: 40, z: 30, r: 32, s: 0.95 },
+    { x: -80, z: 22, r: 34, s: 1.0 },
+    { x: -10, z: 80, r: 28, s: 0.85 },
+    { x: 85, z: 10, r: 30, s: 0.9 },
   ];
 }
 function coldAt(x, z) {
   let c = 0;
   for (const b of blobs) {
     const d2 = ((x - b.x) ** 2 + (z - b.z) ** 2) / (b.r * b.r);
-    if (d2 < 1) c = Math.max(c, (1 - d2) ** 1.5 * b.s * 1.25);
+    if (d2 < 1) c = Math.max(c, (1 - d2) * b.s * 1.4);
   }
   return Math.min(1, c);
 }
@@ -239,7 +240,7 @@ function updateBlobs(dt) {
       // rüzgârın geldiği taraftan yeniden doğ
       const back = Math.atan2(-vz, -vx);
       const side = R_(-1, 1) * 0.9;
-      b.r = R_(20, 32); b.s = R_(0.75, 1);
+      b.r = R_(28, 38); b.s = R_(0.85, 1);
       b.x = clamp(Math.cos(back + side) * (H + b.r * 0.6), -H - b.r * 0.6, H + b.r * 0.6);
       b.z = clamp(Math.sin(back + side) * (H + b.r * 0.6), -H - b.r * 0.6, H + b.r * 0.6);
     }
@@ -330,7 +331,7 @@ const ringMat = new THREE.MeshBasicMaterial({ color: '#a9d6ff', transparent: tru
 const ringGeo = new THREE.RingGeometry(0.97, 1, 64).rotateX(-Math.PI / 2);
 const dotTex = radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
 const coldDiscs = [];
-const BLOB_MAX = 5, ICE_PER = 70;
+const BLOB_MAX = 6, ICE_PER = 70;
 for (let i = 0; i < BLOB_MAX; i++) {
   const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2),
     new THREE.MeshBasicMaterial({ map: coldTex, transparent: true, depthWrite: false }));
@@ -418,21 +419,21 @@ const KINDS = {
   scarecrow: { name: 'Korkuluk', resist: 8, value: 3, size: 0.8, parts: () => [[
     box(.15, 2.4, .15, '#7a5c3e', 0, 1.2, 0), box(1.7, .15, .15, '#7a5c3e', 0, 1.8, 0), box(.6, .8, .32, '#3a6ea5', 0, 1.6, 0),
     P(new THREE.SphereGeometry(.3, 7, 5), '#d9c08a', 0, 2.3, 0), cone(.5, .5, 7, '#6b4f2f', 0, 2.65, 0)]] },
-  sheep: { name: 'Koyun', resist: 8, value: 3, size: 0.8, animal: 2.8, parts: () => [[
+  sheep: { name: 'Koyun', resist: 6, value: 3, size: 0.8, animal: 2.8, parts: () => [[
     ico(.75, '#f2efe8', 0, 1, 0), box(.45, .5, .55, '#2b2b2b', 0, 1.15, .8), ...legs4(.16, .6, .3, .4, '#2b2b2b')]] },
-  pig: { name: 'Domuz', resist: 10, value: 3, size: 0.8, animal: 2.6, parts: () => [[
+  pig: { name: 'Domuz', resist: 7, value: 3, size: 0.8, animal: 2.6, parts: () => [[
     box(1, .8, 1.5, '#f4a6b7', 0, .8, 0), box(.7, .6, .5, '#f4a6b7', 0, .9, .9), box(.35, .25, .15, '#e07a95', 0, .85, 1.2), ...legs4(.2, .45, .3, .5, '#e893a6')]] },
-  cow: { name: 'İnek', resist: 18, value: 5, size: 1.2, animal: 2.4, parts: () => [[
+  cow: { name: 'İnek', resist: 14, value: 5, size: 1.2, animal: 2.4, parts: () => [[
     box(1.4, 1, 2.2, '#f5f5f5', 0, 1.25, 0), box(1.42, .62, .8, '#222222', 0, 1.35, .3), box(.7, .7, .8, '#f5f5f5', 0, 1.65, 1.35),
     box(.6, .3, .2, '#f4a6b7', 0, 1.45, 1.8), ...legs4(.25, .8, .5, .8, '#f5f5f5')]] },
-  car: { name: 'Araba', resist: 22, value: 6, size: 1.6, parts: (v) => { const c = CAR_COLORS[v % CAR_COLORS.length]; return [[
+  car: { name: 'Araba', resist: 18, value: 6, size: 1.6, parts: (v) => { const c = CAR_COLORS[v % CAR_COLORS.length]; return [[
     box(1.8, .7, 3.6, c, 0, .7, 0), box(1.6, .65, 1.9, c, 0, 1.35, -.2), box(1.64, .42, 1.7, '#9cc3d9', 0, 1.38, -.2),
     ...[[-.9, -1.15], [.9, -1.15], [-.9, 1.15], [.9, 1.15]].map(([x, z]) => cyl(.38, .38, .3, 10, '#222', x, .38, z, 0, 0, Math.PI / 2))]]; } },
-  treeRound: { name: 'Ağaç', resist: 26, value: 3, size: 1.4, parts: (v) => [[
+  treeRound: { name: 'Ağaç', resist: 22, value: 3, size: 1.4, parts: (v) => [[
     cyl(.25, .35, 2.2, 6, '#7a5232', 0, 1.1, 0), ico(1.7, v % 2 ? '#5aa04a' : '#4f9440', 0, 3, 0), ...(v % 3 === 0 ? [ico(.25, '#e63946', .9, 3.3, .9), ico(.25, '#e63946', -.8, 2.6, .9), ico(.25, '#e63946', .2, 2.8, -1.3)] : [])]] },
-  treePine: { name: 'Çam', resist: 26, value: 3, size: 1.4, parts: () => [[
+  treePine: { name: 'Çam', resist: 22, value: 3, size: 1.4, parts: () => [[
     cyl(.22, .3, 1.6, 6, '#6b4428', 0, .8, 0), cone(1.8, 2.6, 7, '#2f6b3a', 0, 2.4, 0), cone(1.35, 2.2, 7, '#357a41', 0, 3.7, 0), cone(.85, 1.7, 7, '#3c8748', 0, 4.9, 0)]] },
-  tractor: { name: 'Traktör', resist: 32, value: 8, size: 1.8, parts: () => [[
+  tractor: { name: 'Traktör', resist: 28, value: 8, size: 1.8, parts: () => [[
     box(1.4, 1, 2.6, '#2d9a4b', 0, 1.2, .3), box(1.4, 1.2, 1.2, '#2d9a4b', 0, 2.2, -.6), box(1.64, .12, 1.5, '#333', 0, 2.85, -.6),
     box(1.42, .7, 1.0, '#9cc3d9', 0, 2.3, -.6), cyl(.08, .08, 1, 6, '#333', .45, 2.2, .9),
     cyl(1, 1, .5, 12, '#222', -1, 1, -.7, 0, 0, Math.PI / 2), cyl(1, 1, .5, 12, '#222', 1, 1, -.7, 0, 0, Math.PI / 2),
@@ -650,15 +651,15 @@ scene.add(dust, swirl);
 // ---------- Oyun durumu ----------
 const S = {};
 function resetState() {
-  Object.assign(S, { running: false, ended: false, time: LIMIT, power: 22, x: 50, z: -50, vx: 0, vz: 0,
+  Object.assign(S, { running: false, ended: false, time: LIMIT, power: 30, x: 50, z: -50, vx: 0, vz: 0,
     eaten: 0, count: 0, inst: 0, heat: 0, cold: 0, dP: 0, flash: 0, toastT: 0, hpTarget: null, hpT: 0 });
-  wind = { a: 0.35, s: 3.2 };
+  wind = { a: 0.35, s: 2.0 };
   makeBlobs();
 }
-const radius = () => 1.6 + S.power * 0.085;
+const radius = () => 1.9 + S.power * 0.095;
 const funnelH = () => 10 + S.power * 0.24;
 const efOf = p => Math.min(5, Math.floor(p / EF_STEP));
-const needEF = o => Math.min(5, Math.ceil((o.K.struct ? o.K.resist * 0.5 : o.K.resist) / EF_STEP));
+const needEF = o => Math.min(5, Math.ceil((o.K.struct ? o.K.resist * 0.4 : o.K.resist) / EF_STEP));
 
 // ---------- Girdi ----------
 const keys = {};
@@ -783,14 +784,14 @@ function swallowed(o) {
 }
 
 function updateObjects(dt) {
-  const R = radius(), pullR = R * 1.8 + 1, fH = funnelH(), P = S.power;
+  const R = radius(), pullR = R * 1.9 + 1.5, fH = funnelH(), P = S.power;
   let blocked = null, blockedD = 1e9, hpObj = null;
   for (const o of objects) {
     if (o.state === 'dead') continue;
     if (o.state === 'flying') {
       o.ang += (2.2 + 7 / (o.rad + 1)) * dt;
       o.rad += (R * 0.75 - o.rad) * Math.min(1, dt * 1.6);
-      o.h += (3 + o.h * 0.55 + P * 0.04) * dt;
+      o.h += (5 + o.h * 0.8 + P * 0.05) * dt;
       const b = bendAt(clamp(o.h / fH, 0, 1));
       o.root.position.set(S.x + b.x + Math.cos(o.ang) * o.rad, o.h, S.z + b.z + Math.sin(o.ang) * o.rad);
       o.root.rotation.x += o.spin.x * dt; o.root.rotation.y += o.spin.y * dt; o.root.rotation.z += o.spin.z * dt;
@@ -814,16 +815,16 @@ function updateObjects(dt) {
     let shake = 0;
     if (d < pullR + size) {
       if (o.K.struct) {
-        const th = o.K.resist * 0.5;
+        const th = o.K.resist * 0.4;
         if (P > th && d < R + size) {
-          o.hp -= (P - th) * 0.8 * dt; shake = 0.25 + (1 - o.hp / o.K.hp) * 0.25; hpObj = o;
+          o.hp -= (P - th) * 1.1 * dt; shake = 0.25 + (1 - o.hp / o.K.hp) * 0.25; hpObj = o;
           const lost = Math.floor((1 - o.hp / o.K.hp) * o.parts.length);
           while (o.partsLost < lost && o.partsLost < o.parts.length - 1) detachPart(o, o.parts[o.partsLost++]);
           if (o.hp <= 0) { breakStruct(o); continue; }
         } else if (P <= th && d < blockedD) { blocked = o; blockedD = d; shake = 0.05; }
       } else if (P >= o.K.resist) {
         if (d < R * 0.9 + size * 0.3) { startFly(o, Math.atan2(dz, dx), d); continue; }
-        const sp = ((4 + P * 0.12) * (1 - d / (pullR + size)) + 1.5) * dt;
+        const sp = ((5 + P * 0.13) * (1 - d / (pullR + size)) + 2) * dt;
         o.x -= dx / d * sp; o.z -= dz / d * sp;
         shake = 0.08;
       } else if (d < blockedD) { blocked = o; blockedD = d; shake = 0.06; }
@@ -859,8 +860,9 @@ function update(dt) {
     let ix = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
     let iz = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
     if (joy.on) { ix = joy.dx; iz = joy.dy; }
+    if (S.bot) { ix = S.bot.x; iz = S.bot.z; }
     const il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; }
-    const spd = 11 + S.power * 0.04;
+    const spd = 14 + S.power * 0.05;
     S.vx += (ix * spd - S.vx) * Math.min(1, dt * 4);
     S.vz += (iz * spd - S.vz) * Math.min(1, dt * 4);
     S.x = clamp(S.x + S.vx * dt, -H + 3, H - 3);
@@ -870,7 +872,7 @@ function update(dt) {
     S.heat = heatAt(S.x, S.z, radius() * 0.6);
     S.cold = coldAt(S.x, S.z);
     S.inst = clamp((S.heat - 0.35) / 0.55, 0, 1) * S.cold;
-    S.dP = 7 * S.inst - 2.2 - S.power * 0.01;
+    S.dP = 8 * S.inst - 0.9 - S.power * 0.016;
     S.power = clamp(S.power + S.dP * dt, 0, 100);
     if (S.inst > 0.55 && Math.random() < dt * 0.5) S.flash = 1;
 
@@ -959,7 +961,8 @@ $('againBtn').onclick = startGame;
 setInterval(() => { if (S.running) S.maxP = Math.max(S.maxP, S.power); }, 200);
 
 resetState(); buildWorld();
-window.hortum = { S, get objects() { return objects; }, get total() { return totalValue; } };
+window.hortum = { S, get objects() { return objects; }, get total() { return totalValue; }, step: update, start: startGame,
+  inst: (x, z) => clamp((heatAt(x, z) - 0.35) / 0.55, 0, 1) * coldAt(x, z) };
 loop();
 })();
 </script>
