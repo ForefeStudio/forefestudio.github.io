@@ -1,0 +1,920 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Hortum: Çiftlik</title>
+<meta name="description" content="Hortumu yönet, çiftliği yut! Büyümek için altta sıcak zemin, üstte soğuk hava bul.">
+<meta name="theme-color" content="#1d2b3a">
+<style>
+  :root {
+    --panel: rgba(16, 26, 38, 0.80);
+    --accent: #ffb703;
+    --hot: #ff7b39;
+    --cold: #6ec6ff;
+    --good: #59d98e;
+    --bad: #ff5d5d;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #1d2b3a; color: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+  canvas#game { display: block; position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+
+  #hud {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 2; pointer-events: none;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 16px;
+    padding: calc(6px + env(safe-area-inset-top)) 10px 6px;
+    background: var(--panel); backdrop-filter: blur(6px);
+    font-size: 14px; font-weight: 700;
+  }
+  .meter { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .bar { width: 90px; height: 11px; border-radius: 6px; background: rgba(255,255,255,0.18); overflow: hidden; position: relative; }
+  .bar i { display: block; height: 100%; width: 0%; border-radius: 6px; }
+  .bar b { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; opacity: .8; }
+  #eatBar { background: linear-gradient(90deg, #8ecae6, #ffb703); }
+  #powBar { background: linear-gradient(90deg, #9aa5b1, #6ec6ff 40%, #c77dff 75%, #ff4d6d); }
+  #ef { min-width: 44px; text-align: center; padding: 2px 6px; border-radius: 6px; background: #3a4a5c; }
+
+  #atmo {
+    position: fixed; left: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2; pointer-events: none;
+    background: var(--panel); border-radius: 12px; padding: 8px 12px; font-size: 13px; line-height: 1.55; min-width: 190px;
+  }
+  #atmo .row { display: flex; justify-content: space-between; gap: 10px; }
+  #atmo .k { opacity: .75; }
+  #trend { font-weight: 800; margin-top: 2px; text-align: center; border-radius: 6px; padding: 1px 4px; }
+
+  @media (max-width: 600px) { #minimap { width: 115px !important; height: 115px !important; } #atmo { font-size: 12px; min-width: 0; } }
+  #minimap {
+    position: fixed; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2; pointer-events: none;
+    width: 150px; height: 150px; border-radius: 12px; border: 2px solid rgba(255,255,255,.35); background: #000;
+  }
+
+  #toast {
+    position: fixed; top: calc(52px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 3;
+    background: rgba(0,0,0,.65); padding: 6px 14px; border-radius: 20px; font-size: 14px; font-weight: 700;
+    opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+
+  .float {
+    position: fixed; z-index: 3; pointer-events: none; font-weight: 800; font-size: 15px;
+    color: #fff; text-shadow: 0 2px 4px rgba(0,0,0,.7); transform: translate(-50%, -50%); white-space: nowrap;
+  }
+  #hp { position: fixed; z-index: 3; pointer-events: none; width: 60px; height: 7px; border-radius: 4px;
+        background: rgba(0,0,0,.5); transform: translate(-50%,-50%); display: none; overflow: hidden; }
+  #hp i { display: block; height: 100%; background: #ff5d5d; }
+
+  #joy { position: fixed; z-index: 2; pointer-events: none; display: none; }
+  #joy .ring { position: absolute; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%;
+               border: 2px solid rgba(255,255,255,.4); background: rgba(255,255,255,.08); }
+  #joy .knob { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgba(255,255,255,.45); }
+
+  #flash { position: fixed; inset: 0; background: #e8f0ff; opacity: 0; pointer-events: none; z-index: 1; }
+
+  .overlay {
+    position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+    background: rgba(10, 18, 28, 0.72); backdrop-filter: blur(3px); padding: 16px;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    max-width: 520px; width: 100%; max-height: 100%; overflow-y: auto;
+    background: #1f3042; border-radius: 18px; padding: 22px 22px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.5);
+  }
+  .card h1 { margin: 0 0 6px; font-size: 28px; }
+  .card h2 { margin: 0 0 10px; font-size: 24px; }
+  .card p { margin: 8px 0; line-height: 1.5; font-size: 15px; }
+  .card .formula {
+    background: #15222f; border-radius: 12px; padding: 10px 12px; margin: 12px 0; font-size: 15px; line-height: 1.6;
+  }
+  .hot { color: var(--hot); font-weight: 800; }
+  .cold { color: var(--cold); font-weight: 800; }
+  .card .small { font-size: 13px; opacity: .8; }
+  button {
+    font: inherit; font-weight: 800; font-size: 18px; border: 0; border-radius: 12px; cursor: pointer;
+    background: var(--accent); color: #1d2b3a; padding: 12px 26px; margin-top: 10px; width: 100%;
+  }
+  button:active { transform: scale(.98); }
+  .stars { font-size: 38px; letter-spacing: 6px; margin: 6px 0; }
+  .big { font-size: 40px; font-weight: 900; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="flash"></div>
+
+<div id="hud">
+  <div class="meter">⏱ <span id="time">4:00</span></div>
+  <div class="meter">🌪 Yutulan <div class="bar"><i id="eatBar"></i><b id="goalMark"></b></div> <span id="pct">0%</span></div>
+  <div class="meter"><span id="ef">EF0</span> <div class="bar"><i id="powBar"></i></div></div>
+</div>
+
+<div id="atmo">
+  <div class="row"><span class="k">Üst hava</span><span id="airTxt">-</span></div>
+  <div class="row"><span class="k">Zemin</span><span id="groundTxt">-</span></div>
+  <div id="trend">-</div>
+</div>
+<canvas id="minimap" width="150" height="150"></canvas>
+<div id="toast"></div>
+<div id="hp"><i></i></div>
+<div id="joy"><div class="ring"></div><div class="knob"></div></div>
+
+<div id="intro" class="overlay">
+  <div class="card">
+    <h1>🌪️ Hortum: Çiftlik</h1>
+    <p>Sen bir hortumsun. Amacın <b>çiftliği yutmak!</b> 4 dakikada çiftliğin en az <b>%60</b>'ını yut.</p>
+    <div class="formula">
+      Büyümek için <b>kararsız hava</b> lazım:<br>
+      ❄️ <span class="cold">Üstte soğuk hava</span> (yerdeki mavi gölgeler, yağan buz taneleri)<br>
+      🔥 <span class="hot">Altta sıcak zemin</span> (buğday tarlası, toprak, asfalt yol)<br>
+      İkisi bir aradaysa hortum <b>büyür</b>. Göl, orman ve çimen serindir. Soğuk hava yoksa hortum <b>zayıflar</b>. Gücün biterse dağılırsın!
+    </div>
+    <p>Tavuk, saman balyası gibi küçük şeyleri hemen yutarsın. <b>İnek, araba, ağaç</b> için daha güçlü olmalısın. <b>Ev, silo, ahır</b> gibi dayanıklı yapılar önce hasar alır, parçalanır, sonra yutulur.</p>
+    <p class="small">Kontrol: <b>WASD / ok tuşları</b> ya da ekrana basıp <b>sürükle</b>. Sağ alttaki haritada soğuk hava (mavi) ve sıcak bölgeler (kırmızı) görünür.</p>
+    <button id="startBtn">Başla</button>
+  </div>
+</div>
+
+<div id="end" class="overlay hidden">
+  <div class="card" style="text-align:center">
+    <h2 id="endTitle">Süre doldu</h2>
+    <div class="stars" id="endStars">☆☆☆</div>
+    <div class="big" id="endPct">0%</div>
+    <p id="endInfo"></p>
+    <p class="small" id="endBest"></p>
+    <button id="againBtn">Tekrar Oyna</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from './three.module.min.js';
+
+// ---------- Ayarlar ----------
+const LIMIT = 240;          // saniye
+const GOAL = 0.60;          // kazanmak için yutulma oranı
+const STAR2 = 0.80, STAR3 = 0.95;
+const H = 110;              // harita yarı genişliği
+const EF_STEP = 17;         // her EF seviyesi için güç
+
+// ---------- Rastgele (tohumlu) ----------
+function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+let rnd = mulberry32(1913);
+const R_ = (a, b) => a + (b - a) * rnd();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---------- Bölgeler ve sıcaklık ----------
+const ZONE = {
+  lake:    { heat: 0.00, name: 'Göl',            col: '#2f6b8a' },
+  road:    { heat: 1.00, name: 'Asfalt yol',     col: '#55585c' },
+  yard:    { heat: 0.75, name: 'Çiftlik avlusu', col: '#b7956a' },
+  village: { heat: 0.72, name: 'Köy',            col: '#a8a49b' },
+  pasture: { heat: 0.45, name: 'Mera',           col: '#7dbd58' },
+  forest:  { heat: 0.22, name: 'Orman',          col: '#4a8538' },
+  orchard: { heat: 0.36, name: 'Meyve bahçesi',  col: '#74ad4d' },
+  wheat:   { heat: 0.92, name: 'Buğday tarlası', col: '#d9b84a' },
+  dirt:    { heat: 0.84, name: 'Toprak tarla',   col: '#8a5a3b' },
+  grass:   { heat: 0.45, name: 'Çimen',          col: '#6fae4f' },
+};
+const LAKE = { x: -60, z: 70, rx: 28, rz: 20 };
+function zoneAt(x, z) {
+  if (((x - LAKE.x) / LAKE.rx) ** 2 + ((z - LAKE.z) / LAKE.rz) ** 2 < 1) return 'lake';
+  if (Math.abs(x) > H || Math.abs(z) > H) return 'grass';
+  if (Math.abs(z) < 3 || Math.abs(x - 15) < 3) return 'road';
+  if (x > 22 && x < 64 && z > 8 && z < 46) return 'yard';
+  if (x > -105 && x < -48 && z > 8 && z < 40) return 'village';
+  if (x > -42 && x < 8 && z > 8 && z < 46) return 'pasture';
+  if (x > 58 && x < 108 && z > 55 && z < 108) return 'forest';
+  if (x > -20 && x < 50 && z > 55 && z < 105) return 'orchard';
+  if (x > 21 && x < 108 && z < -6 && z > -108) return 'wheat';
+  if (x > -108 && x < 9 && z < -6 && z > -108) return 'dirt';
+  return 'grass';
+}
+function heatAt(x, z, r = 0) {
+  if (r <= 0) return ZONE[zoneAt(x, z)].heat;
+  let s = ZONE[zoneAt(x, z)].heat * 2;
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; s += ZONE[zoneAt(x + Math.cos(a) * r, z + Math.sin(a) * r)].heat; }
+  return s / 8;
+}
+
+// ---------- Soğuk hava kütleleri ----------
+let wind = { a: 0.35, s: 3.2 };
+let blobs = [];
+function makeBlobs() {
+  blobs = [
+    { x: 50, z: -55, r: 30, s: 1.0 },
+    { x: -40, z: -70, r: 26, s: 0.9 },
+    { x: 40, z: 30, r: 24, s: 0.85 },
+    { x: -85, z: 20, r: 28, s: 0.95 },
+    { x: -10, z: 80, r: 22, s: 0.8 },
+  ];
+}
+function coldAt(x, z) {
+  let c = 0;
+  for (const b of blobs) {
+    const d2 = ((x - b.x) ** 2 + (z - b.z) ** 2) / (b.r * b.r);
+    if (d2 < 1) c = Math.max(c, (1 - d2) ** 1.5 * b.s * 1.25);
+  }
+  return Math.min(1, c);
+}
+function updateBlobs(dt) {
+  wind.a += Math.sin(perfT * 0.05) * 0.02 * dt;
+  const vx = Math.cos(wind.a) * wind.s, vz = Math.sin(wind.a) * wind.s;
+  for (const b of blobs) {
+    b.x += vx * dt; b.z += vz * dt;
+    const lim = H + b.r;
+    if (b.x > lim || b.x < -lim || b.z > lim || b.z < -lim) {
+      // rüzgârın geldiği taraftan yeniden doğ
+      const back = Math.atan2(-vz, -vx);
+      const side = R_(-1, 1) * 0.9;
+      b.r = R_(20, 32); b.s = R_(0.75, 1);
+      b.x = clamp(Math.cos(back + side) * (H + b.r * 0.6), -H - b.r * 0.6, H + b.r * 0.6);
+      b.z = clamp(Math.sin(back + side) * (H + b.r * 0.6), -H - b.r * 0.6, H + b.r * 0.6);
+    }
+  }
+}
+
+// ---------- Three.js temel kurulum ----------
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+const scene = new THREE.Scene();
+const SKY = new THREE.Color('#9fb8cc');
+scene.background = SKY;
+scene.fog = new THREE.Fog(SKY, 70, 170);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 400);
+
+const hemi = new THREE.HemisphereLight('#dfefff', '#5a6b3a', 1.6);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight('#fff3d6', 2.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, near: 1, far: 200 });
+sun.shadow.bias = -0.0005;
+scene.add(sun, sun.target);
+
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = w < h ? 65 : 50;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------- Zemin ----------
+{
+  const SIZE = 2 * H + 4, SEG = 150;
+  const g = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+  g.rotateX(-Math.PI / 2);
+  const pos = g.attributes.position, cols = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i);
+    const zn = zoneAt(x, z);
+    c.set(ZONE[zn].col);
+    if (zn === 'wheat' && Math.floor(z / 3) % 2) c.offsetHSL(0, 0, -0.04);
+    if (zn === 'dirt' && Math.floor(x / 2.5) % 2) c.offsetHSL(0, 0, -0.04);
+    const n = (Math.sin(x * 0.37) * Math.cos(z * 0.29) + Math.sin(x * 0.11 + z * 0.13)) * 0.015;
+    c.offsetHSL(0, 0, n);
+    cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const outer = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2),
+    new THREE.MeshLambertMaterial({ color: '#679f4a' }));
+  outer.position.y = -0.08; outer.receiveShadow = true;
+  scene.add(outer);
+
+  const water = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshLambertMaterial({ color: '#3d93c4', transparent: true, opacity: 0.92 }));
+  water.scale.set(LAKE.rx, 1, LAKE.rz); water.position.set(LAKE.x, 0.06, LAKE.z);
+  scene.add(water);
+
+  // yol çizgileri
+  const lineMat = new THREE.MeshBasicMaterial({ color: '#e8e2c8' });
+  const lineG = new THREE.PlaneGeometry(2.2, 0.25).rotateX(-Math.PI / 2);
+  for (let x = -H; x < H; x += 5) { if (Math.abs(x - 15) < 4) continue; const m = new THREE.Mesh(lineG, lineMat); m.position.set(x, 0.05, 0); scene.add(m); }
+  for (let z = -H; z < H; z += 5) { if (Math.abs(z) < 4) continue; const m = new THREE.Mesh(lineG, lineMat); m.rotation.y = Math.PI / 2; m.position.set(15, 0.05, z); scene.add(m); }
+}
+
+// ---------- Soğuk hava görselleri ----------
+function radialTex(inner, outer) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const x = cv.getContext('2d');
+  const gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, inner); gr.addColorStop(0.65, inner.replace(/[\d.]+\)$/, m => (parseFloat(m) * 0.6) + ')')); gr.addColorStop(1, outer);
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const coldTex = radialTex('rgba(30,70,170,0.6)', 'rgba(30,70,170,0)');
+const ringMat = new THREE.MeshBasicMaterial({ color: '#a9d6ff', transparent: true, opacity: 0.55, depthWrite: false });
+const ringGeo = new THREE.RingGeometry(0.97, 1, 64).rotateX(-Math.PI / 2);
+const dotTex = radialTex('rgba(255,255,255,1)', 'rgba(255,255,255,0)');
+const coldDiscs = [];
+const BLOB_MAX = 5, ICE_PER = 70;
+for (let i = 0; i < BLOB_MAX; i++) {
+  const m = new THREE.Mesh(new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: coldTex, transparent: true, depthWrite: false }));
+  m.position.y = 0.12; m.renderOrder = 1;
+  const ring = new THREE.Mesh(ringGeo, ringMat); ring.position.y = 0.02; ring.renderOrder = 1; m.add(ring);
+  scene.add(m); coldDiscs.push(m);
+}
+const iceGeo = new THREE.BufferGeometry();
+const icePos = new Float32Array(BLOB_MAX * ICE_PER * 3);
+const iceSeed = [];
+for (let i = 0; i < BLOB_MAX * ICE_PER; i++) iceSeed.push({ a: Math.random() * 6.283, r: Math.sqrt(Math.random()), y: Math.random() * 22, v: 8 + Math.random() * 6 });
+iceGeo.setAttribute('position', new THREE.BufferAttribute(icePos, 3));
+const ice = new THREE.Points(iceGeo, new THREE.PointsMaterial({ map: dotTex, color: '#dff0ff', size: 0.6, transparent: true, opacity: 0.85, depthWrite: false }));
+ice.frustumCulled = false;
+scene.add(ice);
+function updateColdVisuals(dt) {
+  for (let i = 0; i < BLOB_MAX; i++) {
+    const b = blobs[i], d = coldDiscs[i];
+    d.position.x = b.x; d.position.z = b.z; d.scale.set(b.r * 1.1, 1, b.r * 1.1);
+    d.material.opacity = b.s;
+    for (let k = 0; k < ICE_PER; k++) {
+      const j = i * ICE_PER + k, s = iceSeed[j];
+      s.y -= s.v * dt; if (s.y < 0) { s.y += 22; s.a = Math.random() * 6.283; s.r = Math.sqrt(Math.random()); }
+      const rr = s.r * b.r * 0.75;
+      icePos[j * 3] = b.x + Math.cos(s.a) * rr; icePos[j * 3 + 1] = s.y; icePos[j * 3 + 2] = b.z + Math.sin(s.a) * rr;
+    }
+  }
+  iceGeo.attributes.position.needsUpdate = true;
+}
+
+// ---------- Nesne üretimi (low-poly) ----------
+const MAT = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3();
+function P(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
+  _q.setFromEuler(_e.set(rx, ry, rz));
+  return { g: geo, c: color, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), _q.clone(), new THREE.Vector3(1, 1, 1)) };
+}
+const box = (w, h, d, c, x, y, z, rx, ry, rz) => P(new THREE.BoxGeometry(w, h, d), c, x, y, z, rx, ry, rz);
+const cyl = (rt, rb, h, seg, c, x, y, z, rx, ry, rz) => P(new THREE.CylinderGeometry(rt, rb, h, seg), c, x, y, z, rx, ry, rz);
+const ico = (r, c, x, y, z) => P(new THREE.IcosahedronGeometry(r, 0), c, x, y, z);
+const cone = (r, h, seg, c, x, y, z) => P(new THREE.ConeGeometry(r, h, seg), c, x, y, z);
+function prism(w, h, d, c, x, y, z) {
+  const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(w / 2, 0); s.lineTo(0, h); s.lineTo(-w / 2, 0);
+  const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false }); g.translate(0, 0, -d / 2);
+  return P(g, c, x, y, z);
+}
+// parçaları tek geometriye birleştir; merkezini döndür
+function merge(parts) {
+  const pos = [], nor = [], col = [], c = new THREE.Color();
+  for (const p of parts) {
+    const g = (p.g.index ? p.g.toNonIndexed() : p.g.clone()); g.applyMatrix4(p.m);
+    c.set(p.c);
+    const pa = g.attributes.position.array, na = g.attributes.normal.array;
+    for (let i = 0; i < pa.length; i++) { pos.push(pa[i]); nor.push(na[i]); }
+    for (let i = 0; i < pa.length / 3; i++) col.push(c.r, c.g, c.b);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeBoundingBox();
+  const center = new THREE.Vector3(); g.boundingBox.getCenter(center);
+  g.translate(-center.x, -center.y, -center.z);
+  g.computeBoundingSphere();
+  return { geo: g, center };
+}
+
+const legs4 = (w, h, sx, sz, c) => [box(w, h, w, c, -sx, h / 2, -sz), box(w, h, w, c, sx, h / 2, -sz), box(w, h, w, c, -sx, h / 2, sz), box(w, h, w, c, sx, h / 2, sz)];
+const CAR_COLORS = ['#d62828', '#277da1', '#f9c74f', '#ffffff', '#43aa8b', '#6c757d', '#f3722c'];
+const HOUSE_COLORS = ['#f1e3c6', '#e9d8a6', '#dfe7ef', '#f4d1c4', '#d8e2c5'];
+
+// her tür: dayanıklılık (resist), değer, boyut, parçalar
+const KINDS = {
+  chicken: { name: 'Tavuk', resist: 0, value: 1, size: 0.4, animal: 3.2, parts: () => [[
+    box(.5, .45, .6, '#fafafa', 0, .4, 0), box(.25, .25, .25, '#fafafa', 0, .7, .3), box(.08, .12, .14, '#e63946', 0, .88, .32),
+    box(.1, .08, .15, '#f4a261', 0, .68, .48), box(.06, .2, .06, '#f4a261', -.1, .1, 0), box(.06, .2, .06, '#f4a261', .1, .1, 0)]] },
+  hay: { name: 'Saman balyası', resist: 2, value: 2, size: 0.9, parts: () => [[cyl(.9, .9, 1.4, 12, '#e3c160', 0, .9, 0, 0, 0, Math.PI / 2)]] },
+  haySq: { name: 'Saman', resist: 2, value: 2, size: 0.8, parts: () => [[box(1.6, .8, .9, '#dcbc5a', 0, .4, 0)]] },
+  fence: { name: 'Çit', resist: 4, value: 1, size: 1.2, parts: () => [[
+    box(.2, 1.2, .2, '#8d6e4f', -1.4, .6, 0), box(.2, 1.2, .2, '#8d6e4f', 1.4, .6, 0),
+    box(3, .15, .1, '#a1805d', 0, .85, 0), box(3, .15, .1, '#a1805d', 0, .45, 0)]] },
+  bush: { name: 'Çalı', resist: 3, value: 1, size: 0.9, parts: () => [[ico(.9, '#4c8c3a', 0, .7, 0), ico(.6, '#5a9c44', .6, .5, .2)]] },
+  pumpkin: { name: 'Bal kabağı', resist: 2, value: 1, size: 0.6, parts: () => [[P(new THREE.SphereGeometry(.55, 8, 6).scale(1, .7, 1), '#f28c28', 0, .4, 0), box(.1, .25, .1, '#4f772d', 0, .85, 0)]] },
+  crate: { name: 'Sandık', resist: 5, value: 1, size: 0.7, parts: () => [[box(1, 1, 1, '#b08356', 0, .5, 0), box(1.02, .12, 1.02, '#8d6e4f', 0, .5, 0)]] },
+  scarecrow: { name: 'Korkuluk', resist: 8, value: 3, size: 0.8, parts: () => [[
+    box(.15, 2.4, .15, '#7a5c3e', 0, 1.2, 0), box(1.7, .15, .15, '#7a5c3e', 0, 1.8, 0), box(.6, .8, .32, '#3a6ea5', 0, 1.6, 0),
+    P(new THREE.SphereGeometry(.3, 7, 5), '#d9c08a', 0, 2.3, 0), cone(.5, .5, 7, '#6b4f2f', 0, 2.65, 0)]] },
+  sheep: { name: 'Koyun', resist: 8, value: 3, size: 0.8, animal: 2.8, parts: () => [[
+    ico(.75, '#f2efe8', 0, 1, 0), box(.45, .5, .55, '#2b2b2b', 0, 1.15, .8), ...legs4(.16, .6, .3, .4, '#2b2b2b')]] },
+  pig: { name: 'Domuz', resist: 10, value: 3, size: 0.8, animal: 2.6, parts: () => [[
+    box(1, .8, 1.5, '#f4a6b7', 0, .8, 0), box(.7, .6, .5, '#f4a6b7', 0, .9, .9), box(.35, .25, .15, '#e07a95', 0, .85, 1.2), ...legs4(.2, .45, .3, .5, '#e893a6')]] },
+  cow: { name: 'İnek', resist: 18, value: 5, size: 1.2, animal: 2.4, parts: () => [[
+    box(1.4, 1, 2.2, '#f5f5f5', 0, 1.25, 0), box(1.42, .62, .8, '#222222', 0, 1.35, .3), box(.7, .7, .8, '#f5f5f5', 0, 1.65, 1.35),
+    box(.6, .3, .2, '#f4a6b7', 0, 1.45, 1.8), ...legs4(.25, .8, .5, .8, '#f5f5f5')]] },
+  car: { name: 'Araba', resist: 22, value: 6, size: 1.6, parts: (v) => { const c = CAR_COLORS[v % CAR_COLORS.length]; return [[
+    box(1.8, .7, 3.6, c, 0, .7, 0), box(1.6, .65, 1.9, c, 0, 1.35, -.2), box(1.64, .42, 1.7, '#9cc3d9', 0, 1.38, -.2),
+    ...[[-.9, -1.15], [.9, -1.15], [-.9, 1.15], [.9, 1.15]].map(([x, z]) => cyl(.38, .38, .3, 10, '#222', x, .38, z, 0, 0, Math.PI / 2))]]; } },
+  treeRound: { name: 'Ağaç', resist: 26, value: 3, size: 1.4, parts: (v) => [[
+    cyl(.25, .35, 2.2, 6, '#7a5232', 0, 1.1, 0), ico(1.7, v % 2 ? '#5aa04a' : '#4f9440', 0, 3, 0), ...(v % 3 === 0 ? [ico(.25, '#e63946', .9, 3.3, .9), ico(.25, '#e63946', -.8, 2.6, .9), ico(.25, '#e63946', .2, 2.8, -1.3)] : [])]] },
+  treePine: { name: 'Çam', resist: 26, value: 3, size: 1.4, parts: () => [[
+    cyl(.22, .3, 1.6, 6, '#6b4428', 0, .8, 0), cone(1.8, 2.6, 7, '#2f6b3a', 0, 2.4, 0), cone(1.35, 2.2, 7, '#357a41', 0, 3.7, 0), cone(.85, 1.7, 7, '#3c8748', 0, 4.9, 0)]] },
+  tractor: { name: 'Traktör', resist: 32, value: 8, size: 1.8, parts: () => [[
+    box(1.4, 1, 2.6, '#2d9a4b', 0, 1.2, .3), box(1.4, 1.2, 1.2, '#2d9a4b', 0, 2.2, -.6), box(1.64, .12, 1.5, '#333', 0, 2.85, -.6),
+    box(1.42, .7, 1.0, '#9cc3d9', 0, 2.3, -.6), cyl(.08, .08, 1, 6, '#333', .45, 2.2, .9),
+    cyl(1, 1, .5, 12, '#222', -1, 1, -.7, 0, 0, Math.PI / 2), cyl(1, 1, .5, 12, '#222', 1, 1, -.7, 0, 0, Math.PI / 2),
+    cyl(.55, .55, .4, 10, '#222', -.85, .55, 1.2, 0, 0, Math.PI / 2), cyl(.55, .55, .4, 10, '#222', .85, .55, 1.2, 0, 0, Math.PI / 2)]] },
+
+  // ---- dayanıklı yapılar: ilk parça grubu önce kopar ----
+  shed: { name: 'Kulübe', resist: 35, hp: 40, value: 15, size: 2.6, struct: true, parts: () => [
+    [prism(4.8, 1.7, 5.8, '#8c2f2f', 0, 3, 0)],
+    [box(4, 3, 5, '#a8835c', 0, 1.5, 0), box(1.2, 2, .1, '#6b4f2f', 0, 1, 2.55)]] },
+  house: { name: 'Ev', resist: 50, hp: 60, value: 25, size: 4, struct: true, parts: (v) => [
+    [prism(7.2, 2.8, 9, v % 2 ? '#9b3d2e' : '#5a4a42', 0, 4, 0), box(.8, 2, .8, '#8c4a3a', 1.8, 5.3, -2)],
+    [box(6, 4, 8, HOUSE_COLORS[v % HOUSE_COLORS.length], 0, 2, 0), box(1.2, 2, .1, '#6b4f2f', 0, 1, 4.03),
+     box(1.2, 1, .1, '#9cc3d9', -1.9, 2.5, 4.03), box(1.2, 1, .1, '#9cc3d9', 1.9, 2.5, 4.03),
+     box(.1, 1, 1.2, '#9cc3d9', 3.03, 2.5, -1.5), box(.1, 1, 1.2, '#9cc3d9', -3.03, 2.5, 1.5)]] },
+  windmill: { name: 'Yel değirmeni', resist: 60, hp: 70, value: 30, size: 2.6, struct: true, blades: 0, parts: () => [
+    [cyl(.35, .35, .5, 8, '#555', 0, 10.6, 1.5, Math.PI / 2, 0, 0),
+     box(.7, 4.8, .1, '#f2efe8', 0, 13.2, 1.75), box(.7, 4.8, .1, '#f2efe8', 0, 8.0, 1.75),
+     box(4.8, .7, .1, '#f2efe8', 2.6, 10.6, 1.75), box(4.8, .7, .1, '#f2efe8', -2.6, 10.6, 1.75)],
+    [box(2, 2, 2.6, '#c0392b', 0, 10.6, 0)],
+    [cyl(1.2, 2.2, 10, 8, '#f2efe8', 0, 5, 0), box(1, 1.8, .1, '#6b4f2f', 0, .9, 2.05)]] },
+  silo: { name: 'Silo', resist: 70, hp: 80, value: 30, size: 2.4, struct: true, parts: () => [
+    [P(new THREE.SphereGeometry(2.3, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#b9c2c9', 0, 12, 0)],
+    [cyl(2.2, 2.2, 12, 12, '#d8dde1', 0, 6, 0), cyl(2.25, 2.25, .3, 12, '#9aa5ad', 0, 4, 0), cyl(2.25, 2.25, .3, 12, '#9aa5ad', 0, 8, 0)]] },
+  watertower: { name: 'Su kulesi', resist: 75, hp: 80, value: 35, size: 3, struct: true, parts: () => [
+    [cone(3.3, 2, 12, '#7c8b96', 0, 14, 0)],
+    [cyl(3, 3, 4, 12, '#a7b6c2', 0, 11, 0)],
+    [...[[-1.8, -1.8], [1.8, -1.8], [-1.8, 1.8], [1.8, 1.8]].map(([x, z]) => box(.35, 9, .35, '#6d7a84', x, 4.5, z)),
+     box(3.9, .2, .2, '#6d7a84', 0, 5, -1.8), box(3.9, .2, .2, '#6d7a84', 0, 5, 1.8), box(.2, .2, 3.9, '#6d7a84', -1.8, 5, 0), box(.2, .2, 3.9, '#6d7a84', 1.8, 5, 0)]] },
+  barn: { name: 'Ahır', resist: 80, hp: 120, value: 50, size: 6, struct: true, parts: () => [
+    [prism(11, 4.5, 15, '#4a4a4a', 0, 7, 0), box(1.6, 1.6, .12, '#f2efe8', 0, 8.3, 7.5)],
+    [box(10, 7, 14, '#b23a2e', 0, 3.5, 0), box(3.8, 4.8, .12, '#f2efe8', 0, 2.4, 7.02), box(3.4, 4.4, .14, '#8e2b22', 0, 2.3, 7.03),
+     box(.1, 1.4, 2.4, '#f2efe8', 5.03, 4, -3), box(.1, 1.4, 2.4, '#f2efe8', 5.03, 4, 3), box(.1, 1.4, 2.4, '#f2efe8', -5.03, 4, 0)]] },
+};
+
+const geoCache = new Map();
+function kindGeos(kind, v) {
+  const key = kind + ':' + v;
+  if (!geoCache.has(key)) geoCache.set(key, KINDS[kind].parts(v).map(merge));
+  return geoCache.get(key);
+}
+
+let objects = [], totalValue = 0;
+const placed = []; // çakışma kontrolü
+function free(x, z, r) {
+  for (const p of placed) if ((p.x - x) ** 2 + (p.z - z) ** 2 < (p.r + r) ** 2) return false;
+  return true;
+}
+function spawn(kind, x, z, ry = rnd() * Math.PI * 2, v = Math.floor(rnd() * 100), force = false) {
+  const K = KINDS[kind];
+  if (!force && !free(x, z, K.size)) return null;
+  placed.push({ x, z, r: K.size });
+  const root = new THREE.Group();
+  root.position.set(x, 0, z); root.rotation.y = ry;
+  const parts = [];
+  for (const { geo, center } of kindGeos(kind, v)) {
+    const mesh = new THREE.Mesh(geo, MAT);
+    mesh.position.copy(center); mesh.castShadow = true;
+    root.add(mesh); parts.push(mesh);
+  }
+  scene.add(root);
+  const o = { kind, K, root, parts, x, z, hx: x, hz: z, ry, state: 'idle', value: K.value, hp: K.hp || 0, partsLost: 0,
+              heading: rnd() * 6.28, wt: rnd() * 3 };
+  totalValue += K.value;
+  objects.push(o);
+  return o;
+}
+function scatter(kind, n, x0, x1, z0, z1, tries = 30) {
+  for (let i = 0; i < n; i++) for (let t = 0; t < tries; t++) {
+    const x = R_(x0, x1), z = R_(z0, z1);
+    if (zoneAt(x, z) === 'road' || zoneAt(x, z) === 'lake') continue;
+    if (spawn(kind, x, z)) break;
+  }
+}
+
+function buildWorld() {
+  rnd = mulberry32(1913);
+  for (const o of objects) scene.remove(o.root);
+  objects = []; placed.length = 0; totalValue = 0;
+
+  // Çiftlik avlusu
+  spawn('barn', 42, 26, 0, 0, true);
+  spawn('silo', 55, 14, 0, 0, true);
+  spawn('silo', 60, 22, 0, 0, true);
+  spawn('house', 30, 38, Math.PI * 0.5, 1, true);
+  spawn('shed', 52, 40, 0.2, 0, true);
+  spawn('windmill', 59, 41, 0, 0, true);
+  spawn('watertower', 28, 14, 0, 0, true);
+  spawn('tractor', 36, 15, 1.2);
+  spawn('car', 33, 30, 0.1, 3);
+  scatter('chicken', 25, 24, 62, 10, 44);
+  scatter('crate', 10, 24, 62, 10, 44);
+  scatter('haySq', 8, 24, 62, 10, 44);
+
+  // Mera (çitli)
+  for (let x = -40; x <= 6; x += 3.1) { spawn('fence', x, 9.5, 0, 0, true); spawn('fence', x, 44.5, 0, 0, true); }
+  for (let z = 11.5; z <= 43; z += 3.1) { spawn('fence', -41.5, z, Math.PI / 2, 0, true); spawn('fence', 7.5, z, Math.PI / 2, 0, true); }
+  scatter('cow', 10, -36, 3, 14, 40);
+  scatter('sheep', 14, -36, 3, 14, 40);
+  scatter('pig', 6, -36, 3, 14, 40);
+  scatter('treeRound', 4, -36, 3, 14, 40);
+
+  // Köy
+  for (let i = 0; i < 5; i++) {
+    spawn('house', -98 + i * 11, 15, 0, i, true);
+    spawn('house', -98 + i * 11, 33, Math.PI, i + 2, true);
+  }
+  spawn('shed', -45 - 8, 24, 0.4, 0);
+  for (let i = 0; i < 7; i++) spawn('car', -100 + i * 8 + R_(-1, 1), 24 + R_(-2, 2), Math.PI / 2 + R_(-.2, .2), i);
+  scatter('bush', 10, -104, -50, 9, 39);
+
+  // Buğday tarlası
+  scatter('hay', 55, 24, 105, -105, -9);
+  scatter('haySq', 8, 24, 105, -105, -9);
+  spawn('tractor', 60, -30, 0.5); spawn('tractor', 85, -80, 2.4);
+  spawn('scarecrow', 45, -70, 0); spawn('scarecrow', 90, -40, 0);
+  spawn('shed', 100, -100, 0.8, 0);
+
+  // Toprak tarla
+  scatter('pumpkin', 45, -105, 6, -105, -9);
+  scatter('scarecrow', 3, -105, 6, -105, -9);
+  scatter('crate', 5, -105, 6, -105, -9);
+  spawn('tractor', -40, -40, 1.9);
+  spawn('house', -95, -95, 0.7, 3); spawn('shed', -85, -100, 0.2, 0);
+
+  // Orman, meyve bahçesi, çimen
+  scatter('treePine', 85, 60, 106, 58, 106, 12);
+  for (let x = -16; x <= 46; x += 7) for (let z = 59; z <= 101; z += 7) spawn('treeRound', x + R_(-.8, .8), z + R_(-.8, .8), rnd() * 6.28, 3);
+  for (let i = 0; i < 40; i++) {
+    const x = R_(-H + 3, H - 3), z = R_(-H + 3, H - 3);
+    if (zoneAt(x, z) !== 'grass') continue;
+    spawn(rnd() < 0.55 ? 'treeRound' : 'bush', x, z);
+  }
+  // yol kenarındaki arabalar
+  spawn('car', -60, -1.5, Math.PI / 2, 1); spawn('car', 70, 1.5, -Math.PI / 2, 4);
+  spawn('car', 16.5, 70, 0, 2); spawn('car', 13.5, -60, Math.PI, 5);
+}
+
+// ---------- Hortum görseli ----------
+function streakTex() {
+  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+  const x = cv.getContext('2d');
+  for (let i = 0; i < 90; i++) {
+    const px = Math.random() * 256, w = 2 + Math.random() * 10, l = Math.random() * 0.4 + 0.25;
+    x.fillStyle = `rgba(${150 + l * 120},${140 + l * 110},${130 + l * 100},${0.25 + Math.random() * 0.5})`;
+    x.fillRect(px, 0, w, 256);
+  }
+  // üst ve alt kenarı yumuşat
+  const g = x.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.2, 'rgba(0,0,0,0)'); g.addColorStop(0.9, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+  x.globalCompositeOperation = 'destination-out'; x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const PROFILE = t => 0.32 + 1.25 * Math.pow(t, 1.7);
+const lathePts = []; for (let i = 0; i <= 20; i++) { const t = i / 20; lathePts.push(new THREE.Vector2(PROFILE(t), t)); }
+const funnelGeo = new THREE.LatheGeometry(lathePts, 32);
+const tex1 = streakTex(), tex2 = streakTex();
+tex2.repeat.x = 2;
+const tornado = new THREE.Group();
+const funnelOuter = new THREE.Mesh(funnelGeo, new THREE.MeshBasicMaterial({ map: tex1, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.75, color: '#c9c3b8' }));
+const funnelInner = new THREE.Mesh(funnelGeo, new THREE.MeshBasicMaterial({ map: tex2, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.8, color: '#8d857a' }));
+funnelInner.scale.set(0.7, 1, 0.7);
+tornado.add(funnelInner, funnelOuter);
+scene.add(tornado);
+// gölge
+const tShadow = new THREE.Mesh(new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
+  new THREE.MeshBasicMaterial({ map: radialTex('rgba(30,25,20,0.55)', 'rgba(30,25,20,0)'), transparent: true, depthWrite: false }));
+tShadow.position.y = 0.15; tShadow.renderOrder = 2; scene.add(tShadow);
+// parçacıklar: tabanda toz + huni boyunca uçan döküntü
+const DUST = 260, SWIRL = 320;
+const dustPos = new Float32Array(DUST * 3), swirlPos = new Float32Array(SWIRL * 3);
+const dustSeed = [], swirlSeed = [];
+for (let i = 0; i < DUST; i++) dustSeed.push({ a: Math.random() * 6.283, r: 0.7 + Math.random() * 0.8, y: Math.random(), w: 2 + Math.random() * 2 });
+for (let i = 0; i < SWIRL; i++) swirlSeed.push({ a: Math.random() * 6.283, t: Math.random(), w: 3 + Math.random() * 3, j: 0.9 + Math.random() * 0.35 });
+const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const swirlGeo = new THREE.BufferGeometry(); swirlGeo.setAttribute('position', new THREE.BufferAttribute(swirlPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ map: dotTex, color: '#a08a6a', size: 1.2, transparent: true, opacity: 0.7, depthWrite: false }));
+const swirl = new THREE.Points(swirlGeo, new THREE.PointsMaterial({ map: dotTex, color: '#6b5d4b', size: 0.7, transparent: true, opacity: 0.9, depthWrite: false }));
+dust.frustumCulled = swirl.frustumCulled = false;
+scene.add(dust, swirl);
+
+// ---------- Oyun durumu ----------
+const S = {};
+function resetState() {
+  Object.assign(S, { running: false, ended: false, time: LIMIT, power: 22, x: 50, z: -50, vx: 0, vz: 0,
+    eaten: 0, count: 0, inst: 0, heat: 0, cold: 0, dP: 0, flash: 0, toastT: 0, hpTarget: null, hpT: 0 });
+  wind = { a: 0.35, s: 3.2 };
+  makeBlobs();
+}
+const radius = () => 1.6 + S.power * 0.085;
+const funnelH = () => 10 + S.power * 0.24;
+const efOf = p => Math.min(5, Math.floor(p / EF_STEP));
+const needEF = o => Math.min(5, Math.ceil((o.K.struct ? o.K.resist * 0.5 : o.K.resist) / EF_STEP));
+
+// ---------- Girdi ----------
+const keys = {};
+addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if (e.key.startsWith('Arrow')) e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+const joy = { on: false, id: null, ox: 0, oy: 0, dx: 0, dy: 0 };
+const joyEl = document.getElementById('joy'), ringEl = joyEl.querySelector('.ring'), knobEl = joyEl.querySelector('.knob');
+canvas.addEventListener('pointerdown', e => {
+  joy.on = true; joy.id = e.pointerId; joy.ox = e.clientX; joy.oy = e.clientY; joy.dx = joy.dy = 0;
+  canvas.setPointerCapture(e.pointerId);
+  joyEl.style.display = 'block';
+  ringEl.style.left = knobEl.style.left = e.clientX + 'px'; ringEl.style.top = knobEl.style.top = e.clientY + 'px';
+});
+canvas.addEventListener('pointermove', e => {
+  if (!joy.on || e.pointerId !== joy.id) return;
+  let dx = e.clientX - joy.ox, dy = e.clientY - joy.oy; const l = Math.hypot(dx, dy), max = 50;
+  if (l > max) { dx *= max / l; dy *= max / l; }
+  joy.dx = dx / max; joy.dy = dy / max;
+  knobEl.style.left = (joy.ox + dx) + 'px'; knobEl.style.top = (joy.oy + dy) + 'px';
+});
+const endJoy = e => { if (e.pointerId !== joy.id) return; joy.on = false; joy.dx = joy.dy = 0; joyEl.style.display = 'none'; };
+canvas.addEventListener('pointerup', endJoy); canvas.addEventListener('pointercancel', endJoy);
+
+// ---------- Arayüz ----------
+const $ = id => document.getElementById(id);
+const toastEl = $('toast'), hpEl = $('hp'), hpFill = hpEl.querySelector('i');
+$('goalMark').style.left = (GOAL * 100) + '%';
+function toast(msg, t = 2) { toastEl.textContent = msg; toastEl.classList.add('show'); S.toastT = t; }
+function floatText(txt, x, y, z, color = '#fff') {
+  const el = document.createElement('div'); el.className = 'float'; el.textContent = txt; el.style.color = color;
+  document.body.appendChild(el);
+  const p = new THREE.Vector3(x, y, z); let t = 0;
+  const step = () => {
+    t += 1 / 60; p.y += 0.12;
+    const v = p.clone().project(camera);
+    el.style.left = ((v.x + 1) / 2 * innerWidth) + 'px'; el.style.top = ((1 - v.y) / 2 * innerHeight) + 'px';
+    el.style.opacity = String(Math.max(0, 1 - t / 1.3));
+    if (t < 1.3) requestAnimationFrame(step); else el.remove();
+  };
+  step();
+}
+let uiT = 0;
+function updateUI(dt) {
+  uiT -= dt; if (uiT > 0) return; uiT = 0.1;
+  const tm = Math.max(0, Math.ceil(S.time));
+  $('time').textContent = Math.floor(tm / 60) + ':' + String(tm % 60).padStart(2, '0');
+  $('time').style.color = tm <= 20 ? 'var(--bad)' : '';
+  const pct = S.eaten / totalValue;
+  $('pct').textContent = Math.floor(pct * 100) + '%';
+  $('eatBar').style.width = (pct * 100) + '%';
+  $('powBar').style.width = S.power + '%';
+  const ef = efOf(S.power);
+  $('ef').textContent = 'EF' + ef;
+  $('ef').style.background = ['#3a4a5c', '#2f6690', '#3a7ca5', '#7b2cbf', '#c1121f', '#ff006e'][ef];
+  const air = S.cold > 0.55 ? ['❄️ Soğuk', 'var(--cold)'] : S.cold > 0.15 ? ['🌥 Serin', '#b8d8f0'] : ['☀️ Ilık', '#ffd27a'];
+  const gr = S.heat >= 0.7 ? ['🔥 Sıcak', 'var(--hot)'] : S.heat >= 0.4 ? ['🌤 Ilık', '#ffd27a'] : ['🧊 Serin', 'var(--cold)'];
+  $('airTxt').textContent = air[0]; $('airTxt').style.color = air[1];
+  $('groundTxt').textContent = gr[0] + ' · ' + ZONE[zoneAt(S.x, S.z)].name; $('groundTxt').style.color = gr[1];
+  const tr = $('trend');
+  if (S.dP > 0.3) { tr.textContent = '▲ Hortum büyüyor'; tr.style.background = 'rgba(89,217,142,.25)'; tr.style.color = 'var(--good)'; }
+  else if (S.dP < -0.3) { tr.textContent = S.power < 25 ? '⚠ Zayıflıyor! Soğuk hava bul' : '▼ Zayıflıyor'; tr.style.background = 'rgba(255,93,93,.25)'; tr.style.color = 'var(--bad)'; }
+  else { tr.textContent = '= Dengede'; tr.style.background = 'rgba(255,255,255,.1)'; tr.style.color = '#fff'; }
+  drawMinimap();
+}
+
+// mini harita
+const mm = $('minimap'), mctx = mm.getContext('2d');
+const mmBase = document.createElement('canvas'); mmBase.width = mmBase.height = 150;
+{
+  const x = mmBase.getContext('2d'), img = x.createImageData(150, 150);
+  for (let j = 0; j < 150; j++) for (let i = 0; i < 150; i++) {
+    const wx = (i / 150 * 2 - 1) * H, wz = (j / 150 * 2 - 1) * H, zn = zoneAt(wx, wz), h = ZONE[zn].heat;
+    let r, g, b;
+    if (zn === 'lake') { r = 40; g = 110; b = 170; }
+    else if (h >= 0.7) { const k = (h - 0.7) / 0.3; r = 220 + 35 * k; g = 140 - 70 * k; b = 50; }
+    else if (h >= 0.4) { r = 150; g = 170; b = 80; }
+    else { r = 50; g = 110; b = 80; }
+    const k = (j * 150 + i) * 4; img.data[k] = r; img.data[k + 1] = g; img.data[k + 2] = b; img.data[k + 3] = 255;
+  }
+  x.putImageData(img, 0, 0);
+}
+function drawMinimap() {
+  const w2m = v => (v / H + 1) / 2 * 150;
+  mctx.drawImage(mmBase, 0, 0);
+  for (const b of blobs) {
+    const g = mctx.createRadialGradient(w2m(b.x), w2m(b.z), 0, w2m(b.x), w2m(b.z), b.r / H * 75);
+    g.addColorStop(0, `rgba(120,190,255,${0.75 * b.s})`); g.addColorStop(1, 'rgba(120,190,255,0)');
+    mctx.fillStyle = g; mctx.beginPath(); mctx.arc(w2m(b.x), w2m(b.z), b.r / H * 75, 0, 7); mctx.fill();
+  }
+  mctx.fillStyle = '#fff';
+  for (const o of objects) if (o.K.struct && o.state === 'idle') mctx.fillRect(w2m(o.x) - 1.5, w2m(o.z) - 1.5, 3, 3);
+  mctx.beginPath(); mctx.arc(w2m(S.x), w2m(S.z), 4.5, 0, 7);
+  mctx.fillStyle = '#ffb703'; mctx.fill(); mctx.lineWidth = 2; mctx.strokeStyle = '#1d2b3a'; mctx.stroke();
+}
+
+// ---------- Yutma / yıkma ----------
+function startFly(o, ang, rad) {
+  o.state = 'flying'; o.ang = ang; o.rad = Math.max(0.5, rad); o.h = o.root.position.y;
+  o.spin = new THREE.Vector3(R_(-3, 3), R_(-4, 4), R_(-3, 3)); o.fade = 1;
+}
+function detachPart(o, mesh) {
+  mesh.getWorldPosition(_v);
+  o.root.remove(mesh);
+  const root = new THREE.Group(); root.position.copy(_v); root.rotation.y = o.root.rotation.y;
+  mesh.position.set(0, 0, 0); root.add(mesh); scene.add(root);
+  const d = { kind: 'debris', K: { name: 'parça', resist: 0, value: 0 }, root, parts: [mesh], x: _v.x, z: _v.z, state: 'idle', value: 0 };
+  objects.push(d);
+  startFly(d, Math.atan2(_v.z - S.z, _v.x - S.x), Math.hypot(_v.x - S.x, _v.z - S.z));
+}
+function breakStruct(o) {
+  for (const m of [...o.parts]) if (m.parent === o.root) detachPart(o, m);
+  scene.remove(o.root); o.state = 'dead';
+  S.eaten += o.value; S.count++;
+  floatText(o.K.name + ' yıkıldı! +' + o.value, o.x, 8, o.z, '#ffd166');
+}
+function swallowed(o) {
+  scene.remove(o.root); o.state = 'dead';
+  if (o.value > 0) {
+    S.eaten += o.value; S.count++;
+    if (o.value >= 5) floatText('+' + o.K.name, S.x, funnelH() * 0.7, S.z);
+  }
+}
+
+function updateObjects(dt) {
+  const R = radius(), pullR = R * 1.8 + 1, fH = funnelH(), P = S.power;
+  let blocked = null, blockedD = 1e9, hpObj = null;
+  for (const o of objects) {
+    if (o.state === 'dead') continue;
+    if (o.state === 'flying') {
+      o.ang += (2.2 + 7 / (o.rad + 1)) * dt;
+      o.rad += (R * 0.75 - o.rad) * Math.min(1, dt * 1.6);
+      o.h += (3 + o.h * 0.55 + P * 0.04) * dt;
+      o.root.position.set(S.x + Math.cos(o.ang) * o.rad, o.h, S.z + Math.sin(o.ang) * o.rad);
+      o.root.rotation.x += o.spin.x * dt; o.root.rotation.y += o.spin.y * dt; o.root.rotation.z += o.spin.z * dt;
+      if (o.h > fH * 0.8) { o.fade -= dt * 2.5; o.root.scale.setScalar(Math.max(0.01, o.fade)); if (o.fade <= 0) swallowed(o); }
+      continue;
+    }
+    // idle
+    let dx = o.x - S.x, dz = o.z - S.z, d = Math.hypot(dx, dz);
+    const size = o.K.size || 1;
+    if (o.K.animal) {
+      // hayvanlar: yakınsa kaç, değilse gezin
+      o.wt -= dt; let asp;
+      if (d < 22) { o.heading = Math.atan2(dz, dx) + Math.sin(perfT * 2 + o.hx) * 0.4; asp = o.K.animal; }
+      else { if (o.wt < 0) { o.wt = R_(1.5, 4); o.heading = rnd() < 0.3 ? Math.atan2(o.hz - o.z, o.hx - o.x) : rnd() * 6.28; } asp = 0.6; }
+      o.x = clamp(o.x + Math.cos(o.heading) * asp * dt, -H + 2, H - 2);
+      o.z = clamp(o.z + Math.sin(o.heading) * asp * dt, -H + 2, H - 2);
+      o.root.rotation.y = -o.heading + Math.PI / 2;
+      o.root.position.y = Math.abs(Math.sin(perfT * asp * 4 + o.hx)) * 0.12;
+      dx = o.x - S.x; dz = o.z - S.z; d = Math.hypot(dx, dz);
+    }
+    let shake = 0;
+    if (d < pullR + size) {
+      if (o.K.struct) {
+        const th = o.K.resist * 0.5;
+        if (P > th && d < R + size) {
+          o.hp -= (P - th) * 0.8 * dt; shake = 0.25 + (1 - o.hp / o.K.hp) * 0.25; hpObj = o;
+          const lost = Math.floor((1 - o.hp / o.K.hp) * o.parts.length);
+          while (o.partsLost < lost && o.partsLost < o.parts.length - 1) detachPart(o, o.parts[o.partsLost++]);
+          if (o.hp <= 0) { breakStruct(o); continue; }
+        } else if (P <= th && d < blockedD) { blocked = o; blockedD = d; shake = 0.05; }
+      } else if (P >= o.K.resist) {
+        if (d < R * 0.9 + size * 0.3) { startFly(o, Math.atan2(dz, dx), d); continue; }
+        const sp = ((4 + P * 0.12) * (1 - d / (pullR + size)) + 1.5) * dt;
+        o.x -= dx / d * sp; o.z -= dz / d * sp;
+        shake = 0.08;
+      } else if (d < blockedD) { blocked = o; blockedD = d; shake = 0.06; }
+    }
+    o.root.position.x = o.x + (shake ? R_(-shake, shake) : 0);
+    o.root.position.z = o.z + (shake ? R_(-shake, shake) : 0);
+    if (o.K.struct) o.root.rotation.z = shake ? R_(-shake, shake) * 0.15 : 0;
+    if (o.K.blades !== undefined && o.parts[0].parent === o.root) o.parts[0].rotation.z += dt * (1.2 + P * 0.04);
+  }
+  if (blocked && S.toastT <= 0) toast(`${blocked.K.name} için en az EF${needEF(blocked)} olmalısın`, 1.8);
+  // can çubuğu
+  if (hpObj) { S.hpTarget = hpObj; S.hpT = 0.4; }
+  S.hpT -= dt;
+  if (S.hpT > 0 && S.hpTarget && S.hpTarget.state === 'idle') {
+    const v = _v.set(S.hpTarget.x, (S.hpTarget.K.size || 2) * 2.2 + 4, S.hpTarget.z).project(camera);
+    hpEl.style.display = 'block';
+    hpEl.style.left = ((v.x + 1) / 2 * innerWidth) + 'px'; hpEl.style.top = ((1 - v.y) / 2 * innerHeight) + 'px';
+    hpFill.style.width = Math.max(0, S.hpTarget.hp / S.hpTarget.K.hp * 100) + '%';
+  } else hpEl.style.display = 'none';
+}
+
+// ---------- Döngü ----------
+let perfT = 0;
+const clock = new THREE.Clock();
+const camPos = new THREE.Vector3(50, 30, -20);
+function update(dt) {
+  perfT += dt;
+  updateBlobs(dt * (S.running ? 1 : 0.3));
+  updateColdVisuals(dt);
+
+  if (S.running) {
+    // hareket
+    let ix = (keys['d'] || keys['arrowright'] ? 1 : 0) - (keys['a'] || keys['arrowleft'] ? 1 : 0);
+    let iz = (keys['s'] || keys['arrowdown'] ? 1 : 0) - (keys['w'] || keys['arrowup'] ? 1 : 0);
+    if (joy.on) { ix = joy.dx; iz = joy.dy; }
+    const il = Math.hypot(ix, iz); if (il > 1) { ix /= il; iz /= il; }
+    const spd = 11 + S.power * 0.04;
+    S.vx += (ix * spd - S.vx) * Math.min(1, dt * 4);
+    S.vz += (iz * spd - S.vz) * Math.min(1, dt * 4);
+    S.x = clamp(S.x + S.vx * dt, -H + 3, H - 3);
+    S.z = clamp(S.z + S.vz * dt, -H + 3, H - 3);
+
+    // atmosfer: altta sıcak + üstte soğuk = kararsızlık
+    S.heat = heatAt(S.x, S.z, radius() * 0.6);
+    S.cold = coldAt(S.x, S.z);
+    S.inst = clamp((S.heat - 0.35) / 0.55, 0, 1) * S.cold;
+    S.dP = 7 * S.inst - 2.2 - S.power * 0.01;
+    S.power = clamp(S.power + S.dP * dt, 0, 100);
+    if (S.inst > 0.55 && Math.random() < dt * 0.5) S.flash = 1;
+
+    updateObjects(dt);
+    S.time -= dt;
+    if (S.power <= 0) endGame('dissipated');
+    else if (S.time <= 0) endGame('time');
+    else if (S.eaten >= totalValue - 0.01) endGame('all');
+    if (frameN++ % 60 === 0) objects = objects.filter(o => o.state !== 'dead');
+  }
+
+  // hortum görseli
+  const R = radius(), fH = funnelH();
+  const wob = Math.sin(perfT * 1.7) * 0.6, wob2 = Math.cos(perfT * 1.3) * 0.6;
+  tornado.position.set(S.x, 0, S.z);
+  tornado.scale.set(R * 0.9, fH, R * 0.9);
+  tornado.rotation.set(wob2 * 0.04, 0, wob * 0.04);
+  const strong = 0.55 + S.power / 100 * 0.35;
+  funnelOuter.material.opacity = strong; funnelInner.material.opacity = strong + 0.1;
+  tex1.offset.x -= dt * (0.6 + S.power * 0.012); tex2.offset.x -= dt * (1.0 + S.power * 0.018);
+  tex1.offset.y = (tex1.offset.y - dt * 0.3) % 1;
+  tShadow.position.set(S.x, 0.15, S.z); tShadow.scale.setScalar(R * 1.8);
+  for (let i = 0; i < DUST; i++) {
+    const s = dustSeed[i]; s.a += s.w * dt * (1 + S.power * 0.02);
+    const r = R * s.r * (1 + s.y * 0.4);
+    dustPos[i * 3] = S.x + Math.cos(s.a) * r; dustPos[i * 3 + 1] = s.y * R * 0.6; dustPos[i * 3 + 2] = S.z + Math.sin(s.a) * r;
+  }
+  for (let i = 0; i < SWIRL; i++) {
+    const s = swirlSeed[i]; s.a += s.w * dt * (1 + S.power * 0.02); s.t += dt * 0.12; if (s.t > 1) s.t -= 1;
+    const r = PROFILE(s.t) * R * 0.9 * s.j;
+    swirlPos[i * 3] = S.x + Math.cos(s.a) * r; swirlPos[i * 3 + 1] = s.t * fH; swirlPos[i * 3 + 2] = S.z + Math.sin(s.a) * r;
+  }
+  dustGeo.attributes.position.needsUpdate = true; swirlGeo.attributes.position.needsUpdate = true;
+  dust.material.size = 0.9 + R * 0.12;
+
+  // şimşek
+  S.flash = Math.max(0, S.flash - dt * 4);
+  hemi.intensity = 1.6 + S.flash * 2.5;
+  $('flash').style.opacity = String(S.flash * 0.25);
+
+  // kamera
+  const camH = (20 + S.power * 0.3) * (innerWidth < innerHeight ? 1.35 : 1);
+  const want = _v.set(S.x, camH, S.z + camH * 0.85);
+  camPos.lerp(want, Math.min(1, dt * 3));
+  camera.position.copy(camPos);
+  camera.lookAt(S.x, 2, S.z);
+  sun.position.set(S.x + 40, 80, S.z + 25); sun.target.position.set(S.x, 0, S.z);
+
+  if (S.toastT > 0) { S.toastT -= dt; if (S.toastT <= 0) toastEl.classList.remove('show'); }
+  updateUI(dt);
+}
+let frameN = 0;
+function loop() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  update(dt);
+  renderer.render(scene, camera);
+  requestAnimationFrame(loop);
+}
+
+// ---------- Başlat / bitir ----------
+function endGame(why) {
+  if (S.ended) return;
+  S.running = false; S.ended = true;
+  const pct = S.eaten / totalValue;
+  const stars = pct >= STAR3 ? 3 : pct >= STAR2 ? 2 : pct >= GOAL ? 1 : 0;
+  const best = Math.max(pct, parseFloat(localStorage.getItem('hortum_best') || '0'));
+  localStorage.setItem('hortum_best', String(best));
+  $('endTitle').textContent = why === 'dissipated' ? '💨 Hortum dağıldı!' : why === 'all' ? '🏆 Çiftlik tamamen yutuldu!' : stars ? '🌪️ Tebrikler!' : '⏱ Süre doldu';
+  $('endStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+  $('endPct').textContent = Math.floor(pct * 100) + '%';
+  $('endInfo').textContent = (why === 'dissipated' ? 'Soğuk hava ile sıcak zemin buluşmayınca hortum güç kaybeder. ' : '') +
+    `${S.count} şey yuttun. Ulaştığın en yüksek seviye: EF${efOf(S.maxP || S.power)}. ` + (stars ? '' : `Kazanmak için %${GOAL * 100} gerekiyordu.`);
+  $('endBest').textContent = 'En iyi skorun: %' + Math.floor(best * 100);
+  $('end').classList.remove('hidden');
+  hpEl.style.display = 'none';
+}
+function startGame() {
+  resetState(); buildWorld();
+  S.running = true; S.maxP = S.power;
+  $('intro').classList.add('hidden'); $('end').classList.add('hidden');
+  camPos.set(S.x, 30, S.z + 25);
+  toast('Mavi gölgenin altında, sıcak tarlada büyürsün!', 3.5);
+}
+$('startBtn').onclick = startGame;
+$('againBtn').onclick = startGame;
+setInterval(() => { if (S.running) S.maxP = Math.max(S.maxP, S.power); }, 200);
+
+resetState(); buildWorld();
+window.hortum = { S, get objects() { return objects; }, get total() { return totalValue; } };
+loop();
+</script>
+</body>
+</html>
