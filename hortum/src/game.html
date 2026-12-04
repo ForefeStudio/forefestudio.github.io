@@ -364,12 +364,14 @@ Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, n
 sun.shadow.bias = -0.0005;
 scene.add(sun, sun.target);
 
+let onResizeExtra = () => {};
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.fov = w < h ? 65 : 50;
   camera.updateProjectionMatrix();
+  onResizeExtra();
 }
 window.addEventListener('resize', resize);
 resize();
@@ -808,19 +810,42 @@ function buildTown() {
 }
 
 // ---------- Hortum görseli ----------
-function streakTex() {
-  const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+// Huni dokusu: yatayda kesintisiz dönen, yumuşak ve bulanık duman lekeleri
+function smokeWrapTex() {
+  const W = 256, cv = document.createElement('canvas'); cv.width = W; cv.height = W;
   const x = cv.getContext('2d');
-  for (let i = 0; i < 90; i++) {
-    const px = Math.random() * 256, w = 2 + Math.random() * 10, l = Math.random() * 0.4 + 0.25;
-    x.fillStyle = `rgba(${150 + l * 120},${140 + l * 110},${130 + l * 100},${0.25 + Math.random() * 0.5})`;
-    x.fillRect(px, 0, w, 256);
+  x.filter = 'blur(6px)';
+  for (let i = 0; i < 70; i++) {
+    const px = Math.random() * W, py = Math.random() * W, r = 14 + Math.random() * 40, l = 170 + Math.random() * 70;
+    for (const ox of [-W, 0, W]) {
+      const g = x.createRadialGradient(px + ox, py, 0, px + ox, py, r);
+      g.addColorStop(0, `rgba(${l},${l - 6},${l - 14},${0.25 + Math.random() * 0.3})`); g.addColorStop(1, `rgba(${l},${l - 6},${l - 14},0)`);
+      x.fillStyle = g; x.fillRect(px + ox - r, py - r, r * 2, r * 2);
+    }
   }
-  // üst ve alt kenarı yumuşat
-  const g = x.createLinearGradient(0, 0, 0, 256);
-  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.2, 'rgba(0,0,0,0)'); g.addColorStop(0.9, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
-  x.globalCompositeOperation = 'destination-out'; x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  x.filter = 'none';
+  const g = x.createLinearGradient(0, 0, 0, W);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.25, 'rgba(0,0,0,0)'); g.addColorStop(0.88, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+  x.globalCompositeOperation = 'destination-out'; x.fillStyle = g; x.fillRect(0, 0, W, W);
   const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+// Tek bir duman topu: kenarları yumuşak, içi düzensiz
+function puffTex() {
+  const W = 128, cv = document.createElement('canvas'); cv.width = W; cv.height = W;
+  const x = cv.getContext('2d');
+  x.filter = 'blur(3px)';
+  for (let i = 0; i < 22; i++) {
+    const a = Math.random() * 6.283, d = Math.random() * 26, px = 64 + Math.cos(a) * d, py = 64 + Math.sin(a) * d, r = 16 + Math.random() * 22;
+    const g = x.createRadialGradient(px, py, 0, px, py, r);
+    const l = 215 + Math.random() * 40;
+    g.addColorStop(0, `rgba(${l},${l},${l},0.32)`); g.addColorStop(1, `rgba(${l},${l},${l},0)`);
+    x.fillStyle = g; x.fillRect(0, 0, W, W);
+  }
+  x.filter = 'none';
+  const g = x.createRadialGradient(64, 64, 34, 64, 64, 64);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,1)');
+  x.globalCompositeOperation = 'destination-out'; x.fillStyle = g; x.fillRect(0, 0, W, W);
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 const PROFILE = t => 0.32 + 1.25 * Math.pow(t, 1.7);
 // Huni her karede yeniden şekillenir: kıvrılır, burulur, dalgalanır
@@ -836,10 +861,10 @@ function makeFunnelGeo() {
   g.userData.base = base;
   return g;
 }
-const tex1 = streakTex(), tex2 = streakTex();
+const tex1 = smokeWrapTex(), tex2 = smokeWrapTex();
 tex2.repeat.x = 2;
 const tornado = new THREE.Group();
-const funnelOuter = new THREE.Mesh(makeFunnelGeo(), new THREE.MeshBasicMaterial({ map: tex1, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.75, color: '#c9c3b8' }));
+const funnelOuter = new THREE.Mesh(makeFunnelGeo(), new THREE.MeshBasicMaterial({ map: tex1, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.5, color: '#b9b5ae' }));
 const funnelInner = new THREE.Mesh(makeFunnelGeo(), new THREE.MeshBasicMaterial({ map: tex2, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.8, color: '#8d857a' }));
 funnelOuter.frustumCulled = funnelInner.frustumCulled = false;
 tornado.add(funnelInner, funnelOuter);
@@ -882,10 +907,99 @@ for (let i = 0; i < DUST; i++) dustSeed.push({ a: Math.random() * 6.283, r: 0.7 
 for (let i = 0; i < SWIRL; i++) swirlSeed.push({ a: Math.random() * 6.283, t: Math.random(), w: 3 + Math.random() * 3, j: 0.9 + Math.random() * 0.35 });
 const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
 const swirlGeo = new THREE.BufferGeometry(); swirlGeo.setAttribute('position', new THREE.BufferAttribute(swirlPos, 3));
-const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ map: dotTex, color: '#a08a6a', size: 1.2, transparent: true, opacity: 0.7, depthWrite: false }));
-const swirl = new THREE.Points(swirlGeo, new THREE.PointsMaterial({ map: dotTex, color: '#6b5d4b', size: 0.7, transparent: true, opacity: 0.9, depthWrite: false }));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ map: dotTex, color: '#a08a6a', size: 1.2, transparent: true, opacity: 0.35, depthWrite: false }));
+const swirl = new THREE.Points(swirlGeo, new THREE.PointsMaterial({ map: dotTex, color: '#6b5d4b', size: 0.5, transparent: true, opacity: 0.55, depthWrite: false }));
 dust.frustumCulled = swirl.frustumCulled = false;
 scene.add(dust, swirl);
+
+// ---------- Hacimli duman ----------
+// Her hortum için huni boyunca dönerek yükselen, yukarıda büyüyüp dağılan yumuşak duman topları
+// ve tabanda kahverengi bir toz-moloz bulutu. Tek bir çizim çağrısıyla, nokta başına boyut/renk/saydamlık.
+const PUFF_P = 230, PUFF_BASE = 80, PUFF_NPC = 70, NPC_SLOTS = 6;
+const PUFF_MAX = PUFF_P + PUFF_BASE + PUFF_NPC * NPC_SLOTS;
+const puffGeo = new THREE.BufferGeometry();
+const pPos = new Float32Array(PUFF_MAX * 3), pCol = new Float32Array(PUFF_MAX * 3), pSize = new Float32Array(PUFF_MAX), pAlpha = new Float32Array(PUFF_MAX), pRot = new Float32Array(PUFF_MAX);
+puffGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+puffGeo.setAttribute('pcolor', new THREE.BufferAttribute(pCol, 3));
+puffGeo.setAttribute('size', new THREE.BufferAttribute(pSize, 1));
+puffGeo.setAttribute('alpha', new THREE.BufferAttribute(pAlpha, 1));
+puffGeo.setAttribute('rot', new THREE.BufferAttribute(pRot, 1));
+const puffMat = new THREE.ShaderMaterial({
+  uniforms: { map: { value: puffTex() }, scale: { value: 400 } },
+  vertexShader: `
+    attribute float size; attribute float alpha; attribute float rot; attribute vec3 pcolor;
+    uniform float scale; varying float vA; varying vec3 vC; varying float vR;
+    void main() {
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+      gl_PointSize = min(size * scale / -mv.z, 320.0);
+      vA = alpha; vC = pcolor; vR = rot;
+    }`,
+  fragmentShader: `
+    uniform sampler2D map; varying float vA; varying vec3 vC; varying float vR;
+    void main() {
+      vec2 c = gl_PointCoord - 0.5; float s = sin(vR), co = cos(vR);
+      vec4 t = texture2D(map, vec2(co * c.x - s * c.y, s * c.x + co * c.y) + 0.5);
+      float a = t.a * vA;
+      if (a < 0.004) discard;
+      gl_FragColor = vec4(vC * t.rgb, a);
+      #include <colorspace_fragment>
+    }`,
+  transparent: true, depthWrite: false,
+});
+const puffs = new THREE.Points(puffGeo, puffMat);
+onResizeExtra = () => { puffMat.uniforms.scale.value = innerHeight * renderer.getPixelRatio() / (2 * Math.tan(camera.fov * Math.PI / 360)); };
+onResizeExtra();
+puffs.frustumCulled = false; puffs.renderOrder = 4;
+scene.add(puffs);
+const puffSeed = [];
+for (let i = 0; i < PUFF_MAX; i++) puffSeed.push({ t: Math.random(), a: Math.random() * 6.283, j: 0.8 + Math.random() * 0.3, s: 0.7 + Math.random() * 0.6,
+  v: 0.12 + Math.random() * 0.1, w: 1.6 + Math.random() * 1.6, rot: Math.random() * 6.283, rw: (Math.random() - 0.5) * 1.5, y: Math.random() });
+const PC = { low: new THREE.Color('#7d6a55'), mid: new THREE.Color('#9a958c'), top: new THREE.Color('#6e6c69'),
+  fLow: new THREE.Color('#ff5a1a'), fMid: new THREE.Color('#ff9a40'), fTop: new THREE.Color('#5a4a42'),
+  npc1: new THREE.Color('#9fb8d6'), npc2: new THREE.Color('#d69f96') };
+const _pc = new THREE.Color(), _pc2 = new THREE.Color();
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+function updatePuffFunnel(i0, n, w, cx, cz, R, fH, spin, alphaK, dt, tint, fire) {
+  for (let k = 0; k < n; k++) {
+    const i = i0 + k, q = puffSeed[i];
+    q.t += q.v * dt; if (q.t > 1) { q.t -= 1; q.a = Math.random() * 6.283; }
+    q.a -= q.w * spin * dt; q.rot += q.rw * dt;
+    const t = q.t, b = bendAt(t, w), r = PROFILE(t) * R * 0.85 * q.j;
+    pPos[i * 3] = cx + b.x + Math.cos(q.a) * r; pPos[i * 3 + 1] = t * fH; pPos[i * 3 + 2] = cz + b.z + Math.sin(q.a) * r;
+    pSize[i] = R * (0.45 + t * 0.7) * q.s;
+    pAlpha[i] = alphaK * smooth(0, 0.06, t) * (1 - smooth(0.55, 0.92, t)) * 0.38;
+    pRot[i] = q.rot;
+    // renk: altta toz kahvesi, ortada açık gri, tepede koyu bulut
+    _pc.copy(PC.low).lerp(PC.mid, smooth(0, 0.35, t)).lerp(PC.top, smooth(0.6, 1, t));
+    if (fire > 0) { _pc2.copy(PC.fLow).lerp(PC.fMid, smooth(0, 0.45, t)).lerp(PC.fTop, smooth(0.7, 1, t)); _pc.lerp(_pc2, fire); }
+    if (tint) _pc.lerp(tint, 0.45);
+    pCol[i * 3] = _pc.r; pCol[i * 3 + 1] = _pc.g; pCol[i * 3 + 2] = _pc.b;
+  }
+}
+function updateSmoke(dt) {
+  const R = radius(), fH = funnelH(), spin = 1 + S.power * 0.02, fk = S.fireK;
+  updatePuffFunnel(0, PUFF_P, undefined, S.x, S.z, R, fH, spin, 1, dt, null, fk);
+  // tabandaki toz-moloz bulutu
+  for (let k = 0; k < PUFF_BASE; k++) {
+    const i = PUFF_P + k, q = puffSeed[i];
+    q.a -= q.w * 0.8 * spin * dt; q.rot += q.rw * dt; q.y += dt * 0.25; if (q.y > 1) q.y -= 1;
+    const r = R * (0.5 + (q.j - 0.8) * 2.5);
+    pPos[i * 3] = S.x + Math.cos(q.a) * r; pPos[i * 3 + 1] = q.y * R * 0.9; pPos[i * 3 + 2] = S.z + Math.sin(q.a) * r;
+    pSize[i] = R * (0.7 + q.y * 0.6) * q.s;
+    pAlpha[i] = 0.32 * smooth(0, 0.15, q.y) * (1 - smooth(0.6, 1, q.y));
+    pRot[i] = q.rot;
+    _pc.copy(PC.low); if (fk > 0) _pc.lerp(PC.fLow, fk * 0.8);
+    pCol[i * 3] = _pc.r; pCol[i * 3 + 1] = _pc.g; pCol[i * 3 + 2] = _pc.b;
+  }
+  // diğer hortumlar
+  for (let sIdx = 0; sIdx < NPC_SLOTS; sIdx++) {
+    const n = npcs[sIdx], i0 = PUFF_P + PUFF_BASE + sIdx * PUFF_NPC;
+    if (!n) { pAlpha.fill(0, i0, i0 + PUFF_NPC); continue; }
+    updatePuffFunnel(i0, PUFF_NPC, n, n.x, n.z, n.R, n.fH * n.fade, n.dir * (1 + n.p * 0.02), 0.85 * n.fade, dt, n.dir > 0 ? PC.npc1 : PC.npc2, 0);
+  }
+  for (const k of ['position', 'pcolor', 'size', 'alpha', 'rot']) puffGeo.attributes[k].needsUpdate = true;
+}
 
 // ---------- Dönüş yönü halkaları ----------
 // Oklar ekranda saat yönünün tersini gösterir; halka rotation.y artınca da o yöne döner.
@@ -970,7 +1084,7 @@ function updateNpcs(dt) {
     n.g.position.set(n.x, 0, n.z);
     shapeFunnel(n.outer, 1, 2.4 * n.dir, n);
     shapeFunnel(n.inner, 0.7, 3.2 * n.dir, n);
-    n.outer.material.opacity = 0.7 * n.fade; n.inner.material.opacity = 0.8 * n.fade;
+    n.outer.material.opacity = 0.5 * n.fade; n.inner.material.opacity = 0.6 * n.fade;
     n.t1.offset.x -= n.dir * dt * (0.6 + n.p * 0.012); n.t2.offset.x -= n.dir * dt * (1.0 + n.p * 0.018);
     n.ring.position.set(n.x, 0.2, n.z); n.ring.scale.z = n.R * 1.5; n.ring.scale.x = n.R * 1.5 * (n.dir < 0 ? -1 : 1);
     n.ring.rotation.y += n.dir * dt * 1.6; n.ring.material.opacity = n.fade;
@@ -1077,7 +1191,7 @@ fireGlow.position.y = 0.19; fireGlow.renderOrder = 2; scene.add(fireGlow);
 const fireLight = new THREE.PointLight('#ff7a2a', 0, 60, 1);
 scene.add(fireLight);
 const COL = {
-  outer: new THREE.Color('#c9c3b8'), inner: new THREE.Color('#8d857a'), dust: new THREE.Color('#a08a6a'), swirl: new THREE.Color('#6b5d4b'),
+  outer: new THREE.Color('#b9b5ae'), inner: new THREE.Color('#8d857a'), dust: new THREE.Color('#a08a6a'), swirl: new THREE.Color('#6b5d4b'),
   fOuter: new THREE.Color('#ffb35c'), fInner: new THREE.Color('#ff4a12'), fDust: new THREE.Color('#ff6a1a'), fSwirl: new THREE.Color('#ffd27a'),
 };
 
@@ -1352,14 +1466,15 @@ function update(dt) {
   tornado.position.set(S.x, 0, S.z);
   shapeFunnel(funnelOuter, 1, 2.4);
   shapeFunnel(funnelInner, 0.7, 3.2);
-  const strong = 0.55 + S.power / 100 * 0.35;
-  funnelOuter.material.opacity = strong; funnelInner.material.opacity = strong + 0.1;
+  const strong = 0.45 + S.power / 100 * 0.25;
+  funnelOuter.material.opacity = strong; funnelInner.material.opacity = strong + 0.15;
   tex1.offset.x -= dt * (0.6 + S.power * 0.012); tex2.offset.x -= dt * (1.0 + S.power * 0.018);
   tex1.offset.y = (tex1.offset.y - dt * 0.3) % 1;
   tShadow.position.set(S.x, 0.15, S.z); tShadow.scale.setScalar(R * 1.8);
   playerRing.position.set(S.x, 0.2, S.z); playerRing.scale.set(R * 1.5, 1, R * 1.5); playerRing.rotation.y += dt * 1.6;
   updateNpcs(dt);
   S.inFire = updateFires(dt);
+  updateSmoke(dt);
   const fk = S.fireK;
   funnelOuter.material.color.copy(COL.outer).lerp(COL.fOuter, fk);
   funnelInner.material.color.copy(COL.inner).lerp(COL.fInner, fk);
