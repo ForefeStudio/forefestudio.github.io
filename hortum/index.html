@@ -169,7 +169,7 @@
       <span class="small">Hortumların altındaki oklu halkalar dönüş yönünü gösterir. Seninki sarı.</span>
     </div>
     <div class="formula">
-      🔥 <span class="hot">Yangınların</span> üstüne gelirsen <b>ateş hortumu</b> olursun: hızla büyürsün, yapıları daha çabuk yıkarsın. Gölden geçersen ateşin söner.
+      🔥 <span class="hot">Yangın</span> zemini çok ısıtır. Yangının üstünde <span class="cold">soğuk hava</span> varsa hortum <b>çok hızlı büyür</b>. Soğuk hava yoksa sadece <b>ateş hortumu</b> görünümü alırsın, büyümezsin. Ateş hortumu yapıları daha çabuk yakıp yıkar. Gölden geçersen ateşin söner.
     </div>
     <p>Tavuk, saman balyası gibi küçük şeyleri hemen yutarsın. <b>İnek, araba, ağaç</b> için daha güçlü olmalısın. <b>Ev, silo, ahır</b> gibi dayanıklı yapılar önce hasar alır, parçalanır, sonra yutulur.</p>
     <p class="small">Kontrol: <b>WASD / ok tuşları</b> ya da ekrana basıp <b>sürükle</b>. Sağ alttaki haritada soğuk hava (mavi) ve sıcak bölgeler (kırmızı) görünür.</p>
@@ -220,6 +220,8 @@ const THREE = window.THREE;
 // ---------- Ayarlar ----------
 const H = 110;              // harita yarı genişliği
 const EF_STEP = 17;         // her EF seviyesi için güç
+const GROW = 7;             // kararsızlık başına büyüme hızı
+const FIRE_HEAT = 2.2;      // yangının zemine kattığı ek sıcaklık
 
 // ---------- Rastgele (tohumlu) ----------
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -1180,8 +1182,8 @@ function updateFires(dt) {
     }
     if (on && S.running && Math.hypot(S.x - f.x, S.z - f.z) < f.r + R * 0.5) {
       inside = true;
-      f.fuel -= dt * 0.13;
-      if (f.fuel <= 0) { f.fuel = 0; f.relight = R_(18, 28); }
+      f.fuel -= dt * 0.09;
+      if (f.fuel <= 0) { f.fuel = 0; f.relight = R_(12, 20); }
     }
   }
   flameGeo.attributes.position.needsUpdate = true; sparkGeo.attributes.position.needsUpdate = true;
@@ -1271,10 +1273,11 @@ function updateUI(dt) {
   const air = S.cold > 0.55 ? ['❄️ Soğuk', 'var(--cold)'] : S.cold > 0.15 ? ['🌥 Serin', '#b8d8f0'] : ['☀️ Ilık', '#ffd27a'];
   const gr = S.heat >= 0.7 ? ['🔥 Sıcak', 'var(--hot)'] : S.heat >= 0.4 ? ['🌤 Ilık', '#ffd27a'] : ['🧊 Serin', 'var(--cold)'];
   $('airTxt').textContent = air[0]; $('airTxt').style.color = air[1];
-  $('groundTxt').textContent = gr[0] + ' · ' + ZONE[zoneAt(S.x, S.z)].name; $('groundTxt').style.color = gr[1];
+  if (S.inFire) { $('groundTxt').textContent = '🔥 Yangın · çok sıcak'; $('groundTxt').style.color = '#ff7b39'; }
+  else { $('groundTxt').textContent = gr[0] + ' · ' + ZONE[zoneAt(S.x, S.z)].name; $('groundTxt').style.color = gr[1]; }
   const tr = $('trend');
   if (S.dP > 0.3) { tr.textContent = '▲ Hortum büyüyor'; tr.style.background = 'rgba(89,217,142,.25)'; tr.style.color = 'var(--good)'; }
-  else if (S.dP < -0.3) { tr.textContent = S.power < 25 ? '⚠ Zayıflıyor! Soğuk hava bul' : '▼ Zayıflıyor'; tr.style.background = 'rgba(255,93,93,.25)'; tr.style.color = 'var(--bad)'; }
+  else if (S.dP < -0.3) { tr.textContent = S.inFire ? '🔥 Ateş var, soğuk hava yok' : S.power < 25 ? '⚠ Zayıflıyor! Soğuk hava bul' : '▼ Zayıflıyor'; tr.style.background = 'rgba(255,93,93,.25)'; tr.style.color = 'var(--bad)'; }
   else { tr.textContent = '= Dengede'; tr.style.background = 'rgba(255,255,255,.1)'; tr.style.color = '#fff'; }
   $('fireRow').style.display = S.fireT > 0 ? 'flex' : 'none';
   $('fireTxt').textContent = '🔥 Ateş hortumu ' + Math.ceil(S.fireT) + ' sn';
@@ -1450,14 +1453,20 @@ function update(dt) {
     // atmosfer: altta sıcak + üstte soğuk = kararsızlık
     S.heat = heatAt(S.x, S.z, radius() * 0.6);
     S.cold = coldAt(S.x, S.z);
-    S.inst = clamp((S.heat - 0.35) / 0.55, 0, 1) * S.cold;
-    // ateş: içindeyken hızla büyür; ateş hortumu daha yavaş zayıflar. Su ateşi söndürür.
+    // Kararsızlık = alttaki sıcaklık × üstteki soğuk hava. Yangın zemini çok daha fazla ısıtır,
+    // bu yüzden yangın + soğuk hava çok hızlı büyütür; soğuk hava yoksa yangın tek başına büyütmez.
+    const heatEff = S.heat + (S.inFire ? FIRE_HEAT : 0);
+    S.inst = clamp((heatEff - 0.35) / 0.55, 0, 3) * S.cold;
+    // ateş hortumu görüntüsü: yangına girince başlar, su söndürür
     if (S.inFire) {
-      if (S.fireT < 1) { toast('🔥 Ateş hortumu oldun! Hızla büyüyorsun', 2.5); S.fireCount++; S.flash = 0.5; }
+      if (S.fireT < 1) {
+        S.fireCount++; S.flash = 0.5;
+        toast(S.cold > 0.15 ? '🔥❄️ Yangın + soğuk hava: hızla büyüyorsun!' : '🔥 Ateş hortumu! Büyümek için üstte soğuk hava lazım', 3);
+      }
       S.fireT = Math.max(S.fireT, 12);
     } else S.fireT = Math.max(0, S.fireT - dt * (isWater(zoneAt(S.x, S.z)) ? 8 : 1));
     S.fireK += (clamp(S.fireT / 3, 0, 1) - S.fireK) * Math.min(1, dt * 3);
-    S.dP = 8 * S.inst - (0.9 + S.power * 0.016) * (1 - 0.6 * S.fireK) + (S.inFire ? 7 : 0);
+    S.dP = GROW * S.inst - (0.8 + S.power * 0.014);
     S.power = clamp(S.power + S.dP * dt, 0, 100);
     if (S.inst > 0.55 && Math.random() < dt * 0.5) S.flash = 1;
 
@@ -1604,7 +1613,7 @@ setInterval(() => { if (S.running) S.maxP = Math.max(S.maxP, S.power); }, 200);
 
 loadLevel(0);
 window.hortum = { S, get objects() { return objects; }, get total() { return totalValue; }, get npcs() { return npcs; }, get fires() { return fires; },
-  get orbiters() { return orbiters; }, step: update, start: startGame, levels: LEVELS,
+  get orbiters() { return orbiters; }, cold: (x, z) => coldAt(x, z), step: update, start: startGame, levels: LEVELS,
   inst: (x, z) => clamp((heatAt(x, z) - 0.35) / 0.55, 0, 1) * coldAt(x, z) };
 loop();
 })();
