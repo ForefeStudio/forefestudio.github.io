@@ -131,6 +131,11 @@
       🔥 <span class="hot">Altta sıcak zemin</span> (buğday tarlası, toprak, asfalt yol)<br>
       İkisi bir aradaysa hortum <b>büyür</b>. Göl, orman ve çimen serindir. Soğuk hava yoksa hortum <b>zayıflar</b>. Gücün biterse dağılırsın!
     </div>
+    <div class="formula">
+      🌀 <span class="cold">Mavi hortumlar</span> seninle <b>aynı yönde</b> döner: onlarla birleşirsen <b>büyürsün</b>.<br>
+      🔄 <span class="hot">Kırmızı hortumlar</span> <b>ters yönde</b> döner: birleşirsen <b>küçülürsün</b>. Yaklaşırsan seni kovalarlar!<br>
+      <span class="small">Hortumların altındaki oklu halkalar dönüş yönünü gösterir. Seninki sarı.</span>
+    </div>
     <p>Tavuk, saman balyası gibi küçük şeyleri hemen yutarsın. <b>İnek, araba, ağaç</b> için daha güçlü olmalısın. <b>Ev, silo, ahır</b> gibi dayanıklı yapılar önce hasar alır, parçalanır, sonra yutulur.</p>
     <p class="small">Kontrol: <b>WASD / ok tuşları</b> ya da ekrana basıp <b>sürükle</b>. Sağ alttaki haritada soğuk hava (mavi) ve sıcak bölgeler (kırmızı) görünür.</p>
     <button id="startBtn">Başla</button>
@@ -609,22 +614,25 @@ funnelOuter.frustumCulled = funnelInner.frustumCulled = false;
 tornado.add(funnelInner, funnelOuter);
 // hortum ekseninin t yüksekliğindeki yana kayması (dünya birimi)
 const bendOut = { x: 0, z: 0 };
-function bendAt(t) {
-  const R = radius(), fH = funnelH(), s = Math.pow(t, 1.3);
+// w verilmezse oyuncunun hortumu; verilirse diğer hortumlar ({R, fH, vx, vz, ph})
+function bendAt(t, w) {
+  const R = w ? w.R : radius(), fH = w ? w.fH : funnelH(), vx = w ? w.vx : S.vx, vz = w ? w.vz : S.vz;
+  const T = perfT + (w ? w.ph : 0), s = Math.pow(t, 1.3);
   const amp = fH * 0.2 + R * 0.35;
-  bendOut.x = s * amp * Math.sin(perfT * 0.6 + t * 3.2) + t * R * 0.3 * Math.sin(t * 7 - perfT * 2.3) - S.vx * 0.3 * s;
-  bendOut.z = s * amp * 0.75 * Math.cos(perfT * 0.47 + t * 2.6) + t * R * 0.3 * Math.cos(t * 6 - perfT * 2.0) - S.vz * 0.3 * s;
+  bendOut.x = s * amp * Math.sin(T * 0.6 + t * 3.2) + t * R * 0.3 * Math.sin(t * 7 - T * 2.3) - vx * 0.3 * s;
+  bendOut.z = s * amp * 0.75 * Math.cos(T * 0.47 + t * 2.6) + t * R * 0.3 * Math.cos(t * 6 - T * 2.0) - vz * 0.3 * s;
   return bendOut;
 }
-function shapeFunnel(mesh, k, twist) {
+function shapeFunnel(mesh, k, twist, w) {
   const g = mesh.geometry, base = g.userData.base, p = g.attributes.position.array;
-  const R = radius() * 0.9 * k, fH = funnelH();
+  const R = (w ? w.R : radius()) * 0.9 * k, fH = (w ? w.fH * w.fade : funnelH());
+  const T = perfT + (w ? w.ph : 0);
   let lastT = -1, ox = 0, oz = 0;
   for (let i = 0, n = base.length / 3; i < n; i++) {
     const a0 = base[i * 3], t = base[i * 3 + 1], ru = base[i * 3 + 2];
-    if (t !== lastT) { const b = bendAt(t); ox = b.x; oz = b.z; lastT = t; }
+    if (t !== lastT) { const b = bendAt(t, w); ox = b.x; oz = b.z; lastT = t; }
     const a = a0 + t * twist;
-    const ripple = 1 + 0.12 * Math.sin(t * 13 - perfT * 6) + 0.06 * Math.sin(a0 * 3 + t * 9 - perfT * 4);
+    const ripple = 1 + 0.12 * Math.sin(t * 13 - T * 6) + 0.06 * Math.sin(a0 * 3 + t * 9 - T * 4);
     const r = ru * R * ripple;
     p[i * 3] = ox + Math.cos(a) * r; p[i * 3 + 1] = t * fH; p[i * 3 + 2] = oz + Math.sin(a) * r;
   }
@@ -648,11 +656,119 @@ const swirl = new THREE.Points(swirlGeo, new THREE.PointsMaterial({ map: dotTex,
 dust.frustumCulled = swirl.frustumCulled = false;
 scene.add(dust, swirl);
 
+// ---------- Dönüş yönü halkaları ----------
+// Oklar ekranda saat yönünün tersini gösterir; halka rotation.y artınca da o yöne döner.
+function arrowRingTex(col) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256;
+  const x = cv.getContext('2d'), c = 128, r = 112;
+  x.strokeStyle = col; x.fillStyle = col; x.lineWidth = 7; x.globalAlpha = 0.85;
+  for (let k = 0; k < 3; k++) {
+    const a0 = k * Math.PI * 2 / 3;
+    x.beginPath(); x.arc(c, c, r, a0 + 0.25, a0 + 1.75); x.stroke();
+    const a = a0 + 0.25, px = c + Math.cos(a) * r, py = c + Math.sin(a) * r;
+    const tx = Math.sin(a), ty = -Math.cos(a); // ekranda saat yönünün tersi
+    x.beginPath();
+    x.moveTo(px + tx * 22, py + ty * 22);
+    x.lineTo(px + Math.cos(a) * 14, py + Math.sin(a) * 14);
+    x.lineTo(px - Math.cos(a) * 14, py - Math.sin(a) * 14);
+    x.closePath(); x.fill();
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const ringGeoArrow = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+function makeArrowRing(col, mirror) {
+  const m = new THREE.Mesh(ringGeoArrow, new THREE.MeshBasicMaterial({ map: arrowRingTex(col), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+  if (mirror) m.scale.x = -1; // aynada okların yönü ters döner
+  m.position.y = 0.2; m.renderOrder = 3; scene.add(m); return m;
+}
+const playerRing = makeArrowRing('#ffd166', false);
+
+// ---------- Diğer hortumlar ----------
+// dir = 1: seninle aynı yönde (saat yönünün tersi), dir = -1: ters yönde
+const NPC_SAME = 2, NPC_OPP = 2;
+let npcs = [], npcRespawn = [];
+const NPC_COL = { 1: ['#a9cdf0', '#6f93b8', '#6ec6ff'], '-1': ['#f0b0a6', '#b8695c', '#ff6b5b'] };
+function spawnNpc(dir) {
+  let x, z, tries = 0;
+  do { x = R_(-H + 15, H - 15); z = R_(-H + 15, H - 15); tries++; }
+  while (tries < 40 && (Math.hypot(x - S.x, z - S.z) < 50 || zoneAt(x, z) === 'lake'));
+  const [c1, c2, c3] = NPC_COL[dir];
+  const t1 = tex1.clone(), t2 = tex2.clone(); t1.needsUpdate = t2.needsUpdate = true;
+  const outer = new THREE.Mesh(makeFunnelGeo(), new THREE.MeshBasicMaterial({ map: t1, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.75, color: c1 }));
+  const inner = new THREE.Mesh(makeFunnelGeo(), new THREE.MeshBasicMaterial({ map: t2, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.8, color: c2 }));
+  outer.frustumCulled = inner.frustumCulled = false;
+  const g = new THREE.Group(); g.add(inner, outer); scene.add(g);
+  const p = R_(14, 42);
+  const n = { dir, p, x, z, vx: 0, vz: 0, heading: R_(0, 6.28), ph: R_(0, 100), life: R_(45, 80), fade: 0, dying: false,
+              R: 1.9 + p * 0.095, fH: 10 + p * 0.24, g, outer, inner, t1, t2, ring: makeArrowRing(c3, dir < 0) };
+  npcs.push(n);
+}
+function removeNpc(n) {
+  scene.remove(n.g, n.ring);
+  for (const m of [n.outer, n.inner]) { m.geometry.dispose(); m.material.dispose(); }
+  n.t1.dispose(); n.t2.dispose(); n.ring.material.map.dispose(); n.ring.material.dispose();
+  npcs = npcs.filter(o => o !== n);
+  npcRespawn.push({ dir: n.dir, t: R_(3, 8) });
+}
+function resetNpcs() {
+  for (const n of [...npcs]) removeNpc(n);
+  npcRespawn = [];
+  for (let i = 0; i < NPC_SAME; i++) spawnNpc(1);
+  for (let i = 0; i < NPC_OPP; i++) spawnNpc(-1);
+}
+function updateNpcs(dt) {
+  for (const r of npcRespawn) r.t -= dt;
+  for (const r of npcRespawn.filter(r => r.t <= 0)) spawnNpc(r.dir);
+  npcRespawn = npcRespawn.filter(r => r.t > 0);
+  const Rp = radius();
+  for (const n of [...npcs]) {
+    if (S.running) n.life -= dt;
+    if (n.life <= 0) n.dying = true;
+    n.fade = clamp(n.fade + (n.dying ? -dt * 0.8 : dt * 0.7), 0, 1);
+    if (n.dying && n.fade <= 0) { removeNpc(n); continue; }
+    const dx = S.x - n.x, dz = S.z - n.z, d = Math.hypot(dx, dz);
+    // hareket: ters dönenler yakındaysa seni kovalar, diğerleri gezinir
+    let sp = 5;
+    if (n.dir < 0 && d < 40 && S.running) { n.heading = Math.atan2(dz, dx); sp = 7.5; }
+    else n.heading += Math.sin(perfT * 0.7 + n.ph) * dt * 0.9;
+    if (Math.abs(n.x) > H - 12) n.heading = Math.atan2(n.z * 0.2, -n.x);
+    if (Math.abs(n.z) > H - 12) n.heading = Math.atan2(-n.z, n.x * 0.2);
+    n.vx += (Math.cos(n.heading) * sp - n.vx) * Math.min(1, dt * 2);
+    n.vz += (Math.sin(n.heading) * sp - n.vz) * Math.min(1, dt * 2);
+    n.x = clamp(n.x + n.vx * dt, -H + 5, H - 5); n.z = clamp(n.z + n.vz * dt, -H + 5, H - 5);
+    // görsel
+    n.g.position.set(n.x, 0, n.z);
+    shapeFunnel(n.outer, 1, 2.4 * n.dir, n);
+    shapeFunnel(n.inner, 0.7, 3.2 * n.dir, n);
+    n.outer.material.opacity = 0.7 * n.fade; n.inner.material.opacity = 0.8 * n.fade;
+    n.t1.offset.x -= n.dir * dt * (0.6 + n.p * 0.012); n.t2.offset.x -= n.dir * dt * (1.0 + n.p * 0.018);
+    n.ring.position.set(n.x, 0.2, n.z); n.ring.scale.z = n.R * 1.5; n.ring.scale.x = n.R * 1.5 * (n.dir < 0 ? -1 : 1);
+    n.ring.rotation.y += n.dir * dt * 1.6; n.ring.material.opacity = n.fade;
+    // birleşme
+    if (!S.running || n.dying || n.fade < 0.6) continue;
+    if (d < (Rp + n.R) * 0.6) {
+      const amt = Math.round(n.dir > 0 ? n.p * 0.6 : n.p * 0.8);
+      if (n.dir > 0) {
+        S.power = Math.min(100, S.power + amt); S.mSame++;
+        toast('🌀 Aynı yönde dönen hortumla birleştin! Güç +' + amt, 2.5);
+        floatText('Birleşti! +' + amt, S.x, funnelH() * 0.6, S.z, '#6ec6ff');
+        S.flash = 0.7;
+      } else {
+        S.power = Math.max(0, S.power - amt); S.mOpp++;
+        toast('⚠️ Ters dönen hortum gücünü yok etti! −' + amt, 2.5);
+        floatText('−' + amt, S.x, funnelH() * 0.6, S.z, '#ff6b5b');
+        if (S.power <= 0) S.killedBy = 'opposite';
+      }
+      n.dying = true; n.fade = 0; removeNpc(n);
+    }
+  }
+}
+
 // ---------- Oyun durumu ----------
 const S = {};
 function resetState() {
   Object.assign(S, { running: false, ended: false, time: LIMIT, power: 30, x: 50, z: -50, vx: 0, vz: 0,
-    eaten: 0, count: 0, inst: 0, heat: 0, cold: 0, dP: 0, flash: 0, toastT: 0, hpTarget: null, hpT: 0 });
+    eaten: 0, count: 0, killedBy: null, mSame: 0, mOpp: 0, inst: 0, heat: 0, cold: 0, dP: 0, flash: 0, toastT: 0, hpTarget: null, hpT: 0 });
   wind = { a: 0.35, s: 2.0 };
   makeBlobs();
 }
@@ -751,6 +867,11 @@ function drawMinimap() {
   }
   mctx.fillStyle = '#fff';
   for (const o of objects) if (o.K.struct && o.state === 'idle') mctx.fillRect(w2m(o.x) - 1.5, w2m(o.z) - 1.5, 3, 3);
+  for (const n of npcs) {
+    mctx.globalAlpha = n.fade; mctx.beginPath(); mctx.arc(w2m(n.x), w2m(n.z), 3.5, 0, 7);
+    mctx.fillStyle = n.dir > 0 ? '#6ec6ff' : '#ff5d5d'; mctx.fill(); mctx.lineWidth = 1.5; mctx.strokeStyle = '#fff'; mctx.stroke();
+  }
+  mctx.globalAlpha = 1;
   mctx.beginPath(); mctx.arc(w2m(S.x), w2m(S.z), 4.5, 0, 7);
   mctx.fillStyle = '#ffb703'; mctx.fill(); mctx.lineWidth = 2; mctx.strokeStyle = '#1d2b3a'; mctx.stroke();
 }
@@ -789,7 +910,7 @@ function updateObjects(dt) {
   for (const o of objects) {
     if (o.state === 'dead') continue;
     if (o.state === 'flying') {
-      o.ang += (2.2 + 7 / (o.rad + 1)) * dt;
+      o.ang -= (2.2 + 7 / (o.rad + 1)) * dt;
       o.rad += (R * 0.75 - o.rad) * Math.min(1, dt * 1.6);
       o.h += (5 + o.h * 0.8 + P * 0.05) * dt;
       const b = bendAt(clamp(o.h / fH, 0, 1));
@@ -894,13 +1015,15 @@ function update(dt) {
   tex1.offset.x -= dt * (0.6 + S.power * 0.012); tex2.offset.x -= dt * (1.0 + S.power * 0.018);
   tex1.offset.y = (tex1.offset.y - dt * 0.3) % 1;
   tShadow.position.set(S.x, 0.15, S.z); tShadow.scale.setScalar(R * 1.8);
+  playerRing.position.set(S.x, 0.2, S.z); playerRing.scale.set(R * 1.5, 1, R * 1.5); playerRing.rotation.y += dt * 1.6;
+  updateNpcs(dt);
   for (let i = 0; i < DUST; i++) {
-    const s = dustSeed[i]; s.a += s.w * dt * (1 + S.power * 0.02);
+    const s = dustSeed[i]; s.a -= s.w * dt * (1 + S.power * 0.02);
     const r = R * s.r * (1 + s.y * 0.4);
     dustPos[i * 3] = S.x + Math.cos(s.a) * r; dustPos[i * 3 + 1] = s.y * R * 0.6; dustPos[i * 3 + 2] = S.z + Math.sin(s.a) * r;
   }
   for (let i = 0; i < SWIRL; i++) {
-    const s = swirlSeed[i]; s.a += s.w * dt * (1 + S.power * 0.02); s.t += dt * 0.12; if (s.t > 1) s.t -= 1;
+    const s = swirlSeed[i]; s.a -= s.w * dt * (1 + S.power * 0.02); s.t += dt * 0.12; if (s.t > 1) s.t -= 1;
     const r = PROFILE(s.t) * R * 0.9 * s.j;
     const b = bendAt(s.t);
     swirlPos[i * 3] = S.x + b.x + Math.cos(s.a) * r; swirlPos[i * 3 + 1] = s.t * fH; swirlPos[i * 3 + 2] = S.z + b.z + Math.sin(s.a) * r;
@@ -940,17 +1063,17 @@ function endGame(why) {
   const stars = pct >= STAR3 ? 3 : pct >= STAR2 ? 2 : pct >= GOAL ? 1 : 0;
   let best = pct;
   try { best = Math.max(pct, parseFloat(localStorage.getItem('hortum_best') || '0')); localStorage.setItem('hortum_best', String(best)); } catch (e) {}
-  $('endTitle').textContent = why === 'dissipated' ? '💨 Hortum dağıldı!' : why === 'all' ? '🏆 Çiftlik tamamen yutuldu!' : stars ? '🌪️ Tebrikler!' : '⏱ Süre doldu';
+  $('endTitle').textContent = why === 'dissipated' ? (S.killedBy === 'opposite' ? '🔄 Ters hortum seni söndürdü!' : '💨 Hortum dağıldı!') : why === 'all' ? '🏆 Çiftlik tamamen yutuldu!' : stars ? '🌪️ Tebrikler!' : '⏱ Süre doldu';
   $('endStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('endPct').textContent = Math.floor(pct * 100) + '%';
-  $('endInfo').textContent = (why === 'dissipated' ? 'Soğuk hava ile sıcak zemin buluşmayınca hortum güç kaybeder. ' : '') +
-    `${S.count} şey yuttun. Ulaştığın en yüksek seviye: EF${efOf(S.maxP || S.power)}. ` + (stars ? '' : `Kazanmak için %${GOAL * 100} gerekiyordu.`);
+  $('endInfo').textContent = (why === 'dissipated' ? (S.killedBy === 'opposite' ? 'Kırmızı, ters dönen hortumlardan uzak dur. ' : 'Soğuk hava ile sıcak zemin buluşmayınca hortum güç kaybeder. ') : '') +
+    `${S.count} şey yuttun, ${S.mSame} mavi hortumla birleştin. Ulaştığın en yüksek seviye: EF${efOf(S.maxP || S.power)}. ` + (stars ? '' : `Kazanmak için %${GOAL * 100} gerekiyordu.`);
   $('endBest').textContent = 'En iyi skorun: %' + Math.floor(best * 100);
   $('end').classList.remove('hidden');
   hpEl.style.display = 'none';
 }
 function startGame() {
-  resetState(); buildWorld();
+  resetState(); buildWorld(); resetNpcs();
   S.running = true; S.maxP = S.power;
   $('intro').classList.add('hidden'); $('end').classList.add('hidden');
   camPos.set(S.x, 30, S.z + 25);
@@ -960,8 +1083,8 @@ $('startBtn').onclick = startGame;
 $('againBtn').onclick = startGame;
 setInterval(() => { if (S.running) S.maxP = Math.max(S.maxP, S.power); }, 200);
 
-resetState(); buildWorld();
-window.hortum = { S, get objects() { return objects; }, get total() { return totalValue; }, step: update, start: startGame,
+resetState(); buildWorld(); resetNpcs();
+window.hortum = { S, get objects() { return objects; }, get total() { return totalValue; }, get npcs() { return npcs; }, step: update, start: startGame,
   inst: (x, z) => clamp((heatAt(x, z) - 0.35) / 0.55, 0, 1) * coldAt(x, z) };
 loop();
 })();
