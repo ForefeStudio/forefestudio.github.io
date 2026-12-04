@@ -111,6 +111,22 @@
     background: var(--accent); color: #1d2b3a; padding: 12px 26px; margin-top: 10px; width: 100%;
   }
   button:active { transform: scale(.98); }
+  button.ghost { background: #2c4359; color: #fff; }
+  .card .actions button + button { margin-top: 8px; }
+  .lv-item {
+    display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 10px; padding: 12px 14px; text-align: left;
+    background: #15222f; color: #fff; border: 2px solid transparent; border-radius: 14px; font-size: 15px; font-weight: 600;
+  }
+  .lv-item:not(:disabled):hover, .lv-item:focus-visible { border-color: var(--accent); }
+  .lv-item:disabled { opacity: .5; cursor: default; }
+  .lv-icon { font-size: 32px; flex: none; }
+  .lv-main { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .lv-name { font-weight: 800; font-size: 17px; }
+  .lv-desc { font-size: 13px; opacity: .8; font-weight: 500; }
+  .lv-stars { flex: none; color: #ffd166; font-size: 18px; text-align: right; letter-spacing: 1px; }
+  .lv-stars small { display: block; color: #fff; opacity: .7; font-size: 12px; letter-spacing: 0; }
+  .lv-soon { text-align: center; font-size: 13px; opacity: .6; margin: 4px 0 12px; }
+  #fireRow { display: none; color: #ff9a4a; font-weight: 800; }
   .stars { font-size: 38px; letter-spacing: 6px; margin: 6px 0; }
   .big { font-size: 40px; font-weight: 900; }
 </style>
@@ -120,6 +136,7 @@
 <div id="flash"></div>
 
 <div id="hud">
+  <div class="meter" id="lvName">🌾 Çiftlik</div>
   <div class="meter">⏱ <span id="time">5:00</span></div>
   <div class="meter">🌪 Yutulan <div class="bar"><i id="eatBar"></i><b id="goalMark"></b></div> <span id="pct">0%</span></div>
   <div class="meter"><span id="ef">EF0</span> <div class="bar"><i id="powBar"></i></div></div>
@@ -128,6 +145,7 @@
 <div id="atmo">
   <div class="row"><span class="k">Üst hava</span><span id="airTxt">-</span></div>
   <div class="row"><span class="k">Zemin</span><span id="groundTxt">-</span></div>
+  <div class="row" id="fireRow"><span class="k">Ateş</span><span id="fireTxt">🔥</span></div>
   <div id="trend">-</div>
 </div>
 <canvas id="minimap" width="150" height="150"></canvas>
@@ -138,7 +156,7 @@
 <div id="intro" class="overlay">
   <div class="card">
     <h1>🌪️ Hortum: Çiftlik</h1>
-    <p>Sen bir hortumsun. Amacın <b>çiftliği yutmak!</b> 5 dakikada çiftliğin en az <b>%50</b>'sini yut.</p>
+    <p>Sen bir hortumsun. Amacın <b>her şeyi yutmak!</b> Her bölümde 5 dakikada haritanın en az <b>%50</b>'sini yut. Yutulanlar etrafında döner; yer dolunca en eskileri yukarı çekilir.</p>
     <div class="formula">
       Büyümek için <b>kararsız hava</b> lazım:<br>
       ❄️ <span class="cold">Üstte soğuk hava</span> (yerdeki mavi gölgeler, yağan buz taneleri)<br>
@@ -150,9 +168,22 @@
       🔄 <span class="hot">Kırmızı hortumlar</span> <b>ters yönde</b> döner: birleşirsen <b>küçülürsün</b>. Yaklaşırsan seni kovalarlar!<br>
       <span class="small">Hortumların altındaki oklu halkalar dönüş yönünü gösterir. Seninki sarı.</span>
     </div>
+    <div class="formula">
+      🔥 <span class="hot">Yangınların</span> üstüne gelirsen <b>ateş hortumu</b> olursun: hızla büyürsün, yapıları daha çabuk yıkarsın. Gölden geçersen ateşin söner.
+    </div>
     <p>Tavuk, saman balyası gibi küçük şeyleri hemen yutarsın. <b>İnek, araba, ağaç</b> için daha güçlü olmalısın. <b>Ev, silo, ahır</b> gibi dayanıklı yapılar önce hasar alır, parçalanır, sonra yutulur.</p>
     <p class="small">Kontrol: <b>WASD / ok tuşları</b> ya da ekrana basıp <b>sürükle</b>. Sağ alttaki haritada soğuk hava (mavi) ve sıcak bölgeler (kırmızı) görünür.</p>
-    <div class="actions"><button id="startBtn">Başla</button></div>
+    <div class="actions"><button id="startBtn">Devam</button></div>
+  </div>
+</div>
+
+<div id="levels" class="overlay hidden">
+  <div class="card">
+    <h1>Bölümler</h1>
+    <p class="small">Bir bölümde en az 1 yıldız alınca sonraki bölüm açılır.</p>
+    <div id="levelList"></div>
+    <div class="lv-soon">Yakında: Liman, Çöl kasabası, Şehir</div>
+    <div class="actions"><button id="howBtn" class="ghost">Nasıl oynanır?</button></div>
   </div>
 </div>
 
@@ -163,7 +194,12 @@
     <div class="big" id="endPct">0%</div>
     <p id="endInfo"></p>
     <p class="small" id="endBest"></p>
-    <div class="actions"><button id="againBtn">Tekrar Oyna</button></div>
+    <p id="endUnlock" style="color:#ffd166;font-weight:800"></p>
+    <div class="actions">
+      <button id="nextBtn">Sonraki Bölüm</button>
+      <button id="againBtn">Tekrar Oyna</button>
+      <button id="menuBtn" class="ghost">Bölümler</button>
+    </div>
   </div>
 </div>
 
@@ -182,9 +218,6 @@ window.THREE={ACESFilmicToneMapping:et,AddEquation:y,AddOperation:J,AdditiveAnim
 const THREE = window.THREE;
 
 // ---------- Ayarlar ----------
-const LIMIT = 300;          // saniye
-const GOAL = 0.50;          // kazanmak için yutulma oranı
-const STAR2 = 0.70, STAR3 = 0.90;
 const H = 110;              // harita yarı genişliği
 const EF_STEP = 17;         // her EF seviyesi için güç
 
@@ -196,7 +229,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // ---------- Bölgeler ve sıcaklık ----------
 const ZONE = {
-  lake:    { heat: 0.00, name: 'Göl',            col: '#2f6b8a' },
+  lake:    { heat: 0.00, name: 'Göl',            col: '#2f6b8a', water: true },
+  pond:    { heat: 0.00, name: 'Gölet',          col: '#2f6b8a', water: true },
   road:    { heat: 1.00, name: 'Asfalt yol',     col: '#55585c' },
   yard:    { heat: 0.75, name: 'Çiftlik avlusu', col: '#b7956a' },
   village: { heat: 0.72, name: 'Köy',            col: '#a8a49b' },
@@ -206,10 +240,21 @@ const ZONE = {
   wheat:   { heat: 0.92, name: 'Buğday tarlası', col: '#d9b84a' },
   dirt:    { heat: 0.84, name: 'Toprak tarla',   col: '#8a5a3b' },
   grass:   { heat: 0.45, name: 'Çimen',          col: '#6fae4f' },
+  street:  { heat: 1.00, name: 'Cadde',          col: '#505357' },
+  plaza:   { heat: 0.78, name: 'Meydan',         col: '#bdb6a8' },
+  shops:   { heat: 0.80, name: 'Çarşı',          col: '#b3aca0' },
+  apart:   { heat: 0.78, name: 'Apartmanlar',    col: '#a9a59c' },
+  lot:     { heat: 0.50, name: 'Bahçeli evler',  col: '#86b85c' },
+  park:    { heat: 0.30, name: 'Park',           col: '#5c9f45' },
+  parking: { heat: 0.95, name: 'Otopark',        col: '#6d7074' },
+  school:  { heat: 0.70, name: 'Okul bahçesi',   col: '#c2a27a' },
 };
-const LAKE = { x: -60, z: 70, rx: 28, rz: 20 };
-function zoneAt(x, z) {
-  if (((x - LAKE.x) / LAKE.rx) ** 2 + ((z - LAKE.z) / LAKE.rz) ** 2 < 1) return 'lake';
+const isWater = zn => !!ZONE[zn].water;
+const inEllipse = (x, z, e) => ((x - e.x) / e.rx) ** 2 + ((z - e.z) / e.rz) ** 2 < 1;
+
+const FARM_LAKE = { x: -60, z: 70, rx: 28, rz: 20 };
+function farmZone(x, z) {
+  if (inEllipse(x, z, FARM_LAKE)) return 'lake';
   if (Math.abs(x) > H || Math.abs(z) > H) return 'grass';
   if (Math.abs(z) < 3 || Math.abs(x - 15) < 3) return 'road';
   if (x > 22 && x < 64 && z > 8 && z < 46) return 'yard';
@@ -221,6 +266,55 @@ function zoneAt(x, z) {
   if (x > -108 && x < 9 && z < -6 && z > -108) return 'dirt';
   return 'grass';
 }
+
+// Kasaba: 4x4 cadde ızgarası, aralarında farklı mahalleler
+const STREETS = [-75, -25, 25, 75];
+const EDGES = [-H, -75, -25, 25, 75, H];
+const TOWN_POND = { x: -50, z: 0, rx: 13, rz: 9 };
+const blockOf = v => v < -75 ? 0 : v < -25 ? 1 : v < 25 ? 2 : v < 75 ? 3 : 4;
+const TOWN_BLOCKS = { '2,2': 'plaza', '3,2': 'shops', '1,2': 'park', '2,3': 'school', '3,3': 'parking', '2,1': 'apart', '4,2': 'parking' };
+function townBlockZone(bx, bz) {
+  const k = TOWN_BLOCKS[bx + ',' + bz];
+  if (k) return k;
+  if (bx === 0) return 'park';
+  if (bz === 0) return 'grass';
+  return 'lot';
+}
+function townZone(x, z) {
+  if (inEllipse(x, z, TOWN_POND)) return 'pond';
+  if (Math.abs(x) > H || Math.abs(z) > H) return 'grass';
+  for (const s of STREETS) if (Math.abs(x - s) < 3.5 || Math.abs(z - s) < 3.5) return 'street';
+  return townBlockZone(blockOf(x), blockOf(z));
+}
+
+const LEVELS = [
+  { id: 'farm', name: 'Çiftlik', icon: '🌾', desc: 'Buğday tarlaları, ahır ve silolar. Öğrenmek için ideal.',
+    limit: 300, goal: 0.5, star2: 0.7, star3: 0.9, start: { x: 50, z: -50, power: 30 }, npc: { same: 2, opp: 2 },
+    zoneAt: farmZone, waters: [FARM_LAKE], build: () => buildFarm(),
+    hint: 'Mavi gölgenin altında, sıcak tarlada büyürsün!',
+    blobs: [{ x: 50, z: -55, r: 36, s: 1.0 }, { x: -40, z: -70, r: 32, s: 0.95 }, { x: 40, z: 30, r: 32, s: 0.95 },
+            { x: -80, z: 22, r: 34, s: 1.0 }, { x: -10, z: 80, r: 28, s: 0.85 }, { x: 85, z: 10, r: 30, s: 0.9 }],
+    fires: [{ x: 75, z: -88, r: 6 }, { x: -60, z: -55, r: 6 }, { x: 32, z: -28, r: 5 }],
+    lines(add) {
+      for (let x = -H; x < H; x += 5) if (Math.abs(x - 15) >= 4) add(x, 0, 0);
+      for (let z = -H; z < H; z += 5) if (Math.abs(z) >= 4) add(15, z, Math.PI / 2);
+    } },
+  { id: 'town', name: 'Kasaba', icon: '🏘️', desc: 'Sıcak caddeler, apartmanlar, okul ve kilise. Kırmızı hortumlar daha fazla!',
+    limit: 300, goal: 0.5, star2: 0.7, star3: 0.9, start: { x: 25, z: -50, power: 30 }, npc: { same: 2, opp: 3 },
+    zoneAt: townZone, waters: [TOWN_POND], build: () => buildTown(),
+    hint: 'Asfalt caddeler çok sıcak: soğuk havayı yakala!',
+    blobs: [{ x: 25, z: -50, r: 36, s: 1.0 }, { x: -60, z: -60, r: 32, s: 0.95 }, { x: 50, z: 40, r: 32, s: 0.95 },
+            { x: -70, z: 50, r: 32, s: 0.9 }, { x: 0, z: 85, r: 28, s: 0.85 }, { x: 85, z: 0, r: 30, s: 0.9 }],
+    fires: [{ x: 50, z: -75, r: 5 }, { x: 62, z: 50, r: 6 }, { x: -50, z: -50, r: 5 }],
+    lines(add) {
+      for (const s of STREETS) for (let t = -H; t < H; t += 5) {
+        if (STREETS.some(q => Math.abs(t - q) < 5)) continue;
+        add(t, s, 0); add(s, t, Math.PI / 2);
+      }
+    } },
+];
+let LV = LEVELS[0], levelIdx = 0, builtLevel = -1;
+const zoneAt = (x, z) => LV.zoneAt(x, z);
 function heatAt(x, z, r = 0) {
   if (r <= 0) return ZONE[zoneAt(x, z)].heat;
   let s = ZONE[zoneAt(x, z)].heat * 2;
@@ -231,16 +325,7 @@ function heatAt(x, z, r = 0) {
 // ---------- Soğuk hava kütleleri ----------
 let wind = { a: 0.35, s: 2.0 };
 let blobs = [];
-function makeBlobs() {
-  blobs = [
-    { x: 50, z: -55, r: 36, s: 1.0 },
-    { x: -40, z: -70, r: 32, s: 0.95 },
-    { x: 40, z: 30, r: 32, s: 0.95 },
-    { x: -80, z: 22, r: 34, s: 1.0 },
-    { x: -10, z: 80, r: 28, s: 0.85 },
-    { x: 85, z: 10, r: 30, s: 0.9 },
-  ];
-}
+function makeBlobs() { blobs = LV.blobs.map(b => ({ ...b })); }
 function coldAt(x, z) {
   let c = 0;
   for (const b of blobs) {
@@ -297,8 +382,21 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
-// ---------- Zemin ----------
-{
+// ---------- Zemin (her bölüm için yeniden kurulur) ----------
+const outerGround = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2),
+  new THREE.MeshLambertMaterial({ color: '#679f4a' }));
+outerGround.position.y = -0.08; outerGround.receiveShadow = true;
+scene.add(outerGround);
+const levelGroup = new THREE.Group();
+scene.add(levelGroup);
+const lineMat = new THREE.MeshBasicMaterial({ color: '#e8e2c8' });
+const lineG = new THREE.PlaneGeometry(2.2, 0.25).rotateX(-Math.PI / 2);
+function buildGround() {
+  for (const c of [...levelGroup.children]) {
+    levelGroup.remove(c);
+    if (c.geometry !== lineG) c.geometry.dispose();
+    if (c.material !== lineMat) c.material.dispose();
+  }
   const SIZE = 2 * H + 4, SEG = 150;
   const g = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
   g.rotateX(-Math.PI / 2);
@@ -310,6 +408,7 @@ resize();
     c.set(ZONE[zn].col);
     if (zn === 'wheat' && Math.floor(z / 3) % 2) c.offsetHSL(0, 0, -0.04);
     if (zn === 'dirt' && Math.floor(x / 2.5) % 2) c.offsetHSL(0, 0, -0.04);
+    if ((zn === 'plaza' || zn === 'shops') && (Math.floor(x / 4) + Math.floor(z / 4)) % 2) c.offsetHSL(0, 0, -0.03);
     const n = (Math.sin(x * 0.37) * Math.cos(z * 0.29) + Math.sin(x * 0.11 + z * 0.13)) * 0.015;
     c.offsetHSL(0, 0, n);
     cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
@@ -317,23 +416,21 @@ resize();
   g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }));
   ground.receiveShadow = true;
-  scene.add(ground);
-
-  const outer = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2),
-    new THREE.MeshLambertMaterial({ color: '#679f4a' }));
-  outer.position.y = -0.08; outer.receiveShadow = true;
-  scene.add(outer);
-
-  const water = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2),
-    new THREE.MeshLambertMaterial({ color: '#3d93c4', transparent: true, opacity: 0.92 }));
-  water.scale.set(LAKE.rx, 1, LAKE.rz); water.position.set(LAKE.x, 0.06, LAKE.z);
-  scene.add(water);
-
-  // yol çizgileri
-  const lineMat = new THREE.MeshBasicMaterial({ color: '#e8e2c8' });
-  const lineG = new THREE.PlaneGeometry(2.2, 0.25).rotateX(-Math.PI / 2);
-  for (let x = -H; x < H; x += 5) { if (Math.abs(x - 15) < 4) continue; const m = new THREE.Mesh(lineG, lineMat); m.position.set(x, 0.05, 0); scene.add(m); }
-  for (let z = -H; z < H; z += 5) { if (Math.abs(z) < 4) continue; const m = new THREE.Mesh(lineG, lineMat); m.rotation.y = Math.PI / 2; m.position.set(15, 0.05, z); scene.add(m); }
+  levelGroup.add(ground);
+  for (const w of LV.waters) {
+    const water = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2),
+      new THREE.MeshLambertMaterial({ color: '#3d93c4', transparent: true, opacity: 0.92 }));
+    water.scale.set(w.rx, 1, w.rz); water.position.set(w.x, 0.06, w.z);
+    levelGroup.add(water);
+  }
+  // yol çizgileri (tek çizim çağrısı)
+  const pts = []; LV.lines((x, z, ry) => pts.push([x, z, ry]));
+  const lines = new THREE.InstancedMesh(lineG, lineMat, pts.length);
+  pts.forEach(([x, z, ry], i) => {
+    _q.setFromEuler(_e.set(0, ry, 0));
+    lines.setMatrixAt(i, _m.compose(_v.set(x, 0.05, z), _q, _s.set(1, 1, 1)));
+  });
+  levelGroup.add(lines);
 }
 
 // ---------- Soğuk hava görselleri ----------
@@ -421,9 +518,64 @@ function merge(parts) {
 const legs4 = (w, h, sx, sz, c) => [box(w, h, w, c, -sx, h / 2, -sz), box(w, h, w, c, sx, h / 2, -sz), box(w, h, w, c, -sx, h / 2, sz), box(w, h, w, c, sx, h / 2, sz)];
 const CAR_COLORS = ['#d62828', '#277da1', '#f9c74f', '#ffffff', '#43aa8b', '#6c757d', '#f3722c'];
 const HOUSE_COLORS = ['#f1e3c6', '#e9d8a6', '#dfe7ef', '#f4d1c4', '#d8e2c5'];
+const SHOP_COLORS = ['#e76f51', '#2a9d8f', '#e9c46a', '#8ab17d', '#b5838d', '#6d6875'];
+const APT_COLORS = ['#d8cbb8', '#c9d6df', '#e3d5ca', '#cfc5b4'];
+const wheels4 = (r, w, sx, sz) => [[-sx, -sz], [sx, -sz], [-sx, sz], [sx, sz]].map(([x, z]) => cyl(r, r, w, 10, '#222', x, r, z, 0, 0, Math.PI / 2));
+function aptWindows(f0, f1) {
+  const out = [];
+  for (let f = f0; f <= f1; f++) for (let i = -1; i <= 1; i++) {
+    out.push(box(1.6, 1.3, .1, '#9cc3d9', i * 3, 1.7 + f * 3, 5.05), box(1.6, 1.3, .1, '#9cc3d9', i * 3, 1.7 + f * 3, -5.05));
+    out.push(box(.1, 1.3, 1.6, '#9cc3d9', 5.05, 1.7 + f * 3, i * 3), box(.1, 1.3, 1.6, '#9cc3d9', -5.05, 1.7 + f * 3, i * 3));
+  }
+  return out;
+}
 
 // her tür: dayanıklılık (resist), değer, boyut, parçalar
 const KINDS = {
+  // ---- kasaba eşyaları ----
+  lamp: { name: 'Sokak lambası', resist: 5, value: 1, size: 0.5, parts: () => [[
+    cyl(.12, .16, 4.5, 6, '#3d4650', 0, 2.25, 0), box(1, .12, .25, '#3d4650', .45, 4.45, 0), box(.5, .2, .4, '#ffe9a8', .85, 4.3, 0)]] },
+  bench: { name: 'Bank', resist: 3, value: 1, size: 0.9, parts: () => [[
+    box(1.8, .12, .6, '#9b6b43', 0, .5, 0), box(1.8, .5, .1, '#9b6b43', 0, .85, -.28), ...legs4(.1, .5, .8, .22, '#333')]] },
+  trashBin: { name: 'Çöp kutusu', resist: 2, value: 1, size: 0.5, parts: () => [[cyl(.35, .3, 1, 8, '#2d6a4f', 0, .5, 0), cyl(.38, .38, .1, 8, '#1b4332', 0, 1.02, 0)]] },
+  slide: { name: 'Kaydırak', resist: 10, value: 2, size: 1.4, parts: () => [[
+    box(.15, 2, .15, '#e63946', -.6, 1, -1), box(.15, 2, .15, '#e63946', .6, 1, -1), box(1.4, .12, 1, '#f4a261', 0, 2, -1),
+    box(1, .1, 3, '#ffb703', 0, 1.1, .7, 0.6, 0, 0)]] },
+  truck: { name: 'Kamyon', resist: 30, value: 8, size: 2.4, parts: () => [[
+    box(2.2, 2.2, 2.2, '#277da1', 0, 1.6, 2.7), box(2.24, .9, .1, '#9cc3d9', 0, 2.1, 3.81), box(2.4, 2.8, 5.2, '#e9ecef', 0, 2, -1.2), ...wheels4(.55, .4, 1.1, 2.2)]] },
+  bus: { name: 'Otobüs', resist: 34, value: 10, size: 3, parts: () => [[
+    box(2.4, 2.4, 9, '#f4c430', 0, 1.7, 0), box(2.44, .9, 8, '#9cc3d9', 0, 2.2, .2), box(2.46, .3, 9.02, '#333', 0, .8, 0), ...wheels4(.55, .4, 1.2, 3)]] },
+  fountain: { name: 'Fıskiye', resist: 40, hp: 40, value: 10, size: 3.2, struct: true, parts: () => [
+    [cyl(.5, .7, 2.2, 8, '#cfd8dc', 0, 1.6, 0), cyl(1.2, 1.2, .25, 10, '#90e0ef', 0, 2.75, 0)],
+    [cyl(3, 3.2, .8, 14, '#b0bec5', 0, .4, 0), cyl(2.6, 2.6, .1, 14, '#48cae4', 0, .82, 0)]] },
+  shop: { name: 'Dükkân', resist: 55, hp: 70, value: 25, size: 4.5, struct: true, parts: (v) => [
+    [box(8.4, .5, 1.8, SHOP_COLORS[v % SHOP_COLORS.length], 0, 3.6, 4.4), box(6, 1, .2, '#ffffff', 0, 5.3, 3.62)],
+    [box(8, 6, 7, '#efe8dc', 0, 3, 0), box(6.5, 2.4, .1, '#9cc3d9', -.6, 1.8, 3.52), box(1.3, 2.4, .12, '#6b4f2f', 3.2, 1.2, 3.53),
+     box(8.1, .4, 7.1, SHOP_COLORS[v % SHOP_COLORS.length], 0, 5.9, 0)]] },
+  apartment: { name: 'Apartman', resist: 90, hp: 160, value: 60, size: 6.5, struct: true, parts: (v) => [
+    [box(10.4, .5, 10.4, '#5c5c5c', 0, 18.25, 0), box(2, 1.6, 2, '#8d99a6', 2.2, 19.3, -2.2), cyl(.9, .9, 1.4, 8, '#adb5bd', -2.5, 19.2, 2)],
+    [box(10, 9, 10, APT_COLORS[v % APT_COLORS.length], 0, 13.5, 0), ...aptWindows(3, 5)],
+    [box(10, 9, 10, APT_COLORS[v % APT_COLORS.length], 0, 4.5, 0), ...aptWindows(1, 2), box(1.8, 2.6, .12, '#6b4f2f', 0, 1.3, 5.06)]] },
+  school: { name: 'Okul', resist: 85, hp: 150, value: 60, size: 9, struct: true, parts: () => [
+    [prism(23, 3, 11, '#8c2f2f', 0, 8, 0)],
+    [box(.15, 5, .15, '#dddddd', 9, 10.5, 4), box(1.8, 1.1, .05, '#e63946', 9.95, 12.4, 4)],
+    [box(22, 8, 10, '#e9c46a', 0, 4, 0), box(2.4, 3, .12, '#6b4f2f', 0, 1.5, 5.06),
+     ...[-4, -3, -2, -1, 1, 2, 3, 4].flatMap(i => [box(1.5, 1.5, .1, '#9cc3d9', i * 2.4, 2.4, 5.05), box(1.5, 1.5, .1, '#9cc3d9', i * 2.4, 6, 5.05)])]] },
+  church: { name: 'Kilise', resist: 95, hp: 170, value: 70, size: 7, struct: true, parts: () => [
+    [cone(2.6, 6, 4, '#4a3f3a', 0, 19, -5.5), box(.3, 2, .3, '#ffd166', 0, 23, -5.5), box(1.2, .3, .3, '#ffd166', 0, 23.3, -5.5)],
+    [box(4.5, 16, 4.5, '#e8e0d0', 0, 8, -5.5), cyl(1.1, 1.1, .15, 16, '#ffffff', 0, 13, -3.2, Math.PI / 2, 0, 0), box(.12, .8, .1, '#222', 0, 13.3, -3.1)],
+    [box(9, 8, 13, '#efe6d6', 0, 4, 3), prism(10, 4, 14, '#8c2f2f', 0, 8, 3), box(2, 3.4, .12, '#6b4f2f', 0, 1.7, 9.56),
+     box(.1, 2.6, 1.2, '#7fb3d5', 4.55, 4.5, 1), box(.1, 2.6, 1.2, '#7fb3d5', 4.55, 4.5, 5), box(.1, 2.6, 1.2, '#7fb3d5', -4.55, 4.5, 1), box(.1, 2.6, 1.2, '#7fb3d5', -4.55, 4.5, 5)]] },
+  supermarket: { name: 'Market', resist: 75, hp: 130, value: 50, size: 10, struct: true, parts: () => [
+    [box(10, 2, .4, '#e63946', 0, 7.8, 8.3), box(8, 1, .1, '#ffffff', 0, 7.8, 8.55)],
+    [box(24.4, .6, 16.4, '#6c757d', 0, 6.3, 0)],
+    [box(24, 6, 16, '#f1faee', 0, 3, 0), box(14, 3, .1, '#9cc3d9', 0, 2, 8.05), box(24.1, 1, 16.1, '#2a9d8f', 0, 5.5, 0)]] },
+  gasStation: { name: 'Benzinlik', resist: 60, hp: 80, value: 35, size: 7, struct: true, parts: () => [
+    [box(14, 1, 9, '#e63946', 0, 6, 0), box(14.1, .3, 9.1, '#ffffff', 0, 5.4, 0)],
+    [...[[-5, -3], [5, -3], [-5, 3], [5, 3]].map(([x, z]) => box(.5, 5, .5, '#dddddd', x, 2.5, z)),
+     box(.9, 1.8, .7, '#f1faee', -2.5, .9, 0), box(.92, .4, .72, '#e63946', -2.5, 1.6, 0), box(.9, 1.8, .7, '#f1faee', 2.5, .9, 0), box(.92, .4, .72, '#e63946', 2.5, 1.6, 0)],
+    [box(7, 3.5, 5, '#f1faee', 0, 1.75, -9), box(4, 1.6, .1, '#9cc3d9', 0, 1.8, -6.45), box(7.1, .5, 5.1, '#e63946', 0, 3.6, -9)]] },
+  // ---- çiftlik ----
   chicken: { name: 'Tavuk', resist: 0, value: 1, size: 0.4, animal: 3.2, parts: () => [[
     box(.5, .45, .6, '#fafafa', 0, .4, 0), box(.25, .25, .25, '#fafafa', 0, .7, .3), box(.08, .12, .14, '#e63946', 0, .88, .32),
     box(.1, .08, .15, '#f4a261', 0, .68, .48), box(.06, .2, .06, '#f4a261', -.1, .1, 0), box(.06, .2, .06, '#f4a261', .1, .1, 0)]] },
@@ -522,15 +674,20 @@ function spawn(kind, x, z, ry = rnd() * Math.PI * 2, v = Math.floor(rnd() * 100)
 function scatter(kind, n, x0, x1, z0, z1, tries = 30) {
   for (let i = 0; i < n; i++) for (let t = 0; t < tries; t++) {
     const x = R_(x0, x1), z = R_(z0, z1);
-    if (zoneAt(x, z) === 'road' || zoneAt(x, z) === 'lake') continue;
+    const zn = zoneAt(x, z);
+    if (zn === 'road' || zn === 'street' || isWater(zn)) continue;
     if (spawn(kind, x, z)) break;
   }
 }
 
 function buildWorld() {
-  rnd = mulberry32(1913);
+  rnd = mulberry32(1913 + levelIdx * 77);
   for (const o of objects) scene.remove(o.root);
-  objects = []; placed.length = 0; totalValue = 0;
+  objects = []; placed.length = 0; totalValue = 0; orbiters = [];
+  LV.build();
+}
+
+function buildFarm() {
 
   // Çiftlik avlusu
   spawn('barn', 42, 26, 0, 0, true);
@@ -588,6 +745,74 @@ function buildWorld() {
   // yol kenarındaki arabalar
   spawn('car', -60, -1.5, Math.PI / 2, 1); spawn('car', 70, 1.5, -Math.PI / 2, 4);
   spawn('car', 16.5, 70, 0, 2); spawn('car', 13.5, -60, Math.PI, 5);
+}
+
+// bir kasaba bloğunun iç sınırları (caddeden 4 birim içeride)
+const blockBox = (bx, bz) => [EDGES[bx] + (bx ? 4.5 : 3), EDGES[bx + 1] - (bx < 4 ? 4.5 : 3), EDGES[bz] + (bz ? 4.5 : 3), EDGES[bz + 1] - (bz < 4 ? 4.5 : 3)];
+function buildTown() {
+  // Meydan: kilise, fıskiye, banklar, ağaçlar
+  spawn('church', 0, 2, 0, 0, true);
+  spawn('fountain', 0, -14, 0, 0, true);
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; spawn('bench', Math.cos(a) * 6.5, -14 + Math.sin(a) * 6.5, -a + Math.PI / 2, 0); }
+  for (const [x, z] of [[-17, -17], [17, -17], [-17, 17], [17, 17], [-17, 0], [17, 0]]) spawn('treeRound', x, z, 0, 1);
+  scatter('trashBin', 4, -20, 20, -20, 20);
+
+  // Çarşı: iki sıra dükkân
+  for (let i = 0; i < 4; i++) { spawn('shop', 35 + i * 10, -13, Math.PI, i, true); spawn('shop', 35 + i * 10, 13, 0, i + 3, true); }
+  for (let i = 0; i < 5; i++) spawn('car', 33 + i * 8.5, 0, Math.PI / 2, i);
+  scatter('bench', 4, 30, 70, -4, 4); scatter('trashBin', 4, 30, 70, -4, 4);
+
+  // Park ve gölet
+  scatter('treeRound', 18, -71, -29, -21, 21); scatter('treePine', 6, -71, -29, -21, 21);
+  scatter('bush', 10, -71, -29, -21, 21); scatter('bench', 6, -71, -29, -21, 21); scatter('lamp', 4, -71, -29, -21, 21);
+
+  // Okul
+  spawn('school', 0, 60, 0, 0, true);
+  spawn('slide', -12, 40, 0.4); spawn('slide', 12, 42, -0.3);
+  scatter('bench', 4, -20, 20, 30, 46); scatter('treeRound', 6, -20, 20, 30, 70);
+  spawn('bus', -12, 27.5, Math.PI / 2, 0, true);
+
+  // Otopark ve market
+  spawn('supermarket', 50, 60, 0, 0, true);
+  for (let x = 32; x <= 68; x += 4.5) for (const z of [34, 43]) if (rnd() < 0.7) spawn('car', x, z, 0, Math.floor(rnd() * 7));
+  scatter('trashBin', 3, 30, 70, 30, 48);
+
+  // Apartmanlar
+  for (const [x, z] of [[-11, -62], [11, -62], [-11, -38], [11, -38]]) spawn('apartment', x, z, 0, Math.abs(x + z), true);
+  scatter('treeRound', 6, -21, 21, -71, -29); scatter('car', 5, -21, 21, -71, -29); scatter('bench', 3, -21, 21, -71, -29);
+
+  // Benzinlik
+  spawn('gasStation', 93, 2, Math.PI / 2, 0, true);
+  spawn('truck', 86, -16, 0); spawn('car', 100, 14, 0, 2); spawn('car', 84, 15, Math.PI, 5);
+
+  // Bahçeli ev blokları
+  for (let bx = 0; bx < 5; bx++) for (let bz = 0; bz < 5; bz++) {
+    if (townBlockZone(bx, bz) !== 'lot') continue;
+    const [x0, x1, z0, z1] = blockBox(bx, bz), w = x1 - x0, d = z1 - z0;
+    const nx = Math.max(1, Math.round(w / 20)), nz = Math.max(1, Math.round(d / 20));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++)
+      spawn('house', x0 + (i + 0.5) * w / nx, z0 + (j + 0.5) * d / nz, Math.floor(rnd() * 4) * Math.PI / 2, i + j * 3 + bx, true);
+    scatter('treeRound', 3, x0, x1, z0, z1); scatter('bush', 4, x0, x1, z0, z1);
+    scatter('car', 1 + Math.floor(rnd() * 2), x0, x1, z0, z1); scatter('trashBin', 2, x0, x1, z0, z1);
+  }
+  // Batıdaki koru ve kuzeydeki çayır
+  scatter('treePine', 26, -107, -80, -107, 107); scatter('treeRound', 10, -107, -80, -107, 107); scatter('bush', 8, -107, -80, -107, 107);
+  scatter('treeRound', 14, -75, 107, -107, -80); scatter('bush', 8, -75, 107, -107, -80); scatter('haySq', 6, -75, 107, -107, -80);
+  spawn('shed', 40, -95, 0.3, 1); spawn('house', 90, -92, 0.5, 2);
+
+  // Cadde boyunca lambalar ve park etmiş araçlar
+  for (const s of STREETS) for (let t = -H + 8; t < H - 6; t += 14) {
+    if (STREETS.some(q => Math.abs(t - q) < 8)) continue;
+    spawn('lamp', t, s - 4.3, 0, 0); spawn('lamp', s + 4.3, t, 0, 0);
+  }
+  for (let i = 0; i < 24; i++) {
+    const s = STREETS[Math.floor(rnd() * 4)], t = R_(-H + 8, H - 8), side = rnd() < 0.5 ? -1 : 1;
+    if (STREETS.some(q => Math.abs(t - q) < 8)) continue;
+    if (rnd() < 0.5) spawn('car', t, s + side * 1.8, side > 0 ? Math.PI / 2 : -Math.PI / 2, i);
+    else spawn('car', s + side * 1.8, t, side > 0 ? 0 : Math.PI, i);
+  }
+  spawn('bus', -50, 25 + 1.8, Math.PI / 2, 1, true);
+  spawn('truck', 75 - 1.8, -50, Math.PI, 0, true);
 }
 
 // ---------- Hortum görseli ----------
@@ -699,13 +924,12 @@ const playerRing = makeArrowRing('#ffd166', false);
 
 // ---------- Diğer hortumlar ----------
 // dir = 1: seninle aynı yönde (saat yönünün tersi), dir = -1: ters yönde
-const NPC_SAME = 2, NPC_OPP = 2;
 let npcs = [], npcRespawn = [];
 const NPC_COL = { 1: ['#a9cdf0', '#6f93b8', '#6ec6ff'], '-1': ['#f0b0a6', '#b8695c', '#ff6b5b'] };
 function spawnNpc(dir) {
   let x, z, tries = 0;
   do { x = R_(-H + 15, H - 15); z = R_(-H + 15, H - 15); tries++; }
-  while (tries < 40 && (Math.hypot(x - S.x, z - S.z) < 50 || zoneAt(x, z) === 'lake'));
+  while (tries < 40 && (Math.hypot(x - S.x, z - S.z) < 50 || isWater(zoneAt(x, z))));
   const [c1, c2, c3] = NPC_COL[dir];
   const t1 = tex1.clone(), t2 = tex2.clone(); t1.needsUpdate = t2.needsUpdate = true;
   const outer = new THREE.Mesh(makeFunnelGeo(), new THREE.MeshBasicMaterial({ map: t1, transparent: true, side: THREE.DoubleSide, depthWrite: false, opacity: 0.75, color: c1 }));
@@ -727,8 +951,8 @@ function removeNpc(n) {
 function resetNpcs() {
   for (const n of [...npcs]) removeNpc(n);
   npcRespawn = [];
-  for (let i = 0; i < NPC_SAME; i++) spawnNpc(1);
-  for (let i = 0; i < NPC_OPP; i++) spawnNpc(-1);
+  for (let i = 0; i < LV.npc.same; i++) spawnNpc(1);
+  for (let i = 0; i < LV.npc.opp; i++) spawnNpc(-1);
 }
 function updateNpcs(dt) {
   for (const r of npcRespawn) r.t -= dt;
@@ -778,11 +1002,98 @@ function updateNpcs(dt) {
   }
 }
 
+// ---------- Yangınlar ----------
+// Hortum ateşin üstüne gelince ateş hortumuna dönüşür ve hızla büyür.
+const FIRE_MAX = 4, FLAME_PER = 46, SPARK_PER = 26;
+const fireTex = radialTex('rgba(255,190,90,1)', 'rgba(255,60,0,0)');
+const glowTex = radialTex('rgba(255,120,30,0.55)', 'rgba(255,120,30,0)');
+const scorchTex = radialTex('rgba(25,15,10,0.8)', 'rgba(25,15,10,0)');
+const flamePos = new Float32Array(FIRE_MAX * FLAME_PER * 3), sparkPos = new Float32Array(FIRE_MAX * SPARK_PER * 3);
+const flameSeed = [], sparkSeed = [];
+for (let i = 0; i < FIRE_MAX * FLAME_PER; i++) flameSeed.push({ a: Math.random() * 6.283, r: Math.sqrt(Math.random()), y: Math.random(), v: 0.6 + Math.random() * 0.8 });
+for (let i = 0; i < FIRE_MAX * SPARK_PER; i++) sparkSeed.push({ a: Math.random() * 6.283, r: Math.sqrt(Math.random()), y: Math.random(), v: 0.4 + Math.random() * 0.5 });
+const flameGeo = new THREE.BufferGeometry(); flameGeo.setAttribute('position', new THREE.BufferAttribute(flamePos, 3));
+const sparkGeo = new THREE.BufferGeometry(); sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+const flames = new THREE.Points(flameGeo, new THREE.PointsMaterial({ map: fireTex, size: 2.6, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ map: dotTex, color: '#ffd27a', size: 0.45, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+flames.frustumCulled = sparks.frustumCulled = false;
+scene.add(flames, sparks);
+const discGeo = new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2);
+const fireDecor = [];
+for (let i = 0; i < FIRE_MAX; i++) {
+  const scorch = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, depthWrite: false }));
+  const glow = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  scorch.position.y = 0.16; glow.position.y = 0.18; scorch.renderOrder = glow.renderOrder = 2;
+  scorch.visible = glow.visible = false;
+  scene.add(scorch, glow); fireDecor.push({ scorch, glow });
+}
+let fires = [];
+function resetFires() { fires = LV.fires.slice(0, FIRE_MAX).map(f => ({ x: f.x, z: f.z, r: f.r, fuel: 1, relight: 0 })); }
+function relightFire(f) {
+  // sıcak bir yerde, oyuncudan uzakta yeniden alevlen
+  for (let t = 0; t < 60; t++) {
+    const x = R_(-H + 10, H - 10), z = R_(-H + 10, H - 10);
+    if (ZONE[zoneAt(x, z)].heat < 0.75 || Math.hypot(x - S.x, z - S.z) < 35) continue;
+    f.x = x; f.z = z; break;
+  }
+  f.fuel = 1;
+}
+// ateşlerin görselini günceller, oyuncu ateşin içindeyse true döner
+function updateFires(dt) {
+  let inside = false;
+  const R = radius();
+  for (let i = 0; i < FIRE_MAX; i++) {
+    const f = fires[i], deco = fireDecor[i];
+    if (!f) { deco.scorch.visible = deco.glow.visible = false; continue; }
+    if (f.fuel <= 0 && S.running) { f.relight -= dt; if (f.relight <= 0) relightFire(f); }
+    const on = f.fuel > 0, fl = on ? 0.35 + 0.65 * f.fuel : 0;
+    deco.scorch.visible = deco.glow.visible = true;
+    deco.scorch.position.x = deco.glow.position.x = f.x; deco.scorch.position.z = deco.glow.position.z = f.z;
+    deco.scorch.scale.setScalar(f.r * 1.7);
+    deco.glow.scale.setScalar(f.r * 2.4); deco.glow.material.opacity = fl * (0.75 + 0.25 * Math.sin(perfT * 13 + i));
+    const h = (2.5 + f.r * 0.7) * fl;
+    for (let k = 0; k < FLAME_PER; k++) {
+      const j = i * FLAME_PER + k, q = flameSeed[j];
+      q.y += q.v * dt * 1.6; if (q.y > 1) { q.y -= 1; q.a = Math.random() * 6.283; q.r = Math.sqrt(Math.random()); }
+      const rr = q.r * f.r * 0.75 * (1 - q.y * 0.7);
+      flamePos[j * 3] = f.x + Math.cos(q.a) * rr; flamePos[j * 3 + 1] = on ? q.y * h : -50; flamePos[j * 3 + 2] = f.z + Math.sin(q.a) * rr;
+    }
+    for (let k = 0; k < SPARK_PER; k++) {
+      const j = i * SPARK_PER + k, q = sparkSeed[j];
+      q.y += q.v * dt; if (q.y > 1) { q.y -= 1; q.a = Math.random() * 6.283; q.r = Math.sqrt(Math.random()); }
+      const rr = q.r * f.r * 0.6 + Math.sin(perfT * 3 + j) * 0.6;
+      sparkPos[j * 3] = f.x + Math.cos(q.a) * rr; sparkPos[j * 3 + 1] = on ? q.y * h * 2.4 : -50; sparkPos[j * 3 + 2] = f.z + Math.sin(q.a) * rr;
+    }
+    if (on && S.running && Math.hypot(S.x - f.x, S.z - f.z) < f.r + R * 0.5) {
+      inside = true;
+      f.fuel -= dt * 0.13;
+      if (f.fuel <= 0) { f.fuel = 0; f.relight = R_(18, 28); }
+    }
+  }
+  flameGeo.attributes.position.needsUpdate = true; sparkGeo.attributes.position.needsUpdate = true;
+  return inside;
+}
+// ateş hortumu: huni turuncuya döner, kıvılcımlar yükselir, zemin aydınlanır
+const EMBERS = 220;
+const emberPos = new Float32Array(EMBERS * 3), emberSeed = [];
+for (let i = 0; i < EMBERS; i++) emberSeed.push({ a: Math.random() * 6.283, t: Math.random(), w: 3 + Math.random() * 4, v: 0.25 + Math.random() * 0.3, j: 0.7 + Math.random() * 0.6 });
+const emberGeo = new THREE.BufferGeometry(); emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+const embers = new THREE.Points(emberGeo, new THREE.PointsMaterial({ map: fireTex, size: 1.1, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+embers.frustumCulled = false; scene.add(embers);
+const fireGlow = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+fireGlow.position.y = 0.19; fireGlow.renderOrder = 2; scene.add(fireGlow);
+const fireLight = new THREE.PointLight('#ff7a2a', 0, 60, 1);
+scene.add(fireLight);
+const COL = {
+  outer: new THREE.Color('#c9c3b8'), inner: new THREE.Color('#8d857a'), dust: new THREE.Color('#a08a6a'), swirl: new THREE.Color('#6b5d4b'),
+  fOuter: new THREE.Color('#ffb35c'), fInner: new THREE.Color('#ff4a12'), fDust: new THREE.Color('#ff6a1a'), fSwirl: new THREE.Color('#ffd27a'),
+};
+
 // ---------- Oyun durumu ----------
 const S = {};
 function resetState() {
-  Object.assign(S, { running: false, ended: false, time: LIMIT, power: 30, x: 50, z: -50, vx: 0, vz: 0,
-    eaten: 0, count: 0, killedBy: null, mSame: 0, mOpp: 0, inst: 0, heat: 0, cold: 0, dP: 0, flash: 0, toastT: 0, hpTarget: null, hpT: 0 });
+  Object.assign(S, { running: false, ended: false, time: LV.limit, power: LV.start.power, x: LV.start.x, z: LV.start.z, vx: 0, vz: 0,
+    eaten: 0, count: 0, killedBy: null, mSame: 0, mOpp: 0, fireT: 0, fireK: 0, inFire: false, fireCount: 0, inst: 0, heat: 0, cold: 0, dP: 0, flash: 0, toastT: 0, hpTarget: null, hpT: 0 });
   wind = { a: 0.35, s: 2.0 };
   makeBlobs();
 }
@@ -816,7 +1127,6 @@ canvas.addEventListener('pointerup', endJoy); canvas.addEventListener('pointerca
 // ---------- Arayüz ----------
 const $ = id => document.getElementById(id);
 const toastEl = $('toast'), hpEl = $('hp'), hpFill = hpEl.querySelector('i');
-$('goalMark').style.left = (GOAL * 100) + '%';
 function toast(msg, t = 2) { toastEl.textContent = msg; toastEl.classList.add('show'); S.toastT = t; }
 function floatText(txt, x, y, z, color = '#fff') {
   const el = document.createElement('div'); el.className = 'float'; el.textContent = txt; el.style.color = color;
@@ -852,18 +1162,20 @@ function updateUI(dt) {
   if (S.dP > 0.3) { tr.textContent = '▲ Hortum büyüyor'; tr.style.background = 'rgba(89,217,142,.25)'; tr.style.color = 'var(--good)'; }
   else if (S.dP < -0.3) { tr.textContent = S.power < 25 ? '⚠ Zayıflıyor! Soğuk hava bul' : '▼ Zayıflıyor'; tr.style.background = 'rgba(255,93,93,.25)'; tr.style.color = 'var(--bad)'; }
   else { tr.textContent = '= Dengede'; tr.style.background = 'rgba(255,255,255,.1)'; tr.style.color = '#fff'; }
+  $('fireRow').style.display = S.fireT > 0 ? 'flex' : 'none';
+  $('fireTxt').textContent = '🔥 Ateş hortumu ' + Math.ceil(S.fireT) + ' sn';
   drawMinimap();
 }
 
 // mini harita
 const mm = $('minimap'), mctx = mm.getContext('2d');
 const mmBase = document.createElement('canvas'); mmBase.width = mmBase.height = 150;
-{
+function buildMinimapBase() {
   const x = mmBase.getContext('2d'), img = x.createImageData(150, 150);
   for (let j = 0; j < 150; j++) for (let i = 0; i < 150; i++) {
     const wx = (i / 150 * 2 - 1) * H, wz = (j / 150 * 2 - 1) * H, zn = zoneAt(wx, wz), h = ZONE[zn].heat;
     let r, g, b;
-    if (zn === 'lake') { r = 40; g = 110; b = 170; }
+    if (isWater(zn)) { r = 40; g = 110; b = 170; }
     else if (h >= 0.7) { const k = (h - 0.7) / 0.3; r = 220 + 35 * k; g = 140 - 70 * k; b = 50; }
     else if (h >= 0.4) { r = 150; g = 170; b = 80; }
     else { r = 50; g = 110; b = 80; }
@@ -881,6 +1193,10 @@ function drawMinimap() {
   }
   mctx.fillStyle = '#fff';
   for (const o of objects) if (o.K.struct && o.state === 'idle') mctx.fillRect(w2m(o.x) - 1.5, w2m(o.z) - 1.5, 3, 3);
+  for (const f of fires) if (f.fuel > 0) {
+    mctx.beginPath(); mctx.arc(w2m(f.x), w2m(f.z), 3.5, 0, 7);
+    mctx.fillStyle = '#ff8a1e'; mctx.fill(); mctx.lineWidth = 1.5; mctx.strokeStyle = '#ffe08a'; mctx.stroke();
+  }
   for (const n of npcs) {
     mctx.globalAlpha = n.fade; mctx.beginPath(); mctx.arc(w2m(n.x), w2m(n.z), 3.5, 0, 7);
     mctx.fillStyle = n.dir > 0 ? '#6ec6ff' : '#ff5d5d'; mctx.fill(); mctx.lineWidth = 1.5; mctx.strokeStyle = '#fff'; mctx.stroke();
@@ -891,9 +1207,19 @@ function drawMinimap() {
 }
 
 // ---------- Yutma / yıkma ----------
+// Yutulan eşyalar hortumun etrafında dönmeye devam eder; yer dolunca en eskisi yukarı çekilip kaybolur.
+let orbiters = [];
+const orbitCap = () => 8 + Math.floor(S.power * 0.3);
 function startFly(o, ang, rad) {
   o.state = 'flying'; o.ang = ang; o.rad = Math.max(0.5, rad); o.h = o.root.position.y;
   o.spin = new THREE.Vector3(R_(-3, 3), R_(-4, 4), R_(-3, 3)); o.fade = 1;
+  o.consumed = false; o.hf = R_(0.08, 0.78); o.orb = R_(0.8, 1.25); o.ph = R_(0, 6.28);
+  orbiters.push(o);
+  if (o.value > 0) {
+    S.eaten += o.value; S.count++;
+    if (o.value >= 5) floatText('+' + o.K.name, o.x, 3, o.z);
+    o.value = 0;
+  }
 }
 function detachPart(o, mesh) {
   mesh.getWorldPosition(_v);
@@ -910,13 +1236,7 @@ function breakStruct(o) {
   S.eaten += o.value; S.count++;
   floatText(o.K.name + ' yıkıldı! +' + o.value, o.x, 8, o.z, '#ffd166');
 }
-function swallowed(o) {
-  scene.remove(o.root); o.state = 'dead';
-  if (o.value > 0) {
-    S.eaten += o.value; S.count++;
-    if (o.value >= 5) floatText('+' + o.K.name, S.x, funnelH() * 0.7, S.z);
-  }
-}
+function swallowed(o) { scene.remove(o.root); o.state = 'dead'; }
 
 function updateObjects(dt) {
   const R = radius(), pullR = R * 1.9 + 1.5, fH = funnelH(), P = S.power;
@@ -924,13 +1244,20 @@ function updateObjects(dt) {
   for (const o of objects) {
     if (o.state === 'dead') continue;
     if (o.state === 'flying') {
-      o.ang -= (2.2 + 7 / (o.rad + 1)) * dt;
-      o.rad += (R * 0.75 - o.rad) * Math.min(1, dt * 1.6);
-      o.h += (5 + o.h * 0.8 + P * 0.05) * dt;
+      if (!o.consumed) {
+        // kendi yüksekliğinde dönmeye devam et
+        o.h += (o.hf * fH - o.h) * Math.min(1, dt * 1.8) + Math.sin(perfT * 2 + o.ph) * dt * 0.8;
+        o.rad += (PROFILE(o.hf) * R * 0.9 * o.orb - o.rad) * Math.min(1, dt * 1.6);
+      } else {
+        // en eskiler: yukarı çekilip kaybolur
+        o.rad += (R * 0.75 - o.rad) * Math.min(1, dt * 1.6);
+        o.h += (5 + o.h * 0.8 + P * 0.05) * dt;
+      }
+      o.ang -= (1.6 + 6 / (o.rad + 1)) * dt;
       const b = bendAt(clamp(o.h / fH, 0, 1));
       o.root.position.set(S.x + b.x + Math.cos(o.ang) * o.rad, o.h, S.z + b.z + Math.sin(o.ang) * o.rad);
       o.root.rotation.x += o.spin.x * dt; o.root.rotation.y += o.spin.y * dt; o.root.rotation.z += o.spin.z * dt;
-      if (o.h > fH * 0.8) { o.fade -= dt * 2.5; o.root.scale.setScalar(Math.max(0.01, o.fade)); if (o.fade <= 0) swallowed(o); }
+      if (o.consumed && o.h > fH * 0.8) { o.fade -= dt * 2.5; o.root.scale.setScalar(Math.max(0.01, o.fade)); if (o.fade <= 0) swallowed(o); }
       continue;
     }
     // idle
@@ -952,7 +1279,7 @@ function updateObjects(dt) {
       if (o.K.struct) {
         const th = o.K.resist * 0.4;
         if (P > th && d < R + size) {
-          o.hp -= (P - th) * 1.1 * dt; shake = 0.25 + (1 - o.hp / o.K.hp) * 0.25; hpObj = o;
+          o.hp -= (P - th) * 1.1 * (1 + 0.6 * S.fireK) * dt; shake = 0.25 + (1 - o.hp / o.K.hp) * 0.25; hpObj = o;
           const lost = Math.floor((1 - o.hp / o.K.hp) * o.parts.length);
           while (o.partsLost < lost && o.partsLost < o.parts.length - 1) detachPart(o, o.parts[o.partsLost++]);
           if (o.hp <= 0) { breakStruct(o); continue; }
@@ -969,6 +1296,9 @@ function updateObjects(dt) {
     if (o.K.struct) o.root.rotation.z = shake ? R_(-shake, shake) * 0.15 : 0;
     if (o.K.blades !== undefined && o.parts[0].parent === o.root) o.parts[0].rotation.z += dt * (1.2 + P * 0.04);
   }
+  orbiters = orbiters.filter(o => o.state === 'flying' && !o.consumed);
+  const cap = orbitCap();
+  while (orbiters.length > cap) orbiters.shift().consumed = true;
   if (blocked && S.toastT <= 0) toast(`${blocked.K.name} için en az EF${needEF(blocked)} olmalısın`, 1.8);
   // can çubuğu
   if (hpObj) { S.hpTarget = hpObj; S.hpT = 0.4; }
@@ -1007,7 +1337,13 @@ function update(dt) {
     S.heat = heatAt(S.x, S.z, radius() * 0.6);
     S.cold = coldAt(S.x, S.z);
     S.inst = clamp((S.heat - 0.35) / 0.55, 0, 1) * S.cold;
-    S.dP = 8 * S.inst - 0.9 - S.power * 0.016;
+    // ateş: içindeyken hızla büyür; ateş hortumu daha yavaş zayıflar. Su ateşi söndürür.
+    if (S.inFire) {
+      if (S.fireT < 1) { toast('🔥 Ateş hortumu oldun! Hızla büyüyorsun', 2.5); S.fireCount++; S.flash = 0.5; }
+      S.fireT = Math.max(S.fireT, 12);
+    } else S.fireT = Math.max(0, S.fireT - dt * (isWater(zoneAt(S.x, S.z)) ? 8 : 1));
+    S.fireK += (clamp(S.fireT / 3, 0, 1) - S.fireK) * Math.min(1, dt * 3);
+    S.dP = 8 * S.inst - (0.9 + S.power * 0.016) * (1 - 0.6 * S.fireK) + (S.inFire ? 7 : 0);
     S.power = clamp(S.power + S.dP * dt, 0, 100);
     if (S.inst > 0.55 && Math.random() < dt * 0.5) S.flash = 1;
 
@@ -1031,6 +1367,21 @@ function update(dt) {
   tShadow.position.set(S.x, 0.15, S.z); tShadow.scale.setScalar(R * 1.8);
   playerRing.position.set(S.x, 0.2, S.z); playerRing.scale.set(R * 1.5, 1, R * 1.5); playerRing.rotation.y += dt * 1.6;
   updateNpcs(dt);
+  S.inFire = updateFires(dt);
+  const fk = S.fireK;
+  funnelOuter.material.color.copy(COL.outer).lerp(COL.fOuter, fk);
+  funnelInner.material.color.copy(COL.inner).lerp(COL.fInner, fk);
+  dust.material.color.copy(COL.dust).lerp(COL.fDust, fk);
+  swirl.material.color.copy(COL.swirl).lerp(COL.fSwirl, fk);
+  embers.material.opacity = fk;
+  if (fk > 0.01) for (let i = 0; i < EMBERS; i++) {
+    const e = emberSeed[i]; e.a -= e.w * dt; e.t += e.v * dt; if (e.t > 1) e.t -= 1;
+    const r = PROFILE(e.t) * R * 0.95 * e.j, b = bendAt(e.t);
+    emberPos[i * 3] = S.x + b.x + Math.cos(e.a) * r; emberPos[i * 3 + 1] = e.t * fH * 1.05; emberPos[i * 3 + 2] = S.z + b.z + Math.sin(e.a) * r;
+  }
+  emberGeo.attributes.position.needsUpdate = true;
+  fireGlow.position.set(S.x, 0.19, S.z); fireGlow.scale.setScalar(R * 2.6); fireGlow.material.opacity = fk * (0.8 + 0.2 * Math.sin(perfT * 11));
+  fireLight.position.set(S.x, 3 + R * 0.5, S.z); fireLight.intensity = fk * (40 + 10 * Math.sin(perfT * 17));
   for (let i = 0; i < DUST; i++) {
     const s = dustSeed[i]; s.a -= s.w * dt * (1 + S.power * 0.02);
     const r = R * s.r * (1 + s.y * 0.4);
@@ -1069,36 +1420,76 @@ function loop() {
   requestAnimationFrame(loop);
 }
 
-// ---------- Başlat / bitir ----------
+// ---------- İlerleme kaydı ----------
+let progress = {};
+try { progress = JSON.parse(localStorage.getItem('hortum_progress') || '{}') || {}; } catch (e) { progress = {}; }
+function saveProgress() { try { localStorage.setItem('hortum_progress', JSON.stringify(progress)); } catch (e) {} }
+const starsOf = i => (progress[LEVELS[i].id] || {}).stars || 0;
+const unlocked = i => i === 0 || starsOf(i - 1) >= 1;
+
+// ---------- Ekranlar ----------
+function showOnly(id) { for (const o of ['intro', 'levels', 'end']) $(o).classList.toggle('hidden', o !== id); }
+function showLevels() {
+  $('levelList').innerHTML = LEVELS.map((L, i) => {
+    const ok = unlocked(i), st = starsOf(i), best = (progress[L.id] || {}).best;
+    return `<button class="lv-item" data-i="${i}" ${ok ? '' : 'disabled'}>
+      <span class="lv-icon">${ok ? L.icon : '🔒'}</span>
+      <span class="lv-main"><span class="lv-name">${i + 1}. ${L.name}</span>
+        <span class="lv-desc">${ok ? L.desc : 'Açmak için ' + LEVELS[i - 1].name + ' bölümünden 1 yıldız al.'}</span></span>
+      <span class="lv-stars">${'★'.repeat(st)}${'☆'.repeat(3 - st)}${best ? '<small>en iyi %' + Math.floor(best * 100) + '</small>' : ''}</span>
+    </button>`;
+  }).join('');
+  for (const b of $('levelList').querySelectorAll('.lv-item')) b.onclick = () => startGame(+b.dataset.i);
+  showOnly('levels');
+}
+
 function endGame(why) {
   if (S.ended) return;
   S.running = false; S.ended = true;
   const pct = S.eaten / totalValue;
-  const stars = pct >= STAR3 ? 3 : pct >= STAR2 ? 2 : pct >= GOAL ? 1 : 0;
-  let best = pct;
-  try { best = Math.max(pct, parseFloat(localStorage.getItem('hortum_best') || '0')); localStorage.setItem('hortum_best', String(best)); } catch (e) {}
-  $('endTitle').textContent = why === 'dissipated' ? (S.killedBy === 'opposite' ? '🔄 Ters hortum seni söndürdü!' : '💨 Hortum dağıldı!') : why === 'all' ? '🏆 Çiftlik tamamen yutuldu!' : stars ? '🌪️ Tebrikler!' : '⏱ Süre doldu';
+  const stars = pct >= LV.star3 ? 3 : pct >= LV.star2 ? 2 : pct >= LV.goal ? 1 : 0;
+  const nextWasOpen = levelIdx + 1 < LEVELS.length && unlocked(levelIdx + 1);
+  const p = progress[LV.id] || (progress[LV.id] = { stars: 0, best: 0 });
+  p.stars = Math.max(p.stars, stars); p.best = Math.max(p.best, pct);
+  saveProgress();
+  const hasNext = levelIdx + 1 < LEVELS.length && unlocked(levelIdx + 1);
+  $('endTitle').textContent = why === 'dissipated' ? (S.killedBy === 'opposite' ? '🔄 Ters hortum seni söndürdü!' : '💨 Hortum dağıldı!') : why === 'all' ? `🏆 ${LV.name} tamamen yutuldu!` : stars ? '🌪️ Tebrikler!' : '⏱ Süre doldu';
   $('endStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('endPct').textContent = Math.floor(pct * 100) + '%';
   $('endInfo').textContent = (why === 'dissipated' ? (S.killedBy === 'opposite' ? 'Kırmızı, ters dönen hortumlardan uzak dur. ' : 'Soğuk hava ile sıcak zemin buluşmayınca hortum güç kaybeder. ') : '') +
-    `${S.count} şey yuttun, ${S.mSame} mavi hortumla birleştin. Ulaştığın en yüksek seviye: EF${efOf(S.maxP || S.power)}. ` + (stars ? '' : `Kazanmak için %${GOAL * 100} gerekiyordu.`);
-  $('endBest').textContent = 'En iyi skorun: %' + Math.floor(best * 100);
-  $('end').classList.remove('hidden');
+    `${S.count} şey yuttun, ${S.mSame} mavi hortumla birleştin` + (S.fireCount ? `, ${S.fireCount} kez ateş hortumu oldun` : '') +
+    `. En yüksek seviye: EF${efOf(S.maxP || S.power)}. ` + (stars ? '' : `Yıldız için %${Math.round(LV.goal * 100)} gerekiyordu.`);
+  $('endBest').textContent = `${LV.name} en iyi skorun: %${Math.floor(p.best * 100)}`;
+  $('endUnlock').textContent = hasNext && !nextWasOpen ? `🔓 Yeni bölüm açıldı: ${LEVELS[levelIdx + 1].name}!` : '';
+  $('nextBtn').style.display = hasNext ? '' : 'none';
+  if (hasNext) $('nextBtn').textContent = `Sonraki Bölüm: ${LEVELS[levelIdx + 1].icon} ${LEVELS[levelIdx + 1].name}`;
+  showOnly('end');
   hpEl.style.display = 'none';
 }
-function startGame() {
-  resetState(); buildWorld(); resetNpcs();
-  S.running = true; S.maxP = S.power;
-  $('intro').classList.add('hidden'); $('end').classList.add('hidden');
-  camPos.set(S.x, 30, S.z + 25);
-  toast('Mavi gölgenin altında, sıcak tarlada büyürsün!', 3.5);
+function loadLevel(i) {
+  levelIdx = i; LV = LEVELS[i];
+  if (builtLevel !== i) { buildGround(); buildMinimapBase(); builtLevel = i; }
+  resetState(); buildWorld(); resetNpcs(); resetFires();
+  $('lvName').textContent = LV.icon + ' ' + LV.name;
+  $('goalMark').style.left = (LV.goal * 100) + '%';
 }
-$('startBtn').onclick = startGame;
-$('againBtn').onclick = startGame;
+function startGame(i = levelIdx) {
+  loadLevel(i);
+  S.running = true; S.maxP = S.power;
+  for (const o of ['intro', 'levels', 'end']) $(o).classList.add('hidden');
+  camPos.set(S.x, 30, S.z + 25);
+  toast(LV.hint, 3.5);
+}
+$('startBtn').onclick = showLevels;
+$('howBtn').onclick = () => showOnly('intro');
+$('againBtn').onclick = () => startGame(levelIdx);
+$('nextBtn').onclick = () => startGame(levelIdx + 1);
+$('menuBtn').onclick = showLevels;
 setInterval(() => { if (S.running) S.maxP = Math.max(S.maxP, S.power); }, 200);
 
-resetState(); buildWorld(); resetNpcs();
-window.hortum = { S, get objects() { return objects; }, get total() { return totalValue; }, get npcs() { return npcs; }, step: update, start: startGame,
+loadLevel(0);
+window.hortum = { S, get objects() { return objects; }, get total() { return totalValue; }, get npcs() { return npcs; }, get fires() { return fires; },
+  get orbiters() { return orbiters; }, step: update, start: startGame, levels: LEVELS,
   inst: (x, z) => clamp((heatAt(x, z) - 0.35) / 0.55, 0, 1) * coldAt(x, z) };
 loop();
 })();
