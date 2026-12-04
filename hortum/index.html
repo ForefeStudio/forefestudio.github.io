@@ -76,12 +76,26 @@
 
   .overlay {
     position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
-    background: rgba(10, 18, 28, 0.72); backdrop-filter: blur(3px); padding: 16px;
+    background: rgba(10, 18, 28, 0.72); backdrop-filter: blur(3px);
+    padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));
   }
   .overlay.hidden { display: none; }
   .card {
-    max-width: 520px; width: 100%; max-height: 100%; overflow-y: auto;
-    background: #1f3042; border-radius: 18px; padding: 22px 22px 18px; box-shadow: 0 12px 40px rgba(0,0,0,.5);
+    max-width: 520px; width: 100%; max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
+    background: #1f3042; border-radius: 18px; padding: 22px 22px 0; box-shadow: 0 12px 40px rgba(0,0,0,.5);
+  }
+  /* Başla butonu kart kaydırılsa da hep altta görünür */
+  .card .actions {
+    position: sticky; bottom: 0; margin: 0 -22px; padding: 10px 22px calc(16px + env(safe-area-inset-bottom));
+    background: linear-gradient(rgba(31,48,66,0), #1f3042 30%);
+  }
+  .card .actions button { margin-top: 0; }
+  @media (max-height: 820px), (max-width: 420px) {
+    .card { padding: 16px 16px 0; }
+    .card .actions { margin: 0 -16px; padding-left: 16px; padding-right: 16px; }
+    .card h1 { font-size: 22px; }
+    .card p, .card .formula { font-size: 13.5px; line-height: 1.45; }
+    .card .formula { padding: 8px 10px; margin: 8px 0; }
   }
   .card h1 { margin: 0 0 6px; font-size: 28px; }
   .card h2 { margin: 0 0 10px; font-size: 24px; }
@@ -138,7 +152,7 @@
     </div>
     <p>Tavuk, saman balyası gibi küçük şeyleri hemen yutarsın. <b>İnek, araba, ağaç</b> için daha güçlü olmalısın. <b>Ev, silo, ahır</b> gibi dayanıklı yapılar önce hasar alır, parçalanır, sonra yutulur.</p>
     <p class="small">Kontrol: <b>WASD / ok tuşları</b> ya da ekrana basıp <b>sürükle</b>. Sağ alttaki haritada soğuk hava (mavi) ve sıcak bölgeler (kırmızı) görünür.</p>
-    <button id="startBtn">Başla</button>
+    <div class="actions"><button id="startBtn">Başla</button></div>
   </div>
 </div>
 
@@ -149,7 +163,7 @@
     <div class="big" id="endPct">0%</div>
     <p id="endInfo"></p>
     <p class="small" id="endBest"></p>
-    <button id="againBtn">Tekrar Oyna</button>
+    <div class="actions"><button id="againBtn">Tekrar Oyna</button></div>
   </div>
 </div>
 
