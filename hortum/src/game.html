@@ -999,7 +999,7 @@ function updateSmoke(dt) {
   for (let sIdx = 0; sIdx < NPC_SLOTS; sIdx++) {
     const n = npcs[sIdx], i0 = PUFF_P + PUFF_BASE + sIdx * PUFF_NPC;
     if (!n) { pAlpha.fill(0, i0, i0 + PUFF_NPC); continue; }
-    updatePuffFunnel(i0, PUFF_NPC, n, n.x, n.z, n.R, n.fH * n.fade, n.dir * (1 + n.p * 0.02), 0.85 * n.fade, dt, n.dir > 0 ? PC.npc1 : PC.npc2, 0);
+    updatePuffFunnel(i0, PUFF_NPC, n, n.x, n.z, n.R, n.fH * n.fade, n.dir * (1 + n.p * 0.02), 0.85 * n.fade, dt, n.dir > 0 ? PC.npc1 : PC.npc2, n.fireK);
   }
   for (const k of ['position', 'pcolor', 'size', 'alpha', 'rot']) puffGeo.attributes[k].needsUpdate = true;
 }
@@ -1046,19 +1046,20 @@ function spawnNpc(dir) {
   outer.frustumCulled = inner.frustumCulled = false;
   const g = new THREE.Group(); g.add(inner, outer); scene.add(g);
   const p = R_(14, 36);
-  const n = { dir, p, x, z, vx: 0, vz: 0, heading: R_(0, 6.28), ph: R_(0, 100), life: R_(50, 85), fade: 0, dying: false,
+  const n = { dir, p, x, z, vx: 0, vz: 0, heading: R_(0, 6.28), ph: R_(0, 100), life: R_(150, 220), fade: 0, dying: false, fireT: 0, fireK: 0, inst: 0, c1: new THREE.Color(c1), c2: new THREE.Color(c2),
               R: 0, fH: 0, g, outer, inner, t1, t2, ring: makeArrowRing(c3, dir < 0), tt: 0, tx: null, tz: null, eaten: 0 };
   npcSize(n);
   npcs.push(n);
 }
-const NPC_MAX_P = 75;
+const NPC_MAX_P = 100, NPC_GROW = GROW * 0.4; // rakipler senden daha yavaş toparlanır (oyun dengesi)
+const NPC_FIRE_COL = new THREE.Color('#ff8a3a'), NPC_FIRE_COL2 = new THREE.Color('#ffcf6a');
 function npcSize(n) { n.R = 1.9 + n.p * 0.095; n.fH = 10 + n.p * 0.24; }
 const npcCanTake = (n, o) => o.K.struct ? n.p > o.K.resist * 0.4 : n.p >= o.K.resist;
-// diğer hortum bir eşyayı yutar: eşya onun etrafında dönerek yükselir, hortum büyür
+// diğer hortum bir eşyayı yutar: eşya onun etrafında dönerek yükselir (büyümeyi yutmak değil hava sağlar)
 function npcSwallow(n, o) {
   o.state = 'npc'; o.npc = n; o.ang = Math.atan2(o.z - n.z, o.x - n.x); o.rad = Math.max(0.5, Math.hypot(o.x - n.x, o.z - n.z));
   o.h = o.root.position.y; o.fade = 1; o.spin = new THREE.Vector3(R_(-3, 3), R_(-4, 4), R_(-3, 3));
-  if (o.value > 0) { S.npcEaten += o.value; n.p = Math.min(NPC_MAX_P, n.p + o.value * 0.3); npcSize(n); n.eaten++; o.value = 0; }
+  if (o.value > 0) { S.npcEaten += o.value; n.eaten++; o.value = 0; }
 }
 function npcEat(n, dt) {
   for (const o of objects) {
@@ -1076,8 +1077,28 @@ function npcEat(n, dt) {
     } else if (n.p >= o.K.resist && d < n.R * 0.9 + size * 0.3) npcSwallow(n, o);
   }
 }
-// en yakın, gücünün yettiği eşyaya yönel
+// bir noktadaki kararsızlık (oyuncuyla aynı formül): sıcak zemin × üstte soğuk hava
+function instAt(x, z, r, fire) {
+  const h = heatAt(x, z, r) + (fire ? FIRE_HEAT : 0);
+  return clamp((h - 0.35) / 0.55, 0, 3) * coldAt(x, z);
+}
+// zayıfken büyüyebileceği yeri (soğuk hava + sıcak zemin / ateş) arar; güçlüyken en yakın eşyaya yönelir
 function npcPickTarget(n) {
+  if (n.p < 28 || (n.p < 50 && n.inst < 0.15)) {
+    let bx = null, bz = null, bs = Math.max(0.15, n.inst) - 0.02;
+    const cand = [];
+    for (const f of fires) if (f.fuel > 0.15) cand.push([f.x, f.z, true]);
+    for (const b of blobs) cand.push([b.x, b.z, false]);
+    for (let i = 0; i < 24; i++) { const a = R_(0, 6.283), r = R_(5, 60); cand.push([n.x + Math.cos(a) * r, n.z + Math.sin(a) * r, false]); }
+    for (const [x, z, fire] of cand) {
+      if (Math.abs(x) > H - 10 || Math.abs(z) > H - 10) continue;
+      const d = Math.hypot(x - n.x, z - n.z);
+      if (d > 90) continue;
+      const sc = instAt(x, z, n.R * 0.6, fire) - d / 120;
+      if (sc > bs) { bs = sc; bx = x; bz = z; }
+    }
+    if (bx !== null) { n.tx = bx; n.tz = bz; return; }
+  }
   let best = null, bd = 45 * 45;
   for (const o of objects) {
     if (o.state !== 'idle' || o.kind === 'debris' || !npcCanTake(n, o)) continue;
@@ -1108,6 +1129,19 @@ function updateNpcs(dt) {
   for (const n of [...npcs]) {
     if (S.running) n.life -= dt;
     if (n.life <= 0) n.dying = true;
+    // fizik: senin hortumunla aynı kurallar — sıcak zemin × soğuk hava büyütür, yoksa söner
+    if (S.running && !n.dying && n.fade > 0.6) {
+      let inF = false;
+      for (const f of fires) if (f.fuel > 0 && Math.hypot(n.x - f.x, n.z - f.z) < f.r + n.R * 0.5) {
+        inF = true; f.fuel -= dt * 0.09; if (f.fuel <= 0) { f.fuel = 0; f.relight = R_(12, 20); }
+      }
+      if (inF) n.fireT = Math.max(n.fireT, 10); else n.fireT = Math.max(0, n.fireT - dt * (isWater(zoneAt(n.x, n.z)) ? 8 : 1));
+      n.inst = instAt(n.x, n.z, n.R * 0.6, inF);
+      n.p = clamp(n.p + (NPC_GROW * n.inst - (0.8 + n.p * 0.014)) * dt, 0, NPC_MAX_P);
+      npcSize(n);
+      if (n.p <= 2) { n.dying = true; floatText('Hortum dağıldı', n.x, 6, n.z, '#cfe3f5'); }
+    }
+    n.fireK += (clamp(n.fireT / 3, 0, 1) - n.fireK) * Math.min(1, dt * 3);
     n.fade = clamp(n.fade + (n.dying ? -dt * 0.8 : dt * 0.7), 0, 1);
     if (n.dying && n.fade <= 0) { removeNpc(n); continue; }
     const dx = S.x - n.x, dz = S.z - n.z, d = Math.hypot(dx, dz);
@@ -1132,6 +1166,7 @@ function updateNpcs(dt) {
     shapeFunnel(n.outer, 1, 2.4 * n.dir, n);
     shapeFunnel(n.inner, 0.7, 3.2 * n.dir, n);
     n.outer.material.opacity = 0.5 * n.fade; n.inner.material.opacity = 0.6 * n.fade;
+    n.outer.material.color.copy(n.c1).lerp(NPC_FIRE_COL, n.fireK * 0.85); n.inner.material.color.copy(n.c2).lerp(NPC_FIRE_COL2, n.fireK * 0.85);
     n.t1.offset.x -= n.dir * dt * (0.6 + n.p * 0.012); n.t2.offset.x -= n.dir * dt * (1.0 + n.p * 0.018);
     n.ring.position.set(n.x, 0.2, n.z); n.ring.scale.z = n.R * 1.5; n.ring.scale.x = n.R * 1.5 * (n.dir < 0 ? -1 : 1);
     n.ring.rotation.y += n.dir * dt * 1.6; n.ring.material.opacity = n.fade;
