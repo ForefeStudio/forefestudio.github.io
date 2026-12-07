@@ -1604,7 +1604,8 @@ function detachPart(o, mesh) {
   o.root.remove(mesh);
   const root = new THREE.Group(); root.position.copy(_v); root.rotation.y = o.root.rotation.y;
   mesh.position.set(0, 0, 0); root.add(mesh); scene.add(root);
-  const d = { kind: 'debris', K: { name: 'parça', resist: 0, value: 0 }, root, parts: [mesh], x: _v.x, z: _v.z, state: 'idle', value: 0 };
+  const sz = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
+  const d = { kind: 'debris', K: { name: 'parça', resist: 0, value: 0, size: Math.max(sz.x, sz.y, sz.z) / 2 }, root, parts: [mesh], x: _v.x, z: _v.z, state: 'idle', value: 0 };
   objects.push(d);
   startFly(d, Math.atan2(_v.z - S.z, _v.x - S.x), Math.hypot(_v.x - S.x, _v.z - S.z));
 }
@@ -1616,7 +1617,7 @@ function breakStruct(o) {
 }
 function swallowed(o) { scene.remove(o.root); o.state = 'dead'; }
 // Büyük eşyalar girdapta bir süre dönünce rüzgâr ve çarpışmalarla parçalanır (gerçek hortumlarda da araçlar, ağaçlar parçalanır).
-const canShatter = o => o.kind !== 'debris' && !o.K.animal && (o.K.size || 1) >= 1.4 && o.parts && o.parts.length > 0;
+const canShatter = o => !o.K.animal && (o.K.size || 1) >= 1.4 && o.parts && o.parts.length > 0;
 // parça: modelin kendi renklerinden alınmış küçük bir blok
 function makeFragment(o, at) {
   let col = null;
@@ -1629,7 +1630,7 @@ function makeFragment(o, at) {
   g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   const mesh = new THREE.Mesh(g, MAT), root = new THREE.Group();
   root.position.set(at.x + R_(-0.6, 0.6), at.y + R_(-0.6, 0.6), at.z + R_(-0.6, 0.6)); root.add(mesh); scene.add(root);
-  const d = { kind: 'debris', K: { name: 'parça', resist: 0, value: 0 }, root, parts: [mesh], x: root.position.x, z: root.position.z, state: 'idle', value: 0 };
+  const d = { kind: 'debris', K: { name: 'parça', resist: 0, value: 0, size: k * 0.8 }, root, parts: [mesh], x: root.position.x, z: root.position.z, state: 'idle', value: 0 };
   objects.push(d);
   startFly(d, Math.atan2(root.position.z - S.z, root.position.x - S.x), Math.hypot(root.position.x - S.x, root.position.z - S.z));
   d.h = root.position.y;
@@ -1640,7 +1641,7 @@ function shatter(o) {
   for (let i = 0; i < nFrag; i++) makeFragment(o, at);
   S.lastEat = lastEat; // parçalanma yeni bir şey yutmak sayılmaz
   scene.remove(o.root); o.state = 'dead';
-  floatText(o.K.name + ' parçalandı', o.root.position.x, o.root.position.y + 2, o.root.position.z, '#e0e0e0');
+  if (o.kind !== 'debris') floatText(o.K.name + ' parçalandı', o.root.position.x, o.root.position.y + 2, o.root.position.z, '#e0e0e0');
 }
 // Enkaz girdaptan dışarı savrulur: dönüş yönünde, dışarı doğru ve hortumun gittiği yöne fırlar, ilerde yere düşer.
 function throwDebris(o) {
