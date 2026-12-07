@@ -177,7 +177,7 @@
       🔥 <span class="hot">Altta sıcak zemin</span> (buğday tarlası, toprak, asfalt yol)<br>
       İkisi bir aradaysa hortum <b>büyür</b>. Göl, orman ve çimen serindir. Soğuk hava yoksa hortum <b>zayıflar</b>. Gücün biterse dağılırsın!<br>
       ❄️ Büyürken soğuk havayı <b>tüketirsin</b>: soğuk hava küçülür ve sonunda biter, rüzgâr yenisini getirir. Diğer hortumlar da tüketir!<br>
-      <span class="small">Diğer hortumlar da aynı kurallarla büyür. Büyük hortum daha çok yıkar: sen de büyüdükçe daha çok zarar verirsin. Gerekirse serin yerlerde (göl, orman) küçül.</span>
+      <span class="small">Diğer hortumlar da aynı kurallarla büyür ve <b>birbiriyle birleşir</b>: aynı yönde dönenler birleşip güçlenir (EF5'e kadar), ters yönde dönenler birbirini söndürür. Dev bir kırmızı hortumla birleşmek seni söndürebilir! Büyük hortum daha çok yıkar: sen de büyüdükçe daha çok zarar verirsin. Gerekirse serin yerlerde (göl, orman) küçül.</span>
     </div>
     <div class="formula">
       🌀 <span class="cold">Mavi hortumlar</span> seninle <b>aynı yönde</b> döner: birleşince gücü sana geçer, <b>büyürsün</b>.<br>
@@ -654,7 +654,18 @@ function instAt(x, z, r, fire) {
 }
 // zayıfken büyüyebileceği yeri (soğuk hava + sıcak zemin / ateş) arar; güçlüyken en yakın eşyaya yönelir
 function npcPickTarget(n) {
-  if (n.p < 28 || (n.p < 50 && n.inst < 0.15)) {
+  // yakında aynı yönde dönen bir hortum varsa ona yönel: birleşip büyürler
+  if (n.p >= 20) {
+    let mate = null, md = 32 * 32;
+    for (const m of npcs) {
+      if (m === n || m.dir !== n.dir || m.dying || m.fade < 0.6) continue;
+      const d2 = (m.x - n.x) ** 2 + (m.z - n.z) ** 2;
+      if (d2 < md) { md = d2; mate = m; }
+    }
+    if (mate) { n.tx = mate.x; n.tz = mate.z; return; }
+  }
+  // EF5'e (güç 85) ulaşana kadar zayıf beslendiği yerde kalmaz, daha iyi soğuk hava / ateş arar
+  if (n.p < 28 || (n.p < 85 && n.inst < 0.3)) {
     let bx = null, bz = null, bs = Math.max(0.15, n.inst) - 0.02;
     const cand = [];
     for (const f of fires) if (f.fuel > 0.15) cand.push([f.x, f.z, true]);
@@ -684,12 +695,48 @@ function removeNpc(n) {
 }
 function resetNpcs() {
   for (const n of [...npcs]) removeNpc(n);
-  npcRespawn = [];
+  npcRespawn = []; npcPairT = new Map();
   for (let i = 0; i < LV.npc.same; i++) spawnNpc(1);
   for (let i = 0; i < LV.npc.opp; i++) spawnNpc(-1);
 }
 const MERGE_T = 1.5;
+// Diğer hortumlar da birbiriyle birleşir. Aynı yönde dönenler güçlenir (EF5'e çıkabilir),
+// ters yönde dönenler birbirinin dönüşünü söndürür. Kurallar seninkiyle aynı.
+let npcPairT = new Map();
+function npcPairMerge(dt) {
+  const live = npcs.filter(n => !n.dying && n.fade >= 0.6), seen = new Map();
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+    const a = live[i], b = live[j];
+    if (a.dying || b.dying) continue;
+    const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
+    if (d >= (a.R + b.R) * 0.75) continue;
+    a.id ??= Math.random(); b.id ??= Math.random();
+    const key = a.id < b.id ? a.id + ':' + b.id : b.id + ':' + a.id;
+    const t = (npcPairT.get(key) || 0) + dt; seen.set(key, t);
+    // birbirine sarılarak yaklaşırlar
+    const k = Math.min(1, dt * 0.6); a.x += dx * k; a.z += dz * k; b.x -= dx * k; b.z -= dz * k;
+    if (t < MERGE_T) continue;
+    seen.delete(key);
+    const big = a.p >= b.p ? a : b, small = big === a ? b : a;
+    if (a.dir === b.dir) {
+      const amt = Math.round(Math.min(45, small.p * 0.6));
+      const ef0 = Math.min(5, Math.floor(big.p / EF_STEP));
+      big.p = Math.min(NPC_MAX_P, big.p + amt); big.life = Math.max(big.life, 90);
+      const ef1 = Math.min(5, Math.floor(big.p / EF_STEP));
+      floatText(ef1 > ef0 ? 'Hortumlar birleşti! EF' + ef1 : 'Hortumlar birleşti!', big.x, 8, big.z, big.dir > 0 ? '#6ec6ff' : '#ff6b5b');
+    } else {
+      big.p = Math.max(0, big.p - small.p * 0.8);
+      floatText('Ters hortumlar birbirini söndürdü', big.x, 8, big.z, '#cfe3f5');
+      if (big.p <= 2) big.dying = true;
+    }
+    for (const o of objects) if (o.state === 'npc' && o.npc === small) o.npc = big; // taşıdığı eşyalar büyüğe geçer
+    small.dying = true; small.absorbedBy = big;
+    npcSize(big);
+  }
+  npcPairT = seen;
+}
 function updateNpcs(dt) {
+  if (S.running) npcPairMerge(dt);
   S.mergingT = Math.max(0, (S.mergingT || 0) - dt);
   mergeEl.style.display = S.mergingT > 0 && S.running ? 'block' : 'none';
   for (const r of npcRespawn) r.t -= dt;
@@ -715,6 +762,7 @@ function updateNpcs(dt) {
     n.fireK += (clamp(n.fireT / 3, 0, 1) - n.fireK) * Math.min(1, dt * 3);
     n.fade = clamp(n.fade + (n.dying ? -dt * 0.8 : dt * 0.7), 0, 1);
     if (n.dying && n.fade <= 0) { removeNpc(n); continue; }
+    if (n.absorbedBy) { n.x += (n.absorbedBy.x - n.x) * Math.min(1, dt * 4); n.z += (n.absorbedBy.z - n.z) * Math.min(1, dt * 4); }
     const dx = S.x - n.x, dz = S.z - n.z, d = Math.hypot(dx, dz);
     // hareket: ters dönenler yakındaysa seni kovalar, diğerleri gezinir
     let sp = 5;
