@@ -1487,6 +1487,7 @@ function startFly(o, ang, rad) {
   o.state = 'flying'; o.ang = ang; o.rad = Math.max(0.5, rad); o.h = o.root.position.y;
   o.spin = new THREE.Vector3(R_(-3, 3), R_(-4, 4), R_(-3, 3)); o.fade = 1;
   o.consumed = false; o.hf = R_(0.08, 0.78); o.orb = R_(0.8, 1.25); o.ph = R_(0, 6.28);
+  o.age = 0; o.breakT = R_(2, 4); o.throwT = o.kind === 'debris' ? R_(1.5, 4) : 1e9;
   orbiters.push(o);
   S.lastEat = S.time;
   if (o.value > 0) {
@@ -1511,6 +1512,42 @@ function breakStruct(o) {
   floatText(o.K.name + ' yıkıldı! +' + o.value, o.x, 8, o.z, '#ffd166');
 }
 function swallowed(o) { scene.remove(o.root); o.state = 'dead'; }
+// Büyük eşyalar girdapta bir süre dönünce rüzgâr ve çarpışmalarla parçalanır (gerçek hortumlarda da araçlar, ağaçlar parçalanır).
+const canShatter = o => o.kind !== 'debris' && !o.K.animal && (o.K.size || 1) >= 1.4 && o.parts && o.parts.length > 0;
+// parça: modelin kendi renklerinden alınmış küçük bir blok
+function makeFragment(o, at) {
+  let col = null;
+  for (const m of o.parts) { const c = m.geometry && m.geometry.attributes.color; if (c) { const i = Math.floor(Math.random() * c.count); col = [c.getX(i), c.getY(i), c.getZ(i)]; break; } }
+  col = col || [0.5, 0.5, 0.5];
+  const k = (o.K.size || 1.5) * R_(0.14, 0.3);
+  const g = new THREE.BoxGeometry(k * R_(0.6, 1.6), k * R_(0.3, 0.8), k * R_(0.6, 1.4));
+  const n = g.attributes.position.count, cols = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const f = 0.85 + (i % 3) * 0.07; cols[i * 3] = col[0] * f; cols[i * 3 + 1] = col[1] * f; cols[i * 3 + 2] = col[2] * f; }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const mesh = new THREE.Mesh(g, MAT), root = new THREE.Group();
+  root.position.set(at.x + R_(-0.6, 0.6), at.y + R_(-0.6, 0.6), at.z + R_(-0.6, 0.6)); root.add(mesh); scene.add(root);
+  const d = { kind: 'debris', K: { name: 'parça', resist: 0, value: 0 }, root, parts: [mesh], x: root.position.x, z: root.position.z, state: 'idle', value: 0 };
+  objects.push(d);
+  startFly(d, Math.atan2(root.position.z - S.z, root.position.x - S.x), Math.hypot(root.position.x - S.x, root.position.z - S.z));
+  d.h = root.position.y;
+}
+function shatter(o) {
+  const at = o.root.position.clone(), lastEat = S.lastEat;
+  const nFrag = Math.round(clamp((o.K.size || 1.5) * 2.5, 4, 9));
+  for (let i = 0; i < nFrag; i++) makeFragment(o, at);
+  S.lastEat = lastEat; // parçalanma yeni bir şey yutmak sayılmaz
+  scene.remove(o.root); o.state = 'dead';
+  floatText(o.K.name + ' parçalandı', o.root.position.x, o.root.position.y + 2, o.root.position.z, '#e0e0e0');
+}
+// Enkaz girdaptan dışarı savrulur: dönüş yönünde, dışarı doğru ve hortumun gittiği yöne fırlar, ilerde yere düşer.
+function throwDebris(o) {
+  const out = o.ang, sp = 9 + S.power * 0.12;
+  o.state = 'thrown';
+  o.vx = Math.cos(out) * sp * 0.6 + Math.sin(out) * sp * 0.8 + S.vx * 1.2;
+  o.vz = Math.sin(out) * sp * 0.6 - Math.cos(out) * sp * 0.8 + S.vz * 1.2;
+  o.vy = R_(4, 9); o.h = o.root.position.y;
+  o.x = o.root.position.x; o.z = o.root.position.z;
+}
 
 function updateObjects(dt) {
   const R = radius(), pullR = R * 1.9 + 1.5, fH = funnelH(), P = S.power;
@@ -1533,7 +1570,22 @@ function updateObjects(dt) {
       if (o.fade <= 0) swallowed(o);
       continue;
     }
+    if (o.state === 'thrown') {
+      o.vy -= 18 * dt; o.x += o.vx * dt; o.z += o.vz * dt; o.h += o.vy * dt;
+      o.root.rotation.x += o.spin.x * dt; o.root.rotation.y += o.spin.y * dt; o.root.rotation.z += o.spin.z * dt;
+      if (o.h <= 0.15) { o.h = 0.15; o.state = 'ground'; o.gT = 25; }
+      o.root.position.set(o.x, o.h, o.z);
+      continue;
+    }
+    if (o.state === 'ground') {
+      o.gT -= dt;
+      if (o.gT < 2) { o.root.scale.setScalar(Math.max(0.01, o.gT / 2)); if (o.gT <= 0) swallowed(o); }
+      continue;
+    }
     if (o.state === 'flying') {
+      o.age += dt;
+      if ((o.consumed || o.age > o.breakT) && canShatter(o)) { shatter(o); continue; } // büyük eşya bütün halde kaybolmaz, önce parçalanır
+      if (!o.consumed && o.age > o.throwT) { if (Math.random() < 0.6) { throwDebris(o); continue; } o.throwT = 1e9; }
       if (!o.consumed) {
         // kendi yüksekliğinde dönmeye devam et
         o.h += (o.hf * fH - o.h) * Math.min(1, dt * 1.8) + Math.sin(perfT * 2 + o.ph) * dt * 0.8;
