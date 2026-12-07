@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"></head><body>
+<script type="module">
+import * as THREE from './three.module.min.js';
+const code = await (await fetch('models.js')).text();
+const { KINDS, kindGeos } = new Function('THREE', code + '\nreturn { KINDS, kindGeos };')(THREE);
+const VARIANTS = { shop: 6, apartment: 4, car: 7, treeRound: 6, house: 10 };
+const PPU = 16;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+const shots = [];
+for (const kind of Object.keys(KINDS)) for (let v = 0; v < (VARIANTS[kind] || 1); v++) {
+  const scene = new THREE.Scene();
+  const g = new THREE.Group(); scene.add(g);
+  for (const { geo, center } of kindGeos(kind, v)) {
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0 }));
+    m.position.copy(center); g.add(m);
+  }
+  scene.add(new THREE.HemisphereLight(0xeef6ff, 0x6b5a45, 1.2));
+  const sun = new THREE.DirectionalLight(0xfff3e0, 2.8); sun.position.set(-5, 4, -3); scene.add(sun);
+  const bb = new THREE.Box3().setFromObject(g);
+  const x0 = bb.min.x - 0.3, x1 = bb.max.x + 0.3, z0 = bb.min.z - 0.3, z1 = bb.max.z + 0.3;
+  // tam yukarıdan: ekran x = dünya x, ekran aşağı = dünya z
+  const cam = new THREE.OrthographicCamera(x0, x1, -z0, -z1, 0.1, 500);
+  cam.position.set(0, 200, 0); cam.up.set(0, 0, -1); cam.lookAt(0, 0, 0);
+  const W = Math.ceil((x1 - x0) * PPU), H = Math.ceil((z1 - z0) * PPU);
+  renderer.setSize(W, H, false); renderer.setClearColor(0, 0); renderer.render(scene, cam);
+  const c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  shots.push({ key: kind + (VARIANTS[kind] ? ':' + v : ''), c, W, H, ax: -x0 * PPU, ay: -z0 * PPU, h: +bb.max.y.toFixed(2) });
+}
+// raf (shelf) paketleme
+const AW = 2048; let x = 0, y = 0, rowH = 0;
+shots.sort((a, b) => b.H - a.H);
+for (const s of shots) { if (x + s.W + 2 > AW) { x = 0; y += rowH + 2; rowH = 0; } s.x = x; s.y = y; x += s.W + 2; rowH = Math.max(rowH, s.H); }
+const atlas = document.createElement('canvas'); atlas.width = AW; atlas.height = y + rowH;
+const ac = atlas.getContext('2d');
+const map = {};
+for (const s of shots) { ac.drawImage(s.c, s.x, s.y); map[s.key] = [s.x, s.y, s.W, s.H, +s.ax.toFixed(1), +s.ay.toFixed(1), s.h]; }
+window.result = { png: atlas.toDataURL('image/png'), webp: atlas.toDataURL('image/webp', 0.9), map, size: [atlas.width, atlas.height], ppu: PPU };
+document.body.appendChild(atlas);
+</script></body></html>

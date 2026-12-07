@@ -1,0 +1,88 @@
+"""Minik Hortumlar (hortum/minik.html) derleyicisi.
+
+Kullanım: python3 hortum/src/minik/assemble.py
+Oyun kuralları, harita, hava fiziği ve rakip hortumlar ../birlesim.html içinden alınır;
+2D çizim kodu bu klasördeki p_*.js dosyalarındadır. Nesne resimleri atlas.png/atlas.json'dadır
+(3D modellerden üstten çekilmiş; yeniden üretmek için sprites.html + spritegen.js, aynı klasöre
+three.module.min.js ve models.js kopyalanarak çalıştırılır).
+"""
+import re, os
+SP = os.path.dirname(os.path.abspath(__file__))
+src = open(os.path.join(SP, '..', 'birlesim.html'), encoding='utf-8').read()
+L = src.split('\n')
+def between(start, end):
+    i = src.index(start); j = src.index(end, i)
+    return src[i:j]
+part = lambda n: open(os.path.join(SP, n), encoding='utf-8').read()
+def rep(s, a, b, cnt=1):
+    assert s.count(a) == cnt, (s.count(a), a[:80])
+    return s.replace(a, b)
+
+head = src[:src.index('<!--THREE-->')]
+head = rep(head, '<title>Hortum: Birleşim</title>', '<title>Minik Hortumlar</title>')
+head = rep(head, '<h1>🌪️ Hortum: Birleşim</h1>', '<h1>🌪️ Minik Hortumlar</h1>')
+head = rep(head, '(yerdeki mavi gölgeler, yağan buz taneleri)', '(haritadaki kesik çizgili mavi alanlar)')
+head = rep(head, 'Hortumların altındaki oklu halkalar dönüş yönünü gösterir. Seninki sarı.', 'Girdap kollarının kıvrımı dönüş yönünü gösterir. Seninki sarı halkalı.')
+head = rep(head, '<meta name="theme-color" content="#1d2b3a">', '<meta name="theme-color" content="#6c5b9e">')
+head = rep(head, 'font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;',
+           'font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;')
+head = rep(head, 'opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap;', 'opacity: 0; transition: opacity .25s; pointer-events: none; max-width: 92vw; text-align: center;')
+head = rep(head, '--panel: rgba(16, 26, 38, 0.80);', 'rgba(16, 26, 38, 0.80);'.join(['--panel: ', '']) if False else '--panel: rgba(22, 30, 42, 0.82);')
+head = rep(head, 'background: #1d2b3a; color: #fff;', 'background: #9fd884; color: #fff;')
+
+zones = between('// ---------- Bölgeler ve sıcaklık ----------', '// ---------- Three.js temel kurulum ----------')
+build = between('function buildFarm() {', '// ---------- Hortum görseli ----------')
+npc = between('// ---------- Diğer hortumlar ----------', '// ---------- Yangınlar ----------')
+state = between('// ---------- Oyun durumu ----------', '// ---------- Girdi ----------')
+inp = between('// ---------- Girdi ----------', '// ---------- Arayüz ----------')
+ui = between('let uiT = 0;', '// ---------- Yutma / yıkma ----------')
+screens = src[src.index('// ---------- İlerleme kaydı ----------'):]
+
+# nesne türleri: 3D parçaları at, sayıları koru
+kinds = []
+for m in re.finditer(r"^  (\w+): \{ name: '([^']*)', (.*?), parts:", src, re.M):
+    props = re.sub(r',?\s*blades: \d+', '', m.group(3))
+    kinds.append(f"  {m.group(1)}: {{ name: '{m.group(2)}', {props} }},")
+world = part('p_world.js').replace('//@@KINDS@@', '\n'.join(kinds))
+
+# NPC: 3D görselleri çıkar
+npc = rep(npc, npc[npc.index('  const [c1, c2, c3] = NPC_COL[dir];'):npc.index('  const p = R_(14, 36);')], '')
+npc = rep(npc, ' c1: new THREE.Color(c1), c2: new THREE.Color(c2),', '')
+npc = rep(npc, 'g, outer, inner, t1, t2, ring: makeArrowRing(c3, dir < 0), ', 'spinA: 0, ')
+npc = re.sub(r"const NPC_FIRE_COL = .*\n", '', npc)
+npc = rep(npc, 'o.h = o.root.position.y; o.fade = 1; o.spin = new THREE.Vector3(R_(-3, 3), R_(-4, 4), R_(-3, 3));', 'o.h = 0.5; o.fade = 1; o.spin = R_(-5, 5);')
+npc = rep(npc, 'o.root.position.x = o.x + R_(-0.2, 0.2);', 'o.shake = 0.2;')
+i = npc.index('function removeNpc(n) {'); j = npc.index('function resetNpcs()')
+npc = npc[:i] + """function removeNpc(n) {
+  n.removed = true;
+  npcs = npcs.filter(o => o !== n);
+  npcRespawn.push({ dir: n.dir, t: S.running ? R_(LV.respawn[0], LV.respawn[1]) : R_(3, 8) });
+}
+""" + npc[j:]
+i = npc.index('    // görsel\n'); j = npc.index('    // birleşme\n')
+npc = npc[:i] + npc[j:]
+npc = rep(npc, "        S.flash = 0.7;\n", "        S.flash = 0.7; burst(S.x, S.z, '💖', 8, funnelH() * 0.4, radius());\n")
+npc = rep(npc, "        if (S.power <= 0) S.killedBy = 'opposite';\n", "        burst(S.x, S.z, '💨', 8, funnelH() * 0.3, radius());\n        if (S.power <= 0) S.killedBy = 'opposite';\n")
+npc = rep(npc, "if (n.p <= 2) { n.dying = true; ", "if (n.p <= 2) { n.dying = true; burst(n.x, n.z, '💨', 5, 2, n.R); ")
+
+screens = rep(screens, "if (builtLevel !== i) { buildGround(); buildMinimapBase(); builtLevel = i; }", "if (builtLevel !== i) { buildGround(); buildMinimapBase(); builtLevel = i; }\n  cam.x = LV.start.x; cam.z = LV.start.z;")
+screens = rep(screens, "camPos.set(S.x, 30, S.z + 25);", "cam.x = S.x; cam.z = S.z;")
+screens = rep(screens, "'hortum_birlesim'", "'minik_hortumlar'", 2)
+
+js = '\n'.join([
+  '<script>', '(function () {', '"use strict";',
+  'const H = 110, EF_STEP = 17, GROW = 7, FIRE_HEAT = 2.2;',
+  'function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }',
+  'let rnd = mulberry32(1913);', 'const R_ = (a, b) => a + (b - a) * rnd();', 'const clamp = (v, a, b) => Math.max(a, Math.min(b, v));',
+  'let perfT = 0;',
+  zones, world, build, part('p_canvas.js'), npc, part('p_fires.js'), state, inp, part('p_uibase.js'), ui, part('p_game.js'), screens])
+import json as _j, base64 as _b
+_a = _j.load(open(os.path.join(SP, 'atlas.json')))
+js = js.replace('/*@@ATLAS_MAP@@*/null', _j.dumps(_a['map'], separators=(',', ':'))).replace('/*@@ATLAS_PPU@@*/16', str(_a['ppu']))
+js = js.replace("/*@@ATLAS_SRC@@*/''", "'data:image/png;base64," + _b.b64encode(open(os.path.join(SP, 'atlas.png'), 'rb').read()).decode() + "'")
+out = head + js
+for bad in ['THREE', 'scene.', '.root', 'camPos']:
+    for k, line in enumerate(out.split('\n')):
+        if bad in line: print('WARN', bad, k + 1, line.strip()[:120])
+open(os.path.join(SP, '..', '..', 'minik.html'), 'w', encoding='utf-8').write(out)
+print('yazıldı', len(out) // 1024, 'KB')
