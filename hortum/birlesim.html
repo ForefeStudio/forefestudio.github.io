@@ -168,7 +168,7 @@
     <p>Bölgede birçok hortum dolaşıyor ve hepsi <b>havadan güç alıp büyüyor</b>, önüne geleni yıkıyor. Sen de bir hortumsun ama amacın farklı: <b>diğer hortumlarla birleşip onları etkisiz hale getir</b> ve bölgeye <b>olabildiğince az zarar ver!</b></p>
     <div class="formula">
       🤝 Hedef: süre bitmeden gereken sayıda hortumla birleş.<br>
-      💥 <b>Hasar</b> = senin ve diğer hortumların yıktığı her şey. Hasar sınırı aşılırsa bölüm biter.<br>
+      💥 <b>Hasar</b> = senin ve diğer hortumların yıktığı her şey. Hasar ne kadar azsa o kadar çok yıldız alırsın.<br>
       ⭐ Ne kadar az hasarla bitirirsen o kadar çok yıldız.
     </div>
     <div class="formula">
@@ -1154,6 +1154,7 @@ function resetNpcs() {
   for (let i = 0; i < LV.npc.same; i++) spawnNpc(1);
   for (let i = 0; i < LV.npc.opp; i++) spawnNpc(-1);
 }
+const DMG_LIMIT_ON = false; // hasar sınırı şimdilik kapalı: hasar yalnızca yıldızları etkiler
 const MERGE_T = 1.5;
 // Diğer hortumlar da birbiriyle birleşir. Aynı yönde dönenler güçlenir (EF5'e çıkabilir),
 // ters yönde dönenler birbirinin dönüşünü söndürür. Kurallar seninkiyle aynı.
@@ -1418,9 +1419,9 @@ function updateUI(dt) {
   const pct = (S.eaten + S.npcEaten) / totalValue;
   $('mergeTxt').textContent = (S.mSame + S.mOpp) + '/' + LV.merges;
   $('myDmg').textContent = '%' + Math.floor(S.eaten / totalValue * 100);
-  $('pct').style.color = pct > LV.dmgLimit * 0.75 ? 'var(--bad)' : '';
+  $('pct').style.color = pct > LV.d2 ? 'var(--bad)' : '';
   $('pct').textContent = Math.floor(pct * 100) + '%';
-  $('eatBar').style.width = Math.min(100, pct / LV.dmgLimit * 100) + '%';
+  $('eatBar').style.width = Math.min(100, pct * 100) + '%';
   $('powBar').style.width = S.power + '%';
   const ef = efOf(S.power);
   $('ef').textContent = 'EF' + ef;
@@ -1809,7 +1810,7 @@ function update(dt) {
     S.time -= dt;
     if (S.power <= 0) endGame('dissipated');
     else if (S.time <= 0) endGame('time');
-    else if ((S.eaten + S.npcEaten) / totalValue >= LV.dmgLimit) endGame('ruined');
+    else if (DMG_LIMIT_ON && (S.eaten + S.npcEaten) / totalValue >= LV.dmgLimit) endGame('ruined');
     else if (S.mSame + S.mOpp >= LV.merges) endGame('win');
     if (frameN++ % 60 === 0) objects = objects.filter(o => o.state !== 'dead');
   }
