@@ -176,7 +176,7 @@
       ❄️ <span class="cold">Üstte soğuk hava</span> (yerdeki mavi gölgeler, yağan buz taneleri)<br>
       🔥 <span class="hot">Altta sıcak zemin</span> (buğday tarlası, toprak, asfalt yol)<br>
       İkisi bir aradaysa hortum <b>büyür</b>. Göl, orman ve çimen serindir. Soğuk hava yoksa hortum <b>zayıflar</b>. Gücün biterse dağılırsın!<br>
-      <span class="small">Diğer hortumlar da aynı kurallarla büyür ve <b>birbiriyle birleşir</b>: aynı yönde dönenler birleşip güçlenir (EF5'e kadar), ters yönde dönenler birbirini söndürür. Dev bir kırmızı hortumla birleşmek seni söndürebilir! Büyük hortum daha çok yıkar: sen de büyüdükçe daha çok zarar verirsin. Gerekirse serin yerlerde (göl, orman) küçül.</span>
+      <span class="small">Diğer hortumlar da aynı kurallarla büyür ve <b>birbiriyle birleşir</b>: aynı yönde dönenler birleşip güçlenir (EF5'e kadar), ters yönde dönenler birbirini söndürür. Dev bir kırmızı hortumla birleşmek seni söndürebilir!<br>Haritada beliren eşyaları topla: ❄️ soğuk hava getirir, 🛡️ 10 sn hasar saymaz, 🧭 en yakın mavi hortumu gösterir, 🌧️ yakındaki kırmızıları zayıflatır. Büyük hortum daha çok yıkar: sen de büyüdükçe daha çok zarar verirsin. Gerekirse serin yerlerde (göl, orman) küçül.</span>
     </div>
     <div class="formula">
       🌀 <span class="cold">Mavi hortumlar</span> seninle <b>aynı yönde</b> döner: birleşince gücü sana geçer, <b>büyürsün</b>.<br>
@@ -1467,9 +1467,112 @@ function drawMinimap() {
     mctx.fillStyle = n.dir > 0 ? '#6ec6ff' : '#ff5d5d'; mctx.fill(); mctx.lineWidth = 1.5; mctx.strokeStyle = '#fff'; mctx.stroke();
   }
   mctx.globalAlpha = 1;
+  for (const p of pickups) { mctx.fillStyle = PU[p.type].col; mctx.strokeStyle = '#111'; mctx.lineWidth = 1.5; mctx.beginPath(); mctx.rect(w2m(p.x) - 3, w2m(p.z) - 3, 6, 6); mctx.fill(); mctx.stroke(); }
   mctx.beginPath(); mctx.arc(w2m(S.x), w2m(S.z), 4.5, 0, 7);
   mctx.fillStyle = '#ffb703'; mctx.fill(); mctx.lineWidth = 2; mctx.strokeStyle = '#1d2b3a'; mctx.stroke();
 }
+
+// ---------- Güçlendiriciler ----------
+// Haritada ara sıra beliren 4 eşya. Üstünden geçince alınır.
+const PU = {
+  cold:    { icon: '❄️', name: 'Soğuk hava', col: '#7cc8ff', t: 0 },
+  shield:  { icon: '🛡️', name: 'Kalkan', col: '#ffd166', t: 10 },
+  compass: { icon: '🧭', name: 'Pusula', col: '#6ee7b7', t: 8 },
+  rain:    { icon: '🌧️', name: 'Yağmur', col: '#a5b4fc', t: 0 },
+};
+const puTex = {};
+function puTexture(type) {
+  if (puTex[type]) return puTex[type];
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+  g.fillStyle = 'rgba(20,28,40,.8)'; g.beginPath(); g.arc(64, 64, 58, 0, 7); g.fill();
+  g.lineWidth = 8; g.strokeStyle = PU[type].col; g.stroke();
+  g.font = '64px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(PU[type].icon, 64, 70);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (puTex[type] = t);
+}
+const puRingGeo = new THREE.RingGeometry(1.6, 2.1, 32).rotateX(-Math.PI / 2);
+let pickups = [], puSpawnT = 6;
+function resetPickups() {
+  for (const p of pickups) scene.remove(p.spr, p.ring);
+  pickups = []; puSpawnT = 6; S.shieldT = 0; S.compassT = 0; compassArrow.visible = false;
+}
+function spawnPickup() {
+  const types = Object.keys(PU), type = types[Math.floor(Math.random() * types.length)];
+  let x, z, tries = 0;
+  do { const a = R_(0, 6.283), r = R_(25, 70); x = S.x + Math.cos(a) * r; z = S.z + Math.sin(a) * r; tries++; }
+  while (tries < 30 && (Math.abs(x) > H - 10 || Math.abs(z) > H - 10 || isWater(zoneAt(x, z))));
+  x = clamp(x, -H + 10, H - 10); z = clamp(z, -H + 10, H - 10);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: puTexture(type), depthWrite: false }));
+  spr.scale.set(3.2, 3.2, 1); spr.position.set(x, 3, z);
+  const ring = new THREE.Mesh(puRingGeo, new THREE.MeshBasicMaterial({ color: PU[type].col, transparent: true, opacity: 0.8, depthWrite: false }));
+  ring.position.set(x, 0.2, z);
+  scene.add(spr, ring);
+  pickups.push({ type, x, z, spr, ring, life: 45, ph: R_(0, 6) });
+}
+// pusula oku: oyuncunun yanında, en yakın mavi hortumu gösterir
+const compassArrow = (() => {
+  const sh = new THREE.Shape(); sh.moveTo(0, 1.6); sh.lineTo(1, -0.8); sh.lineTo(0, -0.3); sh.lineTo(-1, -0.8); sh.lineTo(0, 1.6);
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#6ec6ff', transparent: true, opacity: 0.95, depthWrite: false, side: THREE.DoubleSide }));
+  m.visible = false; m.renderOrder = 5; scene.add(m); return m;
+})();
+function applyPickup(p) {
+  const P = PU[p.type];
+  if (p.type === 'cold') {
+    // rüzgâr bir soğuk hava kütlesini tam üstüne getirir (en uzaktakini alır)
+    let far = blobs[0], fd = -1;
+    for (const b of blobs) { const d = Math.hypot(b.x - S.x, b.z - S.z); if (d > fd) { fd = d; far = b; } }
+    far.x = S.x; far.z = S.z; far.r = 26; far.s = 1;
+    toast('❄️ Soğuk hava kütlesi tam üstünde! Sıcak zemine git, hızla büyü', 3);
+  } else if (p.type === 'shield') {
+    S.shieldT = P.t; toast('🛡️ Kalkan: ' + P.t + ' sn boyunca yıktıkların hasar sayılmaz', 3);
+  } else if (p.type === 'compass') {
+    S.compassT = P.t; toast('🧭 Pusula: ok en yakın mavi hortumu gösteriyor', 3);
+  } else if (p.type === 'rain') {
+    // yağmurun soğuk aşağı akışı yakındaki kırmızı hortumların sıcak hava beslemesini keser
+    let k = 0;
+    for (const n of npcs) if (n.dir < 0 && !n.dying && Math.hypot(n.x - S.x, n.z - S.z) < 50) {
+      const lost = Math.round(n.p * 0.5); n.p -= lost; k++;
+      floatText('🌧️ −' + lost, n.x, 6, n.z, '#a5b4fc');
+      if (n.p <= 2) n.dying = true;
+    }
+    toast(k ? '🌧️ Yağmur ' + k + ' kırmızı hortumu zayıflattı!' : '🌧️ Yağmur yağdı ama yakında kırmızı hortum yoktu', 3);
+  }
+  floatText(P.icon + ' ' + P.name, S.x, funnelH() * 0.5, S.z, P.col);
+}
+function updatePickups(dt) {
+  puSpawnT -= dt;
+  if (puSpawnT <= 0) { puSpawnT = R_(14, 22); if (pickups.length < 3) spawnPickup(); }
+  const R = radius();
+  for (const p of [...pickups]) {
+    p.life -= dt;
+    p.spr.position.y = 3 + Math.sin(perfT * 2 + p.ph) * 0.5;
+    p.ring.rotation.y += dt;
+    const fade = clamp(p.life / 3, 0, 1); p.spr.material.opacity = fade; p.ring.material.opacity = 0.8 * fade;
+    const got = Math.hypot(p.x - S.x, p.z - S.z) < R + 1.5;
+    if (got) applyPickup(p);
+    if (got || p.life <= 0) { scene.remove(p.spr, p.ring); pickups = pickups.filter(q => q !== p); }
+  }
+  S.shieldT = Math.max(0, S.shieldT - dt); S.compassT = Math.max(0, S.compassT - dt);
+  // pusula oku
+  let tgt = null, td = 1e9;
+  if (S.compassT > 0) for (const n of npcs) if (n.dir > 0 && !n.dying) { const d = Math.hypot(n.x - S.x, n.z - S.z); if (d < td) { td = d; tgt = n; } }
+  compassArrow.visible = !!tgt;
+  if (tgt) {
+    const a = Math.atan2(tgt.z - S.z, tgt.x - S.x), r = R + 3.5;
+    compassArrow.position.set(S.x + Math.cos(a) * r, 0.6, S.z + Math.sin(a) * r);
+    compassArrow.rotation.y = -a - Math.PI / 2;
+    compassArrow.scale.setScalar(1.6 + R * 0.25);
+  }
+  // etkin güçlendiriciler
+  const act = [];
+  if (S.shieldT > 0) act.push('🛡️ Kalkan ' + Math.ceil(S.shieldT) + ' sn');
+  if (S.compassT > 0) act.push('🧭 Pusula ' + Math.ceil(S.compassT) + ' sn');
+  puEl.textContent = act.join('   ·   '); puEl.style.display = act.length ? 'block' : 'none';
+}
+const puEl = document.createElement('div');
+Object.assign(puEl.style, { position: 'fixed', top: '58px', left: '50%', transform: 'translateX(-50%)', zIndex: 2, pointerEvents: 'none', display: 'none',
+  background: 'rgba(16,26,38,.8)', color: '#fff', padding: '6px 14px', borderRadius: '14px', font: '700 14px system-ui, sans-serif' });
+document.body.appendChild(puEl);
 
 // ---------- Yutma / yıkma ----------
 // Yutulan eşyalar hortumun etrafında dönmeye devam eder; yer dolunca en eskisi yukarı çekilip kaybolur.
@@ -1483,7 +1586,7 @@ function startFly(o, ang, rad) {
   orbiters.push(o);
   S.lastEat = S.time;
   if (o.value > 0) {
-    S.eaten += o.value; S.count++;
+    if (!(S.shieldT > 0)) S.eaten += o.value; S.count++;
     if (o.value >= 5) floatText('+' + o.K.name, o.x, 3, o.z);
     o.value = 0;
   }
@@ -1500,7 +1603,7 @@ function detachPart(o, mesh) {
 function breakStruct(o) {
   for (const m of [...o.parts]) if (m.parent === o.root) detachPart(o, m);
   scene.remove(o.root); o.state = 'dead';
-  S.eaten += o.value; S.count++;
+  if (!(S.shieldT > 0)) S.eaten += o.value; S.count++;
   floatText(o.K.name + ' yıkıldı! +' + o.value, o.x, 8, o.z, '#ffd166');
 }
 function swallowed(o) { scene.remove(o.root); o.state = 'dead'; }
@@ -1693,6 +1796,7 @@ function update(dt) {
     if (S.inst > 0.55 && Math.random() < dt * 0.5) S.flash = 1;
 
     updateObjects(dt);
+    updatePickups(dt);
     S.time -= dt;
     if (S.power <= 0) endGame('dissipated');
     else if (S.time <= 0) endGame('time');
@@ -1822,7 +1926,7 @@ function endGame(why) {
 function loadLevel(i) {
   levelIdx = i; LV = LEVELS[i];
   if (builtLevel !== i) { buildGround(); buildMinimapBase(); builtLevel = i; }
-  resetState(); buildWorld(); resetNpcs(); resetFires();
+  resetState(); buildWorld(); resetNpcs(); resetFires(); resetPickups();
   $('lvName').textContent = LV.icon + ' ' + LV.name;
   $('goalMark').style.display = 'none';
 }
@@ -1841,7 +1945,7 @@ $('menuBtn').onclick = showLevels;
 setInterval(() => { if (S.running) S.maxP = Math.max(S.maxP, S.power); }, 200);
 
 loadLevel(0);
-window.hortum = { S, get objects() { return objects; }, get total() { return totalValue; }, get npcs() { return npcs; }, get fires() { return fires; },
+window.hortum = { S, get objects() { return objects; }, get total() { return totalValue; }, get npcs() { return npcs; }, get fires() { return fires; }, get pickups() { return pickups; }, spawnPickup: () => spawnPickup(),
   get orbiters() { return orbiters; }, cold: (x, z) => coldAt(x, z), step: update, start: startGame, levels: LEVELS,
   inst: (x, z) => clamp((heatAt(x, z) - 0.35) / 0.55, 0, 1) * coldAt(x, z) };
 loop();
