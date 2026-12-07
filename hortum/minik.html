@@ -1090,6 +1090,72 @@ function updateParticles(dt) {
 }
 
 // ---------- Çizim ----------
+// Hortum çizim tarzları (2D). ctx, perfT, TILT dışarıdan gelir.
+// T: { x0, y0, Rp, Hp, dir, spin, ph, kind, fireK, P, vx, fade, big }
+const TPAL = {
+  me:   ['#ffffff', '#d9e1ec', '#6f7f99', '#ffc93c'],
+  blue: ['#eaf6ff', '#a9d4fa', '#3f7fbf', '#5fb8ff'],
+  red:  ['#fff0ee', '#ffb3aa', '#c4473d', '#ff6b5b'],
+  fire: ['#fff1b8', '#ffa64d', '#c94a14', '#ff8a1e'],
+};
+function tHex(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+function tMix(a, b, k) { const A = tHex(a), B = tHex(b); return `rgb(${Math.round(A[0] + (B[0] - A[0]) * k)},${Math.round(A[1] + (B[1] - A[1]) * k)},${Math.round(A[2] + (B[2] - A[2]) * k)})`; }
+function tCol(T, i) { return T.fireK > 0.01 ? tMix(TPAL[T.kind][i], TPAL.fire[i], T.fireK * 0.9) : TPAL[T.kind][i]; }
+function tEll(c, x, y, rx, ry, fill) { c.beginPath(); c.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, 7); c.fillStyle = fill; c.fill(); }
+
+function tFace(c, T, fx, fy, fr) {
+  const er = Math.max(2.2, fr * 0.14), ex = fr * 0.36;
+  const mood = T.kind === 'red' ? 'angry' : T.P < 16 ? 'weak' : 'happy';
+  fx += Math.max(-1, Math.min(1, (T.vx || 0) / 14)) * fr * 0.15;
+  tEll(c, fx - ex * 1.5, fy + er * 1.5, er * 1.1, er * 0.7, 'rgba(255,110,140,.45)');
+  tEll(c, fx + ex * 1.5, fy + er * 1.5, er * 1.1, er * 0.7, 'rgba(255,110,140,.45)');
+  const blink = ((perfT + T.ph * 7) % 3.7) < 0.12;
+  c.strokeStyle = '#2b2236'; c.lineWidth = Math.max(1.5, er * 0.45); c.lineCap = 'round';
+  for (const sg of [-1, 1]) {
+    const x = fx + sg * ex;
+    if (blink) { c.beginPath(); c.moveTo(x - er, fy); c.lineTo(x + er, fy); c.stroke(); }
+    else { tEll(c, x, fy, er, er * 1.25, '#2b2236'); tEll(c, x + er * 0.35, fy - er * 0.45, er * 0.4, er * 0.4, '#fff'); }
+    if (mood === 'angry') { c.beginPath(); c.moveTo(x - sg * er * 1.4, fy - er * 2.3); c.lineTo(x + sg * er * 0.9, fy - er * 1.5); c.stroke(); }
+    if (mood === 'weak') { c.beginPath(); c.moveTo(x - sg * er * 1.2, fy - er * 1.6); c.lineTo(x + sg * er * 0.9, fy - er * 2.2); c.stroke(); }
+  }
+  const my = fy + er * 2.1;
+  c.beginPath();
+  if (mood === 'happy') {
+    if (T.fireK > 0.5 || T.big) { c.arc(fx, my - er * 0.3, er * 1.1, 0, Math.PI); c.closePath(); c.fillStyle = '#7a2e3a'; c.fill(); }
+    else { c.arc(fx, my - er * 0.6, er * 0.9, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke(); }
+  } else if (mood === 'angry') { c.arc(fx, my + er * 0.7, er * 0.8, 1.2 * Math.PI, 1.8 * Math.PI); c.stroke(); }
+  else { c.ellipse(fx, my, er * 0.45, er * 0.6, 0, 0, 7); c.stroke(); tEll(c, fx + ex * 1.9, fy - er * 1.2, er * 0.4, er * 0.65, 'rgba(120,190,255,.9)'); }
+}
+const tBend = (T, t) => Math.sin(perfT * 1.3 + T.ph + t * 2.6) * T.Rp * 0.3 * t;
+
+// A: Emoji gibi — üst üste kıvrılan kalın şeritler
+function tornadoA(c, T) {
+  const N = 7, lw = Math.max(2, T.Rp * 0.06);
+  const bands = [];
+  for (let i = 0; i < N; i++) {
+    const t = i / (N - 1), r = T.Rp * (0.28 + 0.95 * Math.pow(t, 1.15));
+    bands.push({ t, x: T.x0 + tBend(T, t), y: T.y0 - t * T.Hp * 0.92, r, th: T.Hp / N * 1.25 });
+  }
+  // arkadan öne: üstteki şerit en arkada
+  for (let i = N - 1; i >= 0; i--) {
+    const b = bands[i], sw = Math.sin(T.spin * 2 * T.dir + i * 1.3) * b.r * 0.12;
+    c.beginPath();
+    c.moveTo(b.x - b.r + sw, b.y - b.th * 0.3);
+    c.bezierCurveTo(b.x - b.r * 0.4, b.y - b.th * 1.05, b.x + b.r * 0.5, b.y - b.th * 0.95, b.x + b.r + sw, b.y - b.th * 0.45);
+    c.bezierCurveTo(b.x + b.r * 1.08 + sw, b.y + b.th * 0.1, b.x + b.r * 0.6, b.y + b.th * 0.55, b.x, b.y + b.th * 0.5);
+    c.bezierCurveTo(b.x - b.r * 0.6, b.y + b.th * 0.45, b.x - b.r * 1.05 + sw, b.y + b.th * 0.2, b.x - b.r + sw, b.y - b.th * 0.3);
+    const g = c.createLinearGradient(0, b.y - b.th, 0, b.y + b.th * 0.6);
+    g.addColorStop(0, tCol(T, 0)); g.addColorStop(1, tCol(T, 1));
+    c.fillStyle = g; c.fill(); c.strokeStyle = tCol(T, 2); c.lineWidth = lw; c.lineJoin = 'round'; c.stroke();
+    // parlak kıvrım
+    c.beginPath(); c.moveTo(b.x - b.r * 0.55 + sw, b.y - b.th * 0.55);
+    c.quadraticCurveTo(b.x, b.y - b.th * 0.85, b.x + b.r * 0.45 + sw, b.y - b.th * 0.6);
+    c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = lw * 1.1; c.lineCap = 'round'; c.stroke();
+  }
+  const fb = bands[2]; tFace(c, T, fb.x, fb.y - fb.th * 0.1, Math.max(fb.r, T.Rp * 0.5) * 1.05);
+}
+
+
 const PAL = {
   me:   ['#ffffff', '#dfe6ef', '#7c8aa3', '#ffc93c'],
   blue: ['#eef8ff', '#b5dcfb', '#4b8bc7', '#5fb8ff'],
@@ -1170,68 +1236,10 @@ function drawTornado(T) {
     L.push({ t, x: x0 + bendOf(T.ph, T.R, t) * s, y: y0 - t * Hp, r, rl: r * (1 + 0.07 * Math.sin(w)), rr: r * (1 + 0.07 * Math.sin(w + 1.7)) });
   }
   for (const o of T.items) if (Math.sin(o.ang) < 0) drawCarried(o, x0 + bendOf(T.ph, T.R, clamp(o.h / T.fH, 0, 1)) * s, y0, s);
-  // gövde
-  const lw = Math.max(2, s * 0.22);
-  ctx.beginPath();
-  ctx.moveTo(L[0].x - L[0].rl, L[0].y);
-  for (let i = 1; i < N; i++) ctx.lineTo(L[i].x - L[i].rl, L[i].y);
-  const top = L[N - 1];
-  ctx.ellipse(top.x, top.y, top.r, top.r * 0.32, 0, Math.PI, 0);
-  for (let i = N - 2; i >= 0; i--) ctx.lineTo(L[i].x + L[i].rr, L[i].y);
-  ctx.ellipse(L[0].x, L[0].y, L[0].r, L[0].r * 0.32, 0, 0, Math.PI);
-  ctx.closePath();
-  const gr = ctx.createLinearGradient(0, y0, 0, y0 - Hp);
-  gr.addColorStop(0, col(1)); gr.addColorStop(1, col(0));
-  ctx.fillStyle = gr; ctx.fill();
-  ctx.lineJoin = 'round'; ctx.strokeStyle = col(2); ctx.lineWidth = lw; ctx.stroke();
-  // dönen çizgiler
-  ctx.save(); ctx.clip();
-  ctx.lineCap = 'round';
-  for (let j = 0; j < 4; j++) {
-    ctx.beginPath(); let pen = false;
-    for (let i = 0; i < N; i++) {
-      const p = L[i], th = T.spin * T.dir * 1.6 + j * Math.PI / 2 + p.t * 4.5 * T.dir;
-      if (Math.cos(th) > 0.05) { const px = p.x + Math.sin(th) * p.r * 0.95, py = p.y + Math.cos(th) * p.r * 0.22; pen ? ctx.lineTo(px, py) : ctx.moveTo(px, py); pen = true; }
-      else pen = false;
-    }
-    ctx.globalAlpha = T.fade * 0.35; ctx.strokeStyle = col(2); ctx.lineWidth = Math.max(2, s * 0.28); ctx.stroke();
-    ctx.globalAlpha = T.fade * 0.8; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, s * 0.1); ctx.stroke();
-  }
+  // gövde: emoji gibi üst üste kıvrılan şeritler
+  ctx.save();
+  tornadoA(ctx, { x0, y0, Rp, Hp, dir: T.dir, spin: T.spin, ph: T.ph, kind: T.kind, fireK: k, P: T.P, vx: T.vx, fade: T.fade, big: T.big });
   ctx.restore();
-  ctx.globalAlpha = T.fade;
-  // tepede küçük bulut şapka
-  const puffs = [[-0.95, 0.05, 0.42], [-0.5, -0.22, 0.5], [0.05, -0.32, 0.55], [0.55, -0.2, 0.5], [0.98, 0.05, 0.4], [0, 0.08, 0.5]];
-  ctx.strokeStyle = col(2); ctx.lineWidth = lw * 2;
-  for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(top.x + px * top.r, top.y + py * top.r, pr * top.r, 0, 7); ctx.stroke(); }
-  ctx.fillStyle = col(0);
-  for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(top.x + px * top.r, top.y + py * top.r, pr * top.r, 0, 7); ctx.fill(); }
-  ell(top.x - top.r * 0.35, top.y - top.r * 0.35, top.r * 0.18, top.r * 0.1, 'rgba(255,255,255,.8)');
-  // yüz
-  const fi = 5, fp = L[fi], fr = fp.r, fx = fp.x + clamp((T.vx || 0) / 14, -1, 1) * fr * 0.18, fy = fp.y;
-  const er = Math.max(2.2, fr * 0.13), ex = fr * 0.34;
-  const mood = T.kind === 'red' ? 'angry' : T.P < 16 ? 'weak' : 'happy';
-  ctx.fillStyle = 'rgba(255,120,150,.45)';
-  ell(fx - ex * 1.45, fy + er * 1.5, er * 1.1, er * 0.7, 'rgba(255,120,150,.45)');
-  ell(fx + ex * 1.45, fy + er * 1.5, er * 1.1, er * 0.7, 'rgba(255,120,150,.45)');
-  const blink = ((perfT + T.ph * 7) % 3.7) < 0.12;
-  ctx.strokeStyle = '#2b2236'; ctx.fillStyle = '#2b2236'; ctx.lineWidth = Math.max(1.5, er * 0.45); ctx.lineCap = 'round';
-  for (const sgn of [-1, 1]) {
-    const exx = fx + sgn * ex;
-    if (blink) { ctx.beginPath(); ctx.moveTo(exx - er, fy); ctx.lineTo(exx + er, fy); ctx.stroke(); }
-    else {
-      ell(exx, fy, er, er * 1.25, '#2b2236');
-      ell(exx + er * 0.35, fy - er * 0.45, er * 0.38, er * 0.38, '#fff');
-    }
-    if (mood === 'angry') { ctx.beginPath(); ctx.moveTo(exx - sgn * er * 1.4, fy - er * 2.3); ctx.lineTo(exx + sgn * er * 0.9, fy - er * 1.5); ctx.stroke(); }
-    if (mood === 'weak') { ctx.beginPath(); ctx.moveTo(exx - sgn * er * 1.2, fy - er * 1.6); ctx.lineTo(exx + sgn * er * 0.9, fy - er * 2.2); ctx.stroke(); }
-  }
-  ctx.beginPath();
-  const my = fy + er * 2.1;
-  if (mood === 'happy') {
-    if (k > 0.5 || T.big) { ctx.arc(fx, my - er * 0.3, er * 1.1, 0, Math.PI); ctx.closePath(); ctx.fillStyle = '#7a2e3a'; ctx.fill(); }
-    else { ctx.arc(fx, my - er * 0.6, er * 0.9, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke(); }
-  } else if (mood === 'angry') { ctx.arc(fx, my + er * 0.7, er * 0.8, 1.2 * Math.PI, 1.8 * Math.PI); ctx.stroke(); }
-  else { ctx.ellipse(fx, my, er * 0.45, er * 0.6, 0, 0, 7); ctx.stroke(); ell(fx + ex * 1.9, fy - er * 1.2, er * 0.4, er * 0.65, 'rgba(120,190,255,.9)'); }
   // kıvılcımlar (ateş hortumu)
   if (k > 0.05) for (let i = 0; i < 16; i++) {
     const t = (perfT * 0.45 + i * 0.0625 + T.ph) % 1, a = i * 2.4 + perfT * 3 * T.dir;
