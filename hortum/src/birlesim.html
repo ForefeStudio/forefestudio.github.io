@@ -1583,7 +1583,7 @@ function startFly(o, ang, rad) {
   o.state = 'flying'; o.ang = ang; o.rad = Math.max(0.5, rad); o.h = o.root.position.y;
   o.spin = new THREE.Vector3(R_(-3, 3), R_(-4, 4), R_(-3, 3)); o.fade = 1;
   o.consumed = false; o.hf = R_(0.08, 0.78); o.orb = R_(0.8, 1.25); o.ph = R_(0, 6.28);
-  o.age = 0; o.breakT = R_(2, 4); o.throwT = o.kind === 'debris' ? R_(1.5, 4) : 1e9;
+  o.age = 0; o.breakT = (o.K.size || 1) > 2.5 ? R_(0.4, 0.9) : R_(1.2, 2.5); // büyük parçalar hemen kırılır o.throwT = o.kind === 'debris' ? R_(1.5, 4) : 1e9;
   orbiters.push(o);
   S.lastEat = S.time;
   if (o.value > 0) {
@@ -1634,7 +1634,7 @@ function shatter(o) {
   for (let i = 0; i < nFrag; i++) makeFragment(o, at);
   S.lastEat = lastEat; // parçalanma yeni bir şey yutmak sayılmaz
   scene.remove(o.root); o.state = 'dead';
-  if (o.kind !== 'debris') floatText(o.K.name + ' parçalandı', o.root.position.x, o.root.position.y + 2, o.root.position.z, '#e0e0e0');
+  if (o.kind !== 'debris' && (o.K.size || 1) >= 2.4) floatText(o.K.name + ' parçalandı', o.root.position.x, o.root.position.y + 2, o.root.position.z, '#e0e0e0');
 }
 // Enkaz girdaptan dışarı savrulur: dönüş yönünde, dışarı doğru ve hortumun gittiği yöne fırlar, ilerde yere düşer.
 function throwDebris(o) {
