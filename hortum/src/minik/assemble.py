@@ -65,6 +65,10 @@ npc = rep(npc, "        S.flash = 0.7;\n", "        S.flash = 0.7; burst(S.x, S.
 npc = rep(npc, "        if (S.power <= 0) S.killedBy = 'opposite';\n", "        burst(S.x, S.z, '💨', 8, funnelH() * 0.3, radius());\n        if (S.power <= 0) S.killedBy = 'opposite';\n")
 npc = rep(npc, "if (n.p <= 2) { n.dying = true; ", "if (n.p <= 2) { n.dying = true; burst(n.x, n.z, '💨', 5, 2, n.R); ")
 
+npc = rep(npc, "n.p = clamp(n.p + (NPC_GROW * n.inst - (0.8 + n.p * 0.014)) * dt, 0, NPC_MAX_P);",
+          "n.p = clamp(n.p + (NPC_GROW * n.inst - (0.8 + n.p * 0.014)) * dt, 0, NPC_MAX_P);\n      if (n.inst > 0) useCold(n.x, n.z, NPC_GROW * n.inst, dt);")
+zones = rep(zones, "b.r = R_(28, 38); b.s = R_(0.85, 1);", "b.r = R_(28, 38); b.s = R_(0.85, 1); b.r0 = b.r; b.s0 = b.s;")
+head = rep(head, "Gücün biterse dağılırsın!<br>", "Gücün biterse dağılırsın!<br>\n      ❄️ Büyürken soğuk havayı <b>tüketirsin</b>: soğuk hava küçülür ve sonunda biter, rüzgâr yenisini getirir. Diğer hortumlar da tüketir!<br>")
 screens = rep(screens, "if (builtLevel !== i) { buildGround(); buildMinimapBase(); builtLevel = i; }", "if (builtLevel !== i) { buildGround(); buildMinimapBase(); builtLevel = i; }\n  cam.x = LV.start.x; cam.z = LV.start.z;")
 screens = rep(screens, "camPos.set(S.x, 30, S.z + 25);", "cam.x = S.x; cam.z = S.z;")
 screens = rep(screens, "'hortum_birlesim'", "'minik_hortumlar'", 2)

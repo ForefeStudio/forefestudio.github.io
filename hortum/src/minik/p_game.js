@@ -278,6 +278,24 @@ function render() {
   ctx.globalAlpha = 1;
 }
 
+// ---------- Soğuk havanın tükenmesi ----------
+// Büyüyen hortum (aslında onu besleyen fırtına) kararsızlığı harcar: yükselen sıcak hava üstteki
+// soğuk havayı ısıtır, alt-üst sıcaklık farkı azalır. Bu yüzden beslendiği soğuk hava küçülür ve sonunda biter.
+const COLD_USE = 0.018;
+function useCold(x, z, gain, dt) {
+  let best = null, bc = 0;
+  for (const b of blobs) {
+    const d2 = ((x - b.x) ** 2 + (z - b.z) ** 2) / (b.r * b.r);
+    if (d2 < 1 && (1 - d2) * b.s > bc) { bc = (1 - d2) * b.s; best = b; }
+  }
+  if (!best) return false;
+  if (best.s0 === undefined) { best.s0 = best.s; best.r0 = best.r; }
+  best.s -= gain * dt * COLD_USE;
+  best.r = best.r0 * (0.45 + 0.55 * clamp(best.s / best.s0, 0, 1));
+  if (best.s < 0.15) { best.x = 1e4; return true; }   // bitti: rüzgâr kenardan yenisini getirir
+  return false;
+}
+
 // ---------- Döngü ----------
 function update(dt) {
   perfT += dt;
@@ -313,6 +331,7 @@ function update(dt) {
     } else S.fireT = Math.max(0, S.fireT - dt * (isWater(zoneAt(S.x, S.z)) ? 8 : 1));
     S.fireK += (clamp(S.fireT / 3, 0, 1) - S.fireK) * Math.min(1, dt * 3);
     S.dP = GROW * S.inst - (0.8 + S.power * 0.014);
+    if (S.inst > 0 && useCold(S.x, S.z, GROW * S.inst, dt)) toast('❄️ Bu soğuk hava tükendi! Rüzgâr yenisini getirecek', 2.5);
     S.power = clamp(S.power + S.dP * dt, 0, 100);
     if (S.inst > 0.55 && Math.random() < dt * 0.5) S.flash = 1;
 
