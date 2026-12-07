@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""hortum/src/game.html + Three.js -> tek dosyalık hortum/index.html
+"""hortum/src/*.html + Three.js -> tek dosyalık oyunlar
+
+src/game.html -> index.html (yutma modu), src/birlesim.html -> birlesim.html (birleşme modu)
 
 Kullanım: python3 hortum/build.py
 Three.js ES modülü, global window.THREE tanımlayan sıradan bir betiğe çevrilip
@@ -19,8 +21,9 @@ for item in exports.split(','):
 lib = '(function(){' + body + '\nwindow.THREE={' + ','.join(pairs) + '};})();'
 assert '</script' not in lib
 
-page = open(os.path.join(here, 'src', 'game.html'), encoding='utf-8').read()
-assert page.count('<!--THREE-->') == 1
-out = page.replace('<!--THREE-->', '<script>\n' + lib + '\n</script>')
-open(os.path.join(here, 'index.html'), 'w', encoding='utf-8').write(out)
-print('hortum/index.html yazıldı:', len(out) // 1024, 'KB')
+for src, dst in [('game.html', 'index.html'), ('birlesim.html', 'birlesim.html')]:
+    page = open(os.path.join(here, 'src', src), encoding='utf-8').read()
+    assert page.count('<!--THREE-->') == 1
+    out = page.replace('<!--THREE-->', '<script>\n' + lib + '\n</script>')
+    open(os.path.join(here, dst), 'w', encoding='utf-8').write(out)
+    print('hortum/' + dst, 'yazıldı:', len(out) // 1024, 'KB')
