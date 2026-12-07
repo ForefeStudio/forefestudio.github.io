@@ -176,7 +176,7 @@ function drawTornado(T) {
     const k = 1 - clamp(o.h / T.fH, 0, 1) * 0.55;
     drawSprite(o.key, x + Math.cos(o.ang) * o.rad * s, y + Math.sin(o.ang) * o.rad * s, o.rot, Math.min(0.9, 2.2 / Math.max(1, o.K.size)) * k, T.fade * clamp(o.fade * 1.5, 0, 1) * 0.95, 0);
   }
-  symSatellite(ctx, x, y, Rp, T.spin * 1.2, T.dir, kind);
+  symSatellite(ctx, x, y, Rp, T.spin * 0.45, T.dir, kind);  // uydu görüntüsü gibi ağır döner
   // senin hortumunu ayırt etmek için ince sarı halka
   if (T.kind === 'me') {
     ctx.globalAlpha = T.fade * 0.75; ctx.beginPath(); ctx.arc(x, y, Rp * 1.3, 0, 7);
