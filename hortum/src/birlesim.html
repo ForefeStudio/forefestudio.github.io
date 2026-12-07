@@ -165,11 +165,10 @@
 <div id="intro" class="overlay">
   <div class="card">
     <h1>🌪️ Hortum: Birleşim</h1>
-    <p>Bölgede birçok hortum dolaşıyor ve hepsi <b>havadan güç alıp büyüyor</b>, önüne geleni yıkıyor. Sen de bir hortumsun ama amacın farklı: <b>diğer hortumlarla birleşip onları etkisiz hale getir</b> ve bölgeye <b>olabildiğince az zarar ver!</b></p>
+    <p>Büyük fırtına yüzünden bölge <b>boşaltıldı</b>, kimse kalmadı. Şimdi ortalıkta birçok hortum dolaşıyor ve hepsi <b>havadan güç alıp büyüyor</b>. Sen de bir hortumsun ve amacın <b>diğer hortumları yenmek</b>: aynı yönde dönenleri kendine kat, ters yönde dönenleri söndür!</p>
     <div class="formula">
-      🤝 Hedef: süre bitmeden gereken sayıda hortumla birleş.<br>
-      💥 <b>Hasar</b> = senin ve diğer hortumların yıktığı her şey. Hasar ne kadar azsa o kadar çok yıldız alırsın.<br>
-      ⭐ Ne kadar az hasarla bitirirsen o kadar çok yıldız.
+      🤝 Hedef: süre bitmeden gereken sayıda hortumu yen (birleş ya da söndür).<br>
+      💥 <b>Hasar</b> = senin ve diğer hortumların yıktığı her şey. Oyunu bitirmez, ama ne kadar az hasarla kazanırsan o kadar çok yıldız alırsın.
     </div>
     <div class="formula">
       Büyümek için <b>kararsız hava</b> lazım:<br>
@@ -311,7 +310,7 @@ const LEVELS = [
   { id: 'town', name: 'Kasaba', icon: '🏘️', desc: 'Sıcak caddeler, hızla büyüyen hortumlar. 12 hortumla birleş.',
     limit: 300, merges: 12, respawn: [16, 24], dmgLimit: 0.40, d2: 0.25, d3: 0.15, start: { x: 25, z: -50, power: 30 }, npc: { same: 2, opp: 3 },
     zoneAt: townZone, waters: [TOWN_POND], build: () => buildTown(),
-    hint: 'Kasabada yıkılacak çok şey var: hortumları çabuk yakala!',
+    hint: 'Kasaba boşaltıldı. Hortumları bul ve yen!',
     blobs: [{ x: 25, z: -50, r: 36, s: 1.0 }, { x: -60, z: -60, r: 32, s: 0.95 }, { x: 50, z: 40, r: 32, s: 0.95 },
             { x: -70, z: 50, r: 32, s: 0.9 }, { x: 0, z: 85, r: 28, s: 0.85 }, { x: 85, z: 0, r: 30, s: 0.9 }],
     fires: [{ x: 50, z: -75, r: 5 }, { x: 62, z: 50, r: 6 }, { x: -50, z: -50, r: 5 }],
