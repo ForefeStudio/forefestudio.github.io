@@ -126,45 +126,61 @@ function drawSprite(key, x, y, rot, scale, alpha, shadowH) {
 }
 const heightOf = o => (ATLAS[o.key] || [0, 0, 0, 0, 0, 0, 1])[6];
 
-// sembolik hortum: hava durumu haritasındaki kasırga işareti gibi dönen kollar
-const TCOL = {
-  me:   { arm: '#ffffff', edge: '#3d3550', fill: 'rgba(255,255,255,.16)', ring: '#ffc93c' },
-  blue: { arm: '#8fd0ff', edge: '#1f4f7a', fill: 'rgba(110,190,255,.18)', ring: '#5fb8ff' },
-  red:  { arm: '#ff9a8f', edge: '#7a2620', fill: 'rgba(255,110,95,.18)', ring: '#ff6b5b' },
-  fire: { arm: '#ffd36b', edge: '#8a2c08', fill: 'rgba(255,140,40,.24)', ring: '#ff8a1e' },
+// Üstten görünen hortum tasarımları. Hepsi hafif: dokular bir kez üretilir, her karede döndürülerek çizilir.
+const TINT = {
+  me:   { base: [236, 238, 242], dark: [70, 74, 86],  acc: '#ffc93c' },
+  blue: { base: [170, 210, 245], dark: [30, 70, 120], acc: '#5fb8ff' },
+  red:  { base: [245, 180, 170], dark: [120, 35, 30], acc: '#ff6b5b' },
+  fire: { base: [255, 178, 96],  dark: [140, 45, 10], acc: '#ff8a1e' },
 };
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const _tex = new Map();
+function texOnce(key, size, fn) {
+  if (_tex.has(key)) return _tex.get(key);
+  const c = document.createElement('canvas'); c.width = c.height = size; fn(c.getContext('2d'), size); _tex.set(key, c); return c;
+}
+function rnd1(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+function drawRot(c, tex, x, y, r, a, alpha = 1) {
+  c.save(); c.globalAlpha *= alpha; c.translate(x, y); c.rotate(a); c.drawImage(tex, -r, -r, r * 2, r * 2); c.restore();
+}
+
+// 1) Uydu görüntüsü: kasırga fotoğrafı gibi beyaz bulut sarmalı, ortada göz
+function symSatellite(c, x, y, R, spin, dir, kind) {
+  const T = TINT[kind];
+  const tex = texOnce('sat' + kind + dir, 256, (g, S) => {
+    const h = S / 2;
+    g.filter = 'blur(3px)';
+    for (let i = 0; i < 900; i++) {
+      const t = rnd1(i), arm = i % 3, r = h * (0.12 + 0.86 * Math.pow(t, 0.8));
+      const a = arm * 2.094 + dir * t * 4.2 + (rnd1(i + 7) - 0.5) * 0.5;
+      const pr = h * (0.05 + 0.1 * (1 - t)) * (0.6 + rnd1(i + 3));
+      const al = 0.18 * (1 - t * 0.7);
+      g.fillStyle = rgba(T.base, al); g.beginPath(); g.arc(h + Math.cos(a) * r, h + Math.sin(a) * r, pr, 0, 7); g.fill();
+    }
+    g.filter = 'none';
+    const eye = g.createRadialGradient(h, h, 0, h, h, h * 0.16);
+    eye.addColorStop(0, rgba(T.dark, 0.55)); eye.addColorStop(1, rgba(T.dark, 0));
+    g.fillStyle = eye; g.fillRect(0, 0, S, S);
+  });
+  drawRot(c, tex, x, y, R * 1.25, -dir * spin);
+}
+
+// üstten hortum: uydudan görülen kasırga gibi beyaz bulut sarmalı
 function drawTornado(T) {
   const s = cam.s, x = sx(T.x), y = sy(T.z), Rp = T.R * s * 1.35;
   if (x < -Rp * 2 || x > W + Rp * 2 || y < -Rp * 2 || y > HH + Rp * 2) return;
-  const C = T.fireK > 0.5 ? TCOL.fire : TCOL[T.kind];
+  const kind = T.fireK > 0.5 ? 'fire' : T.kind;
   ctx.save(); ctx.globalAlpha = T.fade;
-  // gövde: yarı saydam disk
-  circle(x, y, Rp, C.fill);
-  // taşıdığı eşyalar, girdabın içinde dönerek
+  // taşıdığı eşyalar bulutun altında dönüyor
   for (const o of T.items) {
     const k = 1 - clamp(o.h / T.fH, 0, 1) * 0.55;
     drawSprite(o.key, x + Math.cos(o.ang) * o.rad * s, y + Math.sin(o.ang) * o.rad * s, o.rot, Math.min(0.9, 2.2 / Math.max(1, o.K.size)) * k, T.fade * clamp(o.fade * 1.5, 0, 1) * 0.95, 0);
   }
-  // spiral kollar
-  const a0 = -T.dir * T.spin * 1.4, arms = 3;
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (const pass of [0, 1]) {
-    for (let j = 0; j < arms; j++) {
-      ctx.beginPath();
-      for (let i = 0; i <= 14; i++) {
-        const t = i / 14, r = Rp * (0.16 + 0.84 * t), a = a0 + j * Math.PI * 2 / arms - T.dir * t * 2.3;
-        const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
-        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-      }
-      ctx.strokeStyle = pass ? C.arm : C.edge; ctx.lineWidth = Math.max(pass ? 2.5 : 5, Rp * (pass ? 0.13 : 0.2)); ctx.stroke();
-    }
-  }
-  // göz
-  circle(x, y, Rp * 0.17, C.edge); circle(x, y, Rp * 0.1, C.arm);
-  // senin hortumunun etrafında sarı kesik halka
+  symSatellite(ctx, x, y, Rp, T.spin * 1.2, T.dir, kind);
+  // senin hortumunu ayırt etmek için ince sarı halka
   if (T.kind === 'me') {
-    ctx.setLineDash([Rp * 0.22, Rp * 0.16]); ctx.lineDashOffset = -T.spin * Rp * 0.3;
-    ctx.beginPath(); ctx.arc(x, y, Rp * 1.12, 0, 7); ctx.strokeStyle = C.ring; ctx.lineWidth = Math.max(2, Rp * 0.06); ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalAlpha = T.fade * 0.75; ctx.beginPath(); ctx.arc(x, y, Rp * 1.3, 0, 7);
+    ctx.strokeStyle = '#ffc93c'; ctx.lineWidth = Math.max(1.5, Rp * 0.025); ctx.stroke(); ctx.globalAlpha = T.fade;
   }
   // ateş hortumu kıvılcımları
   if (T.fireK > 0.05) for (let i = 0; i < 10; i++) {
