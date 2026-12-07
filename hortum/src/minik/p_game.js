@@ -169,7 +169,7 @@ function symSatellite(c, x, y, R, spin, dir, kind) {
 function drawTornado(T) {
   const s = cam.s, x = sx(T.x), y = sy(T.z), Rp = T.R * s * 1.35;
   if (x < -Rp * 2 || x > W + Rp * 2 || y < -Rp * 2 || y > HH + Rp * 2) return;
-  const kind = T.fireK > 0.5 ? 'fire' : T.kind;
+  const kind = T.kind;  // ateşteyken de kendi rengi kalsın, ateşle karışmasın (kıvılcımlar ateş hortumunu gösterir)
   ctx.save(); ctx.globalAlpha = T.fade;
   // taşıdığı eşyalar bulutun altında dönüyor
   for (const o of T.items) {
@@ -177,11 +177,6 @@ function drawTornado(T) {
     drawSprite(o.key, x + Math.cos(o.ang) * o.rad * s, y + Math.sin(o.ang) * o.rad * s, o.rot, Math.min(0.9, 2.2 / Math.max(1, o.K.size)) * k, T.fade * clamp(o.fade * 1.5, 0, 1) * 0.95, 0);
   }
   symSatellite(ctx, x, y, Rp, T.spin * 0.45, T.dir, kind);  // uydu görüntüsü gibi ağır döner
-  // senin hortumunu ayırt etmek için ince sarı halka
-  if (T.kind === 'me') {
-    ctx.globalAlpha = T.fade * 0.75; ctx.beginPath(); ctx.arc(x, y, Rp * 1.3, 0, 7);
-    ctx.strokeStyle = '#ffc93c'; ctx.lineWidth = Math.max(1.5, Rp * 0.025); ctx.stroke(); ctx.globalAlpha = T.fade;
-  }
   // ateş hortumu kıvılcımları
   if (T.fireK > 0.05) for (let i = 0; i < 10; i++) {
     const t = (perfT * 0.6 + i * 0.1) % 1, a = i * 2.4 + perfT * 2 * T.dir;

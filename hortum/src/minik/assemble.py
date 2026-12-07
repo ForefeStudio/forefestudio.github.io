@@ -22,7 +22,7 @@ head = src[:src.index('<!--THREE-->')]
 head = rep(head, '<title>Hortum: Birleşim</title>', '<title>Minik Hortumlar</title>')
 head = rep(head, '<h1>🌪️ Hortum: Birleşim</h1>', '<h1>🌪️ Minik Hortumlar</h1>')
 head = rep(head, '(yerdeki mavi gölgeler, yağan buz taneleri)', '(haritadaki kesik çizgili mavi alanlar)')
-head = rep(head, 'Hortumların altındaki oklu halkalar dönüş yönünü gösterir. Seninki sarı.', 'Girdap kollarının kıvrımı dönüş yönünü gösterir. Seninki sarı halkalı.')
+head = rep(head, 'Hortumların altındaki oklu halkalar dönüş yönünü gösterir. Seninki sarı.', 'Girdap kollarının kıvrımı dönüş yönünü gösterir. Seninki beyaz, mini haritada siyah halkalı beyaz nokta.')
 head = rep(head, '<meta name="theme-color" content="#1d2b3a">', '<meta name="theme-color" content="#6c5b9e">')
 head = rep(head, 'font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;',
            'font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;')
@@ -37,6 +37,17 @@ state = between('// ---------- Oyun durumu ----------', '// ---------- Girdi ---
 inp = between('// ---------- Girdi ----------', '// ---------- Arayüz ----------')
 ui = between('let uiT = 0;', '// ---------- Yutma / yıkma ----------')
 screens = src[src.index('// ---------- İlerleme kaydı ----------'):]
+
+# mini harita: ateş = küçük alev şekli, sen = koyu halkalı beyaz daire (ikisi karışmasın)
+ui = rep(ui, """    mctx.beginPath(); mctx.arc(w2m(f.x), w2m(f.z), 3.5, 0, 7);
+    mctx.fillStyle = '#ff8a1e'; mctx.fill(); mctx.lineWidth = 1.5; mctx.strokeStyle = '#ffe08a'; mctx.stroke();""",
+"""    const fx = w2m(f.x), fz = w2m(f.z);
+    mctx.beginPath(); mctx.moveTo(fx, fz - 6); mctx.quadraticCurveTo(fx + 5, fz, fx + 3, fz + 3); mctx.quadraticCurveTo(fx, fz + 5, fx - 3, fz + 3); mctx.quadraticCurveTo(fx - 5, fz, fx, fz - 6);
+    mctx.fillStyle = '#ffd23f'; mctx.fill(); mctx.lineWidth = 1.5; mctx.strokeStyle = '#5a1200'; mctx.stroke();""")
+ui = rep(ui, """  mctx.beginPath(); mctx.arc(w2m(S.x), w2m(S.z), 4.5, 0, 7);
+  mctx.fillStyle = '#ffb703'; mctx.fill(); mctx.lineWidth = 2; mctx.strokeStyle = '#1d2b3a'; mctx.stroke();""",
+"""  mctx.beginPath(); mctx.arc(w2m(S.x), w2m(S.z), 7, 0, 7); mctx.lineWidth = 2.5; mctx.strokeStyle = '#111'; mctx.stroke();
+  mctx.beginPath(); mctx.arc(w2m(S.x), w2m(S.z), 4.5, 0, 7); mctx.fillStyle = '#fff'; mctx.fill(); mctx.lineWidth = 1.5; mctx.stroke();""")
 
 # nesne türleri: 3D parçaları at, sayıları koru
 kinds = []
