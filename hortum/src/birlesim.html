@@ -1493,7 +1493,7 @@ const puRingGeo = new THREE.RingGeometry(1.6, 2.1, 32).rotateX(-Math.PI / 2);
 let pickups = [], puSpawnT = 6;
 function resetPickups() {
   for (const p of pickups) scene.remove(p.spr, p.ring);
-  pickups = []; puSpawnT = 6; S.shieldT = 0; S.compassT = 0; compassArrow.visible = false;
+  pickups = []; puSpawnT = 6; landedList = []; S.shieldT = 0; S.compassT = 0; compassArrow.visible = false;
 }
 function spawnPickup() {
   const types = Object.keys(PU), type = types[Math.floor(Math.random() * types.length)];
@@ -1636,11 +1636,13 @@ function shatter(o) {
   if (o.kind !== 'debris' && (o.K.size || 1) >= 2.4) floatText(o.K.name + ' parçalandı', o.root.position.x, o.root.position.y + 2, o.root.position.z, '#e0e0e0');
 }
 // Enkaz girdaptan dışarı savrulur: dönüş yönünde, dışarı doğru ve hortumun gittiği yöne fırlar, ilerde yere düşer.
-function throwDebris(o) {
-  const out = o.ang, sp = 9 + S.power * 0.12;
-  o.state = 'thrown';
-  o.vx = Math.cos(out) * sp * 0.6 + Math.sin(out) * sp * 0.8 + S.vx * 1.2;
-  o.vz = Math.sin(out) * sp * 0.6 - Math.cos(out) * sp * 0.8 + S.vz * 1.2;
+const LANDED_MAX = 350; let landedList = [];
+function throwDebris(o, w) {
+  // w: fırlatan hortum (yoksa sen)
+  const out = o.ang, sp = 9 + (w ? w.p : S.power) * 0.12, dir = w ? w.dir : 1;
+  o.state = 'thrown'; o.npc = null;
+  o.vx = Math.cos(out) * sp * 0.6 + dir * Math.sin(out) * sp * 0.8 + (w ? w.vx : S.vx) * 1.2;
+  o.vz = Math.sin(out) * sp * 0.6 - dir * Math.cos(out) * sp * 0.8 + (w ? w.vz : S.vz) * 1.2;
   o.vy = R_(4, 9); o.h = o.root.position.y;
   o.x = o.root.position.x; o.z = o.root.position.z;
 }
@@ -1652,12 +1654,12 @@ function updateObjects(dt) {
     if (o.state === 'dead') continue;
     if (o.state === 'npc') {
       const n = o.npc;
-      if (n.removed) { o.fade -= dt * 2; o.h += dt * 6; }
+      if (n.removed) { o.ang = Math.atan2(o.root.position.z - n.z, o.root.position.x - n.x); throwDebris(o, n); continue; }
       else {
         o.ang -= n.dir * (1.8 + 6 / (o.rad + 1)) * dt;
         o.rad += (n.R * 0.8 - o.rad) * Math.min(1, dt * 1.5);
         o.h += (4 + o.h * 0.6) * dt;
-        if (o.h > n.fH * 0.75) o.fade -= dt * 2;
+        if (o.h > n.fH * 0.75) { throwDebris(o, n); continue; }
       }
       const cx = n.removed ? o.root.position.x : n.x + Math.cos(o.ang) * o.rad, cz = n.removed ? o.root.position.z : n.z + Math.sin(o.ang) * o.rad;
       o.root.position.set(cx, o.h, cz);
@@ -1669,7 +1671,11 @@ function updateObjects(dt) {
     if (o.state === 'thrown') {
       o.vy -= 18 * dt; o.x += o.vx * dt; o.z += o.vz * dt; o.h += o.vy * dt;
       o.root.rotation.x += o.spin.x * dt; o.root.rotation.y += o.spin.y * dt; o.root.rotation.z += o.spin.z * dt;
-      if (o.h <= 0.15) { o.h = 0.15; o.state = 'idle'; o.landed = true; o.gT = 40; o.root.rotation.x = o.root.rotation.z = 0; }
+      if (o.h <= 0.15) {
+        o.h = 0.15; o.state = 'idle'; o.landed = true; o.gT = Infinity; o.root.rotation.x = o.root.rotation.z = 0;
+        landedList.push(o); landedList = landedList.filter(q => q.landed && q.state === 'idle');
+        if (landedList.length > LANDED_MAX) landedList.shift().gT = 2; // performans için yalnızca çok birikince
+      }
       o.root.position.set(o.x, o.h, o.z);
       continue;
     }
@@ -1679,6 +1685,7 @@ function updateObjects(dt) {
       continue;
     }
     if (o.state === 'flying') {
+      if (o.consumed) { throwDebris(o); continue; } // taşıyamadığını dışarı savurur, yok olmaz
       o.age += dt;
       if (o.kind === 'debris' && !o.consumed && (o.K.size || 0) > 1.1) {
         const f = 1 - 0.09 * dt; o.baseS *= f; o.K.size *= f; o.root.scale.setScalar(o.baseS);
