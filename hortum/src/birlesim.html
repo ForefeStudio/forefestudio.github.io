@@ -1581,7 +1581,7 @@ function startFly(o, ang, rad) {
   o.state = 'flying'; o.ang = ang; o.rad = Math.max(0.5, rad); o.h = o.root.position.y;
   o.spin = new THREE.Vector3(R_(-3, 3), R_(-4, 4), R_(-3, 3)); o.fade = 1;
   o.consumed = false; o.hf = R_(0.08, 0.78); o.orb = R_(0.8, 1.25); o.ph = R_(0, 6.28);
-  o.age = 0; o.breakT = R_(1.2, 2.2); o.throwT = o.kind === 'debris' ? R_(1.5, 4) : 1e9;
+  o.age = 0; o.breakT = R_(1.6, 2.6); o.baseS = 1; o.throwT = o.kind === 'debris' ? R_(1.5, 4) : 1e9;
   orbiters.push(o);
   S.lastEat = S.time;
   if (o.value > 0) {
@@ -1610,12 +1610,12 @@ function swallowed(o) { scene.remove(o.root); o.state = 'dead'; }
 // Büyük eşyalar girdapta bir süre dönünce rüzgâr ve çarpışmalarla parçalanır (gerçek hortumlarda da araçlar, ağaçlar parçalanır).
 const canShatter = o => !o.K.animal && (o.K.size || 1) >= (o.kind === 'debris' ? 0.9 : 1.4) && o.parts && o.parts.length > 0;
 // parça: modelin kendi renklerinden alınmış küçük bir blok
-function makeFragment(o, at) {
+function makeFragment(o, at, hsFix) {
   let col = null;
   for (const m of o.parts) { const c = m.geometry && m.geometry.attributes.color; if (c) { const i = Math.floor(Math.random() * c.count); col = [c.getX(i), c.getY(i), c.getZ(i)]; break; } }
   col = col || [0.5, 0.5, 0.5];
   // her kırılmada parça yaklaşık yarı boyuna iner: büyükten küçüğe adım adım
-  const hs = (o.K.size || 1.5) * R_(0.45, 0.62), k = hs * 2;
+  const hs = hsFix || (o.K.size || 1.5) * R_(0.6, 0.75), k = hs * 2;
   const g = new THREE.BoxGeometry(k * R_(0.7, 1), k * R_(0.3, 0.6), k * R_(0.6, 1));
   const n = g.attributes.position.count, cols = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const f = 0.85 + (i % 3) * 0.07; cols[i * 3] = col[0] * f; cols[i * 3 + 1] = col[1] * f; cols[i * 3 + 2] = col[2] * f; }
@@ -1629,7 +1629,7 @@ function makeFragment(o, at) {
 }
 function shatter(o) {
   const at = o.root.position.clone(), lastEat = S.lastEat;
-  const nFrag = (o.K.size || 1.5) > 3 ? 3 : 2 + (Math.random() < 0.5 ? 1 : 0);
+  const nFrag = 2;
   for (let i = 0; i < nFrag; i++) makeFragment(o, at);
   S.lastEat = lastEat; // parçalanma yeni bir şey yutmak sayılmaz
   scene.remove(o.root); o.state = 'dead';
@@ -1675,11 +1675,16 @@ function updateObjects(dt) {
     }
     if (o.state === 'ground') {
       o.gT -= dt;
-      if (o.gT < 2) { o.root.scale.setScalar(Math.max(0.01, o.gT / 2)); if (o.gT <= 0) swallowed(o); }
+      if (o.gT < 2) { o.root.scale.setScalar(Math.max(0.01, o.gT / 2) * (o.baseS || 1)); if (o.gT <= 0) swallowed(o); }
       continue;
     }
     if (o.state === 'flying') {
       o.age += dt;
+      if (o.kind === 'debris' && !o.consumed && (o.K.size || 0) > 0.9) {
+        const f = 1 - 0.09 * dt; o.baseS *= f; o.K.size *= f; o.root.scale.setScalar(o.baseS);
+        o.chipT = (o.chipT ?? R_(0.2, 0.5)) - dt;
+        if (o.chipT <= 0) { o.chipT = R_(0.45, 0.8); const l = S.lastEat; makeFragment(o, o.root.position, R_(0.15, 0.3)); S.lastEat = l; }
+      }
       if (o.age > o.breakT && canShatter(o)) { shatter(o); continue; } // büyük eşya bütün halde kaybolmaz, önce parçalanır
       if (!o.consumed && o.age > o.throwT && (o.K.size || 1) < 1.2) { if (Math.random() < 0.6) { throwDebris(o); continue; } o.throwT = 1e9; }
       if (!o.consumed) {
@@ -1695,7 +1700,7 @@ function updateObjects(dt) {
       const b = bendAt(clamp(o.h / fH, 0, 1));
       o.root.position.set(S.x + b.x + Math.cos(o.ang) * o.rad, o.h, S.z + b.z + Math.sin(o.ang) * o.rad);
       o.root.rotation.x += o.spin.x * dt; o.root.rotation.y += o.spin.y * dt; o.root.rotation.z += o.spin.z * dt;
-      if (o.consumed && o.h > fH * 0.8) { o.fade -= dt * 2.5; o.root.scale.setScalar(Math.max(0.01, o.fade)); if (o.fade <= 0) swallowed(o); }
+      if (o.consumed && o.h > fH * 0.8) { o.fade -= dt * 2.5; o.root.scale.setScalar(Math.max(0.01, o.fade) * (o.baseS || 1)); if (o.fade <= 0) swallowed(o); }
       continue;
     }
     // idle
