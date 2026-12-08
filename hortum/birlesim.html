@@ -984,7 +984,8 @@ const PC = { low: new THREE.Color('#7d6a55'), mid: new THREE.Color('#9a958c'), t
   npc1: new THREE.Color('#9fb8d6'), npc2: new THREE.Color('#d69f96') };
 const _pc = new THREE.Color(), _pc2 = new THREE.Color();
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-function updatePuffFunnel(i0, n, w, cx, cz, R, fH, spin, alphaK, dt, tint, fire) {
+const PC_WATER = new THREE.Color('#4f9be0'), PC_WATER_SPRAY = new THREE.Color('#d8eeff'); // su hortumu: mavi gövde, tabanda beyaz su serpintisi
+function updatePuffFunnel(i0, n, w, cx, cz, R, fH, spin, alphaK, dt, tint, fire, water = 0) {
   for (let k = 0; k < n; k++) {
     const i = i0 + k, q = puffSeed[i];
     q.t += q.v * dt; if (q.t > 1) { q.t -= 1; q.a = Math.random() * 6.283; }
@@ -998,12 +999,13 @@ function updatePuffFunnel(i0, n, w, cx, cz, R, fH, spin, alphaK, dt, tint, fire)
     _pc.copy(PC.low).lerp(PC.mid, smooth(0, 0.35, t)).lerp(PC.top, smooth(0.6, 1, t));
     if (fire > 0) { _pc2.copy(PC.fLow).lerp(PC.fMid, smooth(0, 0.45, t)).lerp(PC.fTop, smooth(0.7, 1, t)); _pc.lerp(_pc2, fire); }
     if (tint) _pc.lerp(tint, 0.45);
+    if (water > 0) _pc.lerp(PC_WATER, water * 0.8);
     pCol[i * 3] = _pc.r; pCol[i * 3 + 1] = _pc.g; pCol[i * 3 + 2] = _pc.b;
   }
 }
 function updateSmoke(dt) {
   const R = radius(), fH = funnelH(), spin = 1 + S.power * 0.02, fk = S.fireK;
-  updatePuffFunnel(0, PUFF_P, undefined, S.x, S.z, R, fH, spin, 1, dt, null, fk);
+  updatePuffFunnel(0, PUFF_P, undefined, S.x, S.z, R, fH, spin, 1, dt, null, fk, (S.waterK || 0) * (1 - fk));
   // tabandaki toz-moloz bulutu
   for (let k = 0; k < PUFF_BASE; k++) {
     const i = PUFF_P + k, q = puffSeed[i];
@@ -1013,7 +1015,7 @@ function updateSmoke(dt) {
     pSize[i] = R * (0.7 + q.y * 0.6) * q.s;
     pAlpha[i] = 0.32 * smooth(0, 0.15, q.y) * (1 - smooth(0.6, 1, q.y));
     pRot[i] = q.rot;
-    _pc.copy(PC.low); if (fk > 0) _pc.lerp(PC.fLow, fk * 0.8);
+    _pc.copy(PC.low); if (fk > 0) _pc.lerp(PC.fLow, fk * 0.8); if (S.waterK > 0) _pc.lerp(PC_WATER_SPRAY, S.waterK * (1 - fk) * 0.85);
     pCol[i * 3] = _pc.r; pCol[i * 3 + 1] = _pc.g; pCol[i * 3 + 2] = _pc.b;
   }
   // diğer hortumlar
@@ -1355,6 +1357,7 @@ const fireGlow = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ map: glow
 fireGlow.position.y = 0.19; fireGlow.renderOrder = 2; scene.add(fireGlow);
 const fireLight = new THREE.PointLight('#ff7a2a', 0, 60, 1);
 scene.add(fireLight);
+const WATER_COL = { outer: new THREE.Color('#5fa8e8'), inner: new THREE.Color('#9fd4ff'), dust: new THREE.Color('#cfe9ff'), swirl: new THREE.Color('#7cc0f5') };
 const COL = {
   outer: new THREE.Color('#b9b5ae'), inner: new THREE.Color('#8d857a'), dust: new THREE.Color('#a08a6a'), swirl: new THREE.Color('#6b5d4b'),
   fOuter: new THREE.Color('#ffb35c'), fInner: new THREE.Color('#ff4a12'), fDust: new THREE.Color('#ff6a1a'), fSwirl: new THREE.Color('#ffd27a'),
@@ -1850,10 +1853,13 @@ function update(dt) {
   S.inFire = updateFires(dt);
   updateSmoke(dt);
   const fk = S.fireK;
-  funnelOuter.material.color.copy(COL.outer).lerp(COL.fOuter, fk);
-  funnelInner.material.color.copy(COL.inner).lerp(COL.fInner, fk);
-  dust.material.color.copy(COL.dust).lerp(COL.fDust, fk);
-  swirl.material.color.copy(COL.swirl).lerp(COL.fSwirl, fk);
+  // su hortumu: suyun üstünde su çekip maviye döner (yavaşça geçiş)
+  S.waterK = (S.waterK || 0) + ((isWater(zoneAt(S.x, S.z)) ? 1 : 0) - (S.waterK || 0)) * Math.min(1, dt * 2.5);
+  const wk = S.waterK * (1 - fk);
+  funnelOuter.material.color.copy(COL.outer).lerp(COL.fOuter, fk).lerp(WATER_COL.outer, wk);
+  funnelInner.material.color.copy(COL.inner).lerp(COL.fInner, fk).lerp(WATER_COL.inner, wk);
+  dust.material.color.copy(COL.dust).lerp(COL.fDust, fk).lerp(WATER_COL.dust, wk);
+  swirl.material.color.copy(COL.swirl).lerp(COL.fSwirl, fk).lerp(WATER_COL.swirl, wk);
   embers.material.opacity = fk;
   if (fk > 0.01) for (let i = 0; i < EMBERS; i++) {
     const e = emberSeed[i]; e.a -= e.w * dt; e.t += e.v * dt; if (e.t > 1) e.t -= 1;
@@ -1974,7 +1980,7 @@ $('menuBtn').onclick = showLevels;
 setInterval(() => { if (S.running) S.maxP = Math.max(S.maxP, S.power); }, 200);
 
 loadLevel(0);
-window.hortum = { S, get objects() { return objects; }, get total() { return totalValue; }, get npcs() { return npcs; }, get fires() { return fires; }, get pickups() { return pickups; }, spawnPickup: () => spawnPickup(),
+window.hortum = { S, get objects() { return objects; }, get total() { return totalValue; }, get npcs() { return npcs; }, get fires() { return fires; }, get pickups() { return pickups; }, spawnPickup: () => spawnPickup(), zoneAt: (x, z) => zoneAt(x, z),
   get orbiters() { return orbiters; }, cold: (x, z) => coldAt(x, z), step: update, start: startGame, levels: LEVELS,
   inst: (x, z) => clamp((heatAt(x, z) - 0.35) / 0.55, 0, 1) * coldAt(x, z) };
 loop();
