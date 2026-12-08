@@ -256,6 +256,31 @@ const ZONE = {
   park:    { heat: 0.30, name: 'Park',           col: '#5c9f45' },
   parking: { heat: 0.95, name: 'Otopark',        col: '#6d7074' },
   school:  { heat: 0.70, name: 'Okul bahçesi',   col: '#c2a27a' },
+  // çöl: kum çok ısınır ama üstte soğuk hava azdır
+  sand:    { heat: 0.95, name: 'Kum',            col: '#e2c27d' },
+  dune:    { heat: 1.00, name: 'Kum tepesi',     col: '#d9b46a' },
+  rocky:   { heat: 0.85, name: 'Kayalık',        col: '#a98a6a' },
+  oasisG:  { heat: 0.30, name: 'Vaha',           col: '#6aa84f' },
+  oasis:   { heat: 0.00, name: 'Vaha gölü',      col: '#2f6b8a', water: true },
+  adobe:   { heat: 0.85, name: 'Kerpiç köy',     col: '#c9a77c' },
+  // plaj: yaz denizi ılıktır, su hortumu (waterspout) beslenir
+  sea:     { heat: 0.55, name: 'Deniz',          col: '#2a7fb0', water: true },
+  beach:   { heat: 0.82, name: 'Kumsal',         col: '#ead9a8' },
+  boardwalk: { heat: 0.88, name: 'Sahil yolu',   col: '#c4a27a' },
+  resort:  { heat: 0.78, name: 'Oteller',        col: '#b9b4a8' },
+  dunesG:  { heat: 0.55, name: 'Kumul çayırı',   col: '#a9b86a' },
+  // orman: ağaçlar serin tutar; kesim alanı ve yollar sıcak
+  river:   { heat: 0.00, name: 'Dere',           col: '#2f6b8a', water: true },
+  meadow:  { heat: 0.50, name: 'Açıklık',        col: '#86b85c' },
+  clearcut: { heat: 0.82, name: 'Kesim alanı',   col: '#8b6b4a' },
+  camp:    { heat: 0.60, name: 'Kamp yeri',      col: '#9aa66a' },
+  trail:   { heat: 0.85, name: 'Orman yolu',     col: '#8a7458', road: true },
+  // şehir: asfalt ve beton ısı adası oluşturur
+  avenue:  { heat: 1.00, name: 'Bulvar',         col: '#4a4d52', road: true },
+  downtown: { heat: 0.92, name: 'Gökdelenler',   col: '#9a9890' },
+  office:  { heat: 0.85, name: 'Ofisler',        col: '#a7a49b' },
+  cityPark: { heat: 0.28, name: 'Şehir parkı',   col: '#5c9f45' },
+  riverC:  { heat: 0.00, name: 'Nehir',          col: '#2f6b8a', water: true },
 };
 const isWater = zn => !!ZONE[zn].water;
 const inEllipse = (x, z, e) => ((x - e.x) / e.rx) ** 2 + ((z - e.z) / e.rz) ** 2 < 1;
@@ -321,6 +346,95 @@ const LEVELS = [
       }
     } },
 ];
+// Çöl
+const DESERT_OASIS = { x: -55, z: 50, rx: 16, rz: 11 };
+function desertZone(x, z) {
+  if (inEllipse(x, z, DESERT_OASIS)) return 'oasis';
+  if (Math.abs(x) > H || Math.abs(z) > H) return 'sand';
+  if (Math.abs(z + 5) < 3) return 'road';
+  if (inEllipse(x, z, { x: -55, z: 50, rx: 30, rz: 24 })) return 'oasisG';
+  if (x > 22 && x < 82 && z > 14 && z < 58) return 'adobe';
+  if (x > -105 && x < -35 && z < -30) return 'rocky';
+  return Math.sin(x * 0.06 + Math.sin(z * 0.03) * 2) * Math.cos(z * 0.05) > 0.35 ? 'dune' : 'sand';
+}
+// Plaj: güneyde kıvrımlı deniz kıyısı
+const BEACH_SEA = { x: 0, z: 175, rx: 300, rz: 120 };
+function beachZone(x, z) {
+  if (inEllipse(x, z, BEACH_SEA)) return 'sea';
+  if (Math.abs(x) > H || Math.abs(z) > H) return 'dunesG';
+  if (Math.abs(z + 8) < 3.5 || Math.abs(x + 40) < 3.5 && z < -8) return 'road';
+  if (Math.abs(z - 20) < 3) return 'boardwalk';
+  if (z > 20) return 'beach';
+  if (z > -62) return 'resort';
+  return 'dunesG';
+}
+// Orman: kıvrılan dere, kesim alanı, kamp
+const FOREST_RIVER = Array.from({ length: 12 }, (_, i) => { const x = -115 + i * 21; return { x, z: 28 * Math.sin(x / 38) + 10, rx: 15, rz: 7 }; });
+function forestZone(x, z) {
+  for (const e of FOREST_RIVER) if (inEllipse(x, z, e)) return 'river';
+  if (Math.abs(x) > H || Math.abs(z) > H) return 'forest';
+  if (Math.abs(x - 5) < 2.5) return 'trail';
+  if (x > 25 && x < 102 && z > -102 && z < -38) return 'clearcut';
+  if (inEllipse(x, z, { x: -55, z: -55, rx: 32, rz: 26 })) return 'meadow';
+  if (x > -98 && x < -45 && z > 55 && z < 98) return 'camp';
+  return 'forest';
+}
+// Şehir: geniş bulvarlar, gökdelen merkezi, kuzeyde nehir
+const CITY_ST = [-66, -22, 22, 66], CITY_EDGES = [-H, -66, -22, 22, 66, H];
+const CITY_RIVER = { x: 0, z: 104, rx: 150, rz: 13 };
+const cityBlockOf = v => v < -66 ? 0 : v < -22 ? 1 : v < 22 ? 2 : v < 66 ? 3 : 4;
+function cityBlockZone(bx, bz) {
+  if (bx === 1 && bz === 3) return 'cityPark';
+  if (bx >= 1 && bx <= 3 && bz >= 1 && bz <= 3) return bx === 2 || bz === 2 ? 'downtown' : 'office';
+  if (bz === 4) return 'cityPark';
+  return 'office';
+}
+function cityZone(x, z) {
+  if (inEllipse(x, z, CITY_RIVER)) return 'riverC';
+  if (Math.abs(x) > H || Math.abs(z) > H) return 'office';
+  for (const s of CITY_ST) if (Math.abs(x - s) < 4.5 || Math.abs(z - s) < 4.5) return 'avenue';
+  return cityBlockZone(cityBlockOf(x), cityBlockOf(z));
+}
+const gridLines = (ST, w) => (add) => {
+  for (const s of ST) for (let t = -H; t < H; t += 5) {
+    if (ST.some(q => Math.abs(t - q) < w)) continue;
+    add(t, s, 0); add(s, t, Math.PI / 2);
+  }
+};
+LEVELS.push(
+  { id: 'desert', name: 'Çöl', icon: '🏜️', desc: 'Kızgın kum ama soğuk hava az. Ateş ve soğuk havayı iyi kullan. 10 hortumu yen.',
+    limit: 300, merges: 10, respawn: [18, 28], dmgLimit: 0.40, d2: 0.25, d3: 0.15, start: { x: 0, z: -40, power: 30 }, npc: { same: 2, opp: 2 },
+    zoneAt: desertZone, waters: [DESERT_OASIS], build: () => buildDesert(),
+    hint: 'Çölde soğuk hava az: soğuk hava kütlelerini kaçırma!',
+    blobs: [{ x: 0, z: -40, r: 30, s: 0.75 }, { x: -70, z: -70, r: 26, s: 0.65 }, { x: 60, z: 40, r: 26, s: 0.7 },
+            { x: -60, z: 40, r: 30, s: 0.8 }, { x: 20, z: 85, r: 24, s: 0.6 }, { x: 85, z: -40, r: 26, s: 0.65 }],
+    fires: [{ x: 70, z: -14, r: 5 }, { x: -80, z: -80, r: 5 }],
+    lines(add) { for (let x = -H; x < H; x += 5) add(x, -5, 0); } },
+  { id: 'beach', name: 'Plaj', icon: '🏖️', desc: 'Ilık deniz su hortumlarını besler. Kumsal, oteller ve sahil yolu. 12 hortumu yen.',
+    limit: 300, merges: 12, respawn: [16, 24], dmgLimit: 0.40, d2: 0.25, d3: 0.15, start: { x: 0, z: -30, power: 30 }, npc: { same: 2, opp: 3 },
+    zoneAt: beachZone, waters: [BEACH_SEA], build: () => buildBeach(),
+    hint: 'Ilık deniz de seni besler: denize açılınca su hortumu olursun!',
+    blobs: [{ x: 0, z: -30, r: 34, s: 1.0 }, { x: -70, z: 30, r: 32, s: 0.95 }, { x: 60, z: 70, r: 34, s: 0.95 },
+            { x: 70, z: -60, r: 30, s: 0.9 }, { x: -60, z: -80, r: 28, s: 0.85 }, { x: 0, z: 90, r: 30, s: 0.9 }],
+    fires: [{ x: -80, z: -30, r: 5 }, { x: 75, z: -30, r: 5 }],
+    lines(add) { for (let x = -H; x < H; x += 5) if (Math.abs(x + 40) > 5) add(x, -8, 0); for (let z = -H; z < -12; z += 5) add(-40, z, Math.PI / 2); } },
+  { id: 'forest', name: 'Orman', icon: '🌲', desc: 'Ağaçlar zemini serin tutar, büyümek zor. Kesim alanı ve açıklıklar sıcak. 10 hortumu yen.',
+    limit: 300, merges: 10, respawn: [18, 28], dmgLimit: 0.40, d2: 0.25, d3: 0.15, start: { x: 60, z: -70, power: 32 }, npc: { same: 2, opp: 2 },
+    zoneAt: forestZone, waters: FOREST_RIVER, build: () => buildForest(),
+    hint: 'Ormanın içi serin: sıcak açıklıklarda ve kesim alanında büyü.',
+    blobs: [{ x: 60, z: -70, r: 34, s: 1.0 }, { x: -55, z: -55, r: 32, s: 0.95 }, { x: -70, z: 75, r: 30, s: 0.9 },
+            { x: 40, z: 60, r: 30, s: 0.9 }, { x: 5, z: -10, r: 28, s: 0.85 }, { x: 90, z: 10, r: 28, s: 0.85 }],
+    fires: [{ x: 70, z: -50, r: 6 }, { x: -30, z: 40, r: 6 }, { x: 40, z: 80, r: 5 }],
+    lines() {} },
+  { id: 'city', name: 'Şehir', icon: '🏙️', desc: 'Beton ve asfalt ısı adası yaratır: hortumlar çok hızlı büyür. Gökdelenler dayanıklı. 14 hortumu yen.',
+    limit: 300, merges: 14, respawn: [14, 22], dmgLimit: 0.40, d2: 0.25, d3: 0.15, start: { x: 44, z: -88, power: 30 }, npc: { same: 3, opp: 3 },
+    zoneAt: cityZone, waters: [CITY_RIVER], build: () => buildCity(),
+    hint: 'Şehir çok sıcak: herkes hızla büyür. Küçükken büyüklerden uzak dur!',
+    blobs: [{ x: 44, z: -88, r: 34, s: 1.0 }, { x: -44, z: -44, r: 32, s: 0.95 }, { x: 44, z: 44, r: 32, s: 0.95 },
+            { x: -88, z: 44, r: 30, s: 0.9 }, { x: 0, z: 0, r: 30, s: 0.9 }, { x: 88, z: 0, r: 30, s: 0.9 }],
+    fires: [{ x: 44, z: 44, r: 5 }, { x: -44, z: -88, r: 5 }, { x: 88, z: -44, r: 5 }],
+    lines: gridLines(CITY_ST, 7) },
+);
 let LV = LEVELS[0], levelIdx = 0, builtLevel = -1;
 const zoneAt = (x, z) => LV.zoneAt(x, z);
 function heatAt(x, z, r = 0) {
@@ -419,6 +533,8 @@ function buildGround() {
     if (zn === 'wheat' && Math.floor(z / 3) % 2) c.offsetHSL(0, 0, -0.04);
     if (zn === 'dirt' && Math.floor(x / 2.5) % 2) c.offsetHSL(0, 0, -0.04);
     if ((zn === 'plaza' || zn === 'shops') && (Math.floor(x / 4) + Math.floor(z / 4)) % 2) c.offsetHSL(0, 0, -0.03);
+    if ((zn === 'dune' || zn === 'sand' || zn === 'beach') && Math.sin(x * 0.5 + Math.sin(z * 0.2) * 3) > 0.6) c.offsetHSL(0, 0, -0.03);
+    if (zn === 'clearcut' && Math.floor(z / 3) % 2) c.offsetHSL(0, 0, -0.04);
     const n = (Math.sin(x * 0.37) * Math.cos(z * 0.29) + Math.sin(x * 0.11 + z * 0.13)) * 0.015;
     c.offsetHSL(0, 0, n);
     cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
@@ -647,6 +763,52 @@ const KINDS = {
     [prism(11, 4.5, 15, '#4a4a4a', 0, 7, 0), box(1.6, 1.6, .12, '#f2efe8', 0, 8.3, 7.5)],
     [box(10, 7, 14, '#b23a2e', 0, 3.5, 0), box(3.8, 4.8, .12, '#f2efe8', 0, 2.4, 7.02), box(3.4, 4.4, .14, '#8e2b22', 0, 2.3, 7.03),
      box(.1, 1.4, 2.4, '#f2efe8', 5.03, 4, -3), box(.1, 1.4, 2.4, '#f2efe8', 5.03, 4, 3), box(.1, 1.4, 2.4, '#f2efe8', -5.03, 4, 0)]] },
+  // ---- çöl ----
+  cactus: { name: 'Kaktüs', resist: 6, value: 1, size: 0.6, parts: () => [[
+    cyl(.3, .35, 2.6, 7, '#3f8f4f', 0, 1.3, 0), cyl(.18, .2, 1, 6, '#3f8f4f', .5, 1.4, 0, 0, 0, Math.PI / 2), cyl(.18, .18, .9, 6, '#3f8f4f', .9, 1.9, 0),
+    cyl(.16, .18, .8, 6, '#3f8f4f', -.45, 1.1, 0, 0, 0, Math.PI / 2), cyl(.16, .16, .7, 6, '#3f8f4f', -.8, 1.5, 0)]] },
+  rock: { name: 'Kaya', resist: 45, value: 1, size: 1.3, parts: (v) => [[ico(1.3, v % 2 ? '#8d7a66' : '#9c8a74', 0, .7, 0), ico(.7, '#7d6b58', .9, .4, .3)]] },
+  camel: { name: 'Deve', resist: 12, value: 4, size: 1.1, animal: 2.0, parts: () => [[
+    box(1, 1, 2.2, '#c9a06a', 0, 1.9, 0), ico(.6, '#c9a06a', 0, 2.6, 0), box(.35, 1.1, .35, '#c9a06a', 0, 2.5, 1.2, -0.5, 0, 0),
+    box(.4, .4, .7, '#c9a06a', 0, 3.0, 1.55), ...legs4(.22, 1.5, .35, .8, '#b88d5a')]] },
+  tent: { name: 'Çadır', resist: 8, value: 2, size: 1.3, parts: (v) => [[cone(1.6, 2.2, 4, ['#e9c46a', '#e76f51', '#2a9d8f'][v % 3], 0, 1.1, 0)]] },
+  adobeHouse: { name: 'Kerpiç ev', resist: 45, hp: 50, value: 20, size: 3.4, struct: true, parts: () => [
+    [box(5.4, .5, 5.4, '#b88d5a', 0, 4.25, 0), box(2, 1.4, 2, '#cfa977', 1.2, 5.2, -1.2)],
+    [box(5, 4, 5, '#d8b48a', 0, 2, 0), box(1.1, 2, .1, '#6b4f2f', 0, 1, 2.53), box(.9, .9, .1, '#3a4a5c', -1.6, 2.6, 2.53), box(.9, .9, .1, '#3a4a5c', 1.6, 2.6, 2.53)]] },
+  // ---- plaj ----
+  palm: { name: 'Palmiye', resist: 18, value: 3, size: 1.2, parts: () => [[
+    cyl(.22, .3, 2.2, 6, '#8b6b45', 0, 1.1, 0), cyl(.2, .24, 2.2, 6, '#8b6b45', .25, 3.2, 0, 0, 0, -0.22), cyl(.18, .2, 2, 6, '#8b6b45', .75, 5.1, 0, 0, 0, -0.35),
+    ...[0, 1.26, 2.51, 3.77, 5.03].map(a => box(3.2, .08, .7, '#3f9b4a', 1.0 + Math.cos(a) * 1.4, 6.1, Math.sin(a) * 1.4, 0, -a, -0.35)),
+    ico(.35, '#6b4f2f', .95, 5.9, 0)]] },
+  umbrella: { name: 'Şemsiye', resist: 2, value: 1, size: 0.8, parts: (v) => [[cyl(.06, .06, 2.4, 5, '#eeeeee', 0, 1.2, 0), cone(1.5, .7, 8, ['#e63946', '#ffb703', '#2a9d8f', '#ffffff'][v % 4], 0, 2.5, 0)]] },
+  sunbed: { name: 'Şezlong', resist: 2, value: 1, size: 0.8, parts: (v) => [[box(.8, .12, 1.6, ['#ffffff', '#90e0ef', '#ffd166'][v % 3], 0, .4, 0), box(.8, .12, .8, '#ffffff', 0, .7, -.85, -0.7, 0, 0), ...legs4(.08, .4, .32, .65, '#ccc')]] },
+  boat: { name: 'Tekne', resist: 16, value: 5, size: 1.8, parts: (v) => [[
+    box(1.8, .8, 4.2, ['#ffffff', '#e63946', '#277da1'][v % 3], 0, .4, 0), prism(1.8, 1, .1, '#ffffff', 0, .8, 2.1), box(1.2, .9, 1.4, '#f1faee', 0, 1.25, -.5), box(1.22, .35, 1.42, '#9cc3d9', 0, 1.4, -.5)]] },
+  lifeguard: { name: 'Cankurtaran kulesi', resist: 12, value: 3, size: 1.3, parts: () => [[...legs4(.15, 2.4, .7, .7, '#ffffff'), box(1.8, .2, 1.8, '#e63946', 0, 2.5, 0), box(1.8, 1.2, .1, '#e63946', 0, 3.1, -.9), cone(1.5, .8, 4, '#ffffff', 0, 4.1, 0)]] },
+  kiosk: { name: 'Büfe', resist: 30, hp: 30, value: 10, size: 2.2, struct: true, parts: (v) => [
+    [box(4.2, .4, 3.4, SHOP_COLORS[v % SHOP_COLORS.length], 0, 3.2, 0)],
+    [box(3.6, 3, 2.8, '#f1faee', 0, 1.5, 0), box(2.6, 1.2, .1, '#9cc3d9', 0, 1.9, 1.42)]] },
+  hotel: { name: 'Otel', resist: 85, hp: 150, value: 60, size: 6.5, struct: true, parts: (v) => [
+    [box(10.4, .5, 10.4, '#2a9d8f', 0, 18.25, 0), box(4, 1.2, .3, '#ffffff', 0, 19.1, 5.1)],
+    [box(10, 9, 10, ['#ffffff', '#f4e1c1', '#e0f2f1'][v % 3], 0, 13.5, 0), ...aptWindows(3, 5)],
+    [box(10, 9, 10, ['#ffffff', '#f4e1c1', '#e0f2f1'][v % 3], 0, 4.5, 0), ...aptWindows(1, 2), box(3, 2.6, .12, '#9cc3d9', 0, 1.3, 5.06)]] },
+  // ---- orman ----
+  deer: { name: 'Geyik', resist: 8, value: 3, size: 0.9, animal: 3.4, parts: () => [[
+    box(.8, .8, 1.6, '#9c6b3e', 0, 1.3, 0), box(.35, .8, .35, '#9c6b3e', 0, 1.9, .8, -0.4, 0, 0), box(.35, .35, .6, '#9c6b3e', 0, 2.3, 1.1),
+    box(.08, .6, .08, '#e9dcc0', .2, 2.75, 1), box(.08, .6, .08, '#e9dcc0', -.2, 2.75, 1), ...legs4(.14, 1, .28, .6, '#7d5530')]] },
+  logPile: { name: 'Kütük yığını', resist: 14, value: 2, size: 1.4, parts: () => [[
+    ...[[-.6, .4], [0, .4], [.6, .4], [-.3, .95], [.3, .95], [0, 1.5]].map(([x, y]) => cyl(.32, .32, 3.2, 8, '#8b5a2b', x, y, 0, Math.PI / 2, 0, 0))]] },
+  cabin: { name: 'Kulübe ev', resist: 40, hp: 45, value: 15, size: 2.8, struct: true, parts: () => [
+    [prism(5.4, 2.2, 6.2, '#4a3b2f', 0, 3.2, 0), box(.6, 1.6, .6, '#6b6b6b', 1.4, 4.4, -1.5)],
+    [box(4.6, 3.2, 5.4, '#9c6b3e', 0, 1.6, 0), box(1, 2, .1, '#5a3d22', 0, 1, 2.73), box(.9, .8, .1, '#9cc3d9', -1.4, 2, 2.73), box(.9, .8, .1, '#9cc3d9', 1.4, 2, 2.73)]] },
+  sawmill: { name: 'Kereste fabrikası', resist: 60, hp: 80, value: 30, size: 5, struct: true, parts: () => [
+    [prism(10.6, 2.6, 12.4, '#5a5a5a', 0, 5, 0), cyl(.5, .5, 4, 8, '#777', 3, 7.5, -3)],
+    [box(10, 5, 12, '#a0703f', 0, 2.5, 0), box(4, 3.6, .12, '#5a3d22', 0, 1.8, 6.03)]] },
+  // ---- şehir ----
+  skyscraper: { name: 'Gökdelen', resist: 100, hp: 260, value: 90, size: 7, struct: true, parts: (v) => {
+    const c = ['#8fb3c9', '#a9b8c4', '#7fa0b5', '#b8c5cf'][v % 4], g = '#cfe5f2';
+    const fl = (y0) => [box(10, 9, 10, c, 0, y0 + 4.5, 0), ...[0, 3, 6].flatMap(k => [box(10.1, .25, 10.1, g, 0, y0 + 1.5 + k, 0)])];
+    return [[box(6, 3, 6, '#5d6d7a', 0, 37.5, 0), cyl(.15, .15, 5, 5, '#ddd', 0, 41.5, 0)], fl(27), fl(18), fl(9), [...fl(0), box(4, 3, .12, '#3a4a5c', 0, 1.5, 5.06)]]; } },
 };
 
 const geoCache = new Map();
@@ -685,7 +847,7 @@ function scatter(kind, n, x0, x1, z0, z1, tries = 30) {
   for (let i = 0; i < n; i++) for (let t = 0; t < tries; t++) {
     const x = R_(x0, x1), z = R_(z0, z1);
     const zn = zoneAt(x, z);
-    if (zn === 'road' || zn === 'street' || isWater(zn)) continue;
+    if (zn === 'road' || zn === 'street' || ZONE[zn].road || isWater(zn)) continue;
     if (spawn(kind, x, z)) break;
   }
 }
@@ -823,6 +985,81 @@ function buildTown() {
   }
   spawn('bus', -50, 25 + 1.8, Math.PI / 2, 1, true);
   spawn('truck', 75 - 1.8, -50, Math.PI, 0, true);
+}
+
+function scatterZone(kind, n, zn, x0 = -H + 3, x1 = H - 3, z0 = -H + 3, z1 = H - 3) {
+  for (let i = 0, t = 0; i < n && t < n * 40; t++) {
+    const x = R_(x0, x1), z = R_(z0, z1);
+    if (zoneAt(x, z) === zn && spawn(kind, x, z)) i++;
+  }
+}
+function buildDesert() {
+  scatterZone('cactus', 55, 'sand'); scatterZone('cactus', 15, 'dune'); scatterZone('rock', 10, 'sand'); scatterZone('rock', 26, 'rocky');
+  scatterZone('camel', 10, 'sand'); scatterZone('camel', 4, 'oasisG');
+  for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283; spawn('palm', -55 + Math.cos(a) * 21, 50 + Math.sin(a) * 15, rnd() * 6.28); }
+  scatterZone('tent', 6, 'oasisG');
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) spawn('adobeHouse', 30 + i * 14, 21 + j * 14, Math.floor(rnd() * 4) * Math.PI / 2, 0, true);
+  scatterZone('crate', 8, 'adobe'); scatterZone('tent', 4, 'adobe'); spawn('watertower', 76, 52, 0, 0, true);
+  spawn('gasStation', 62, -20, 0, 0, true); spawn('truck', 52, -18, 0.2); spawn('truck', -70, -1.5, Math.PI / 2, 0, true);
+  for (let i = 0; i < 6; i++) spawn('car', R_(-100, 100), -5 + (i % 2 ? 1.6 : -1.6), i % 2 ? Math.PI / 2 : -Math.PI / 2, i);
+  spawn('shed', -80, -60, 0.4, 0); spawn('tractor', -60, 30, 1.1);
+}
+function buildBeach() {
+  for (let x = -104; x <= 104; x += 9) if (Math.abs(x + 40) > 6) spawn('palm', x, 16, rnd() * 6.28);
+  for (let i = 0; i < 7; i++) spawn('kiosk', -95 + i * 30, 24.5, Math.PI, i, true);
+  let n = 0;
+  for (let t = 0; t < 900 && n < 95; t++) {
+    const x = R_(-106, 106), z = R_(27, 60);
+    if (zoneAt(x, z) !== 'beach') continue;
+    if (spawn(rnd() < 0.45 ? 'umbrella' : 'sunbed', x, z)) n++;
+  }
+  for (const x of [-80, -20, 40, 95]) { const z0 = 40; if (zoneAt(x, z0) === 'beach') spawn('lifeguard', x, z0, 0); }
+  for (let i = 0; i < 9; i++) { const x = -100 + i * 25 + R_(-5, 5), z = 70 + R_(0, 25); spawn('boat', x, z, rnd() * 6.28, i, true); }
+  for (const [x, z] of [[-90, -35], [-15, -35], [15, -35], [60, -35], [90, -40], [-70, -38]]) spawn('hotel', x, z, 0, Math.abs(x), true);
+  scatterZone('palm', 14, 'resort'); scatterZone('bench', 8, 'resort'); scatterZone('car', 10, 'resort');
+  for (let x = -102; x <= 102; x += 4.5) if (Math.abs(x + 40) > 6 && rnd() < 0.55) spawn('car', x, -14.5, Math.PI / 2, Math.floor(rnd() * 7));
+  for (let x = -100; x <= 100; x += 16) spawn('lamp', x, -3.5, 0, 0);
+  spawn('bus', 20, -6.5, Math.PI / 2, 0, true);
+  scatterZone('house', 10, 'dunesG'); scatterZone('bush', 25, 'dunesG'); scatterZone('treePine', 15, 'dunesG');
+}
+function buildForest() {
+  scatterZone('treePine', 120, 'forest'); scatterZone('treeRound', 35, 'forest'); scatterZone('bush', 25, 'forest');
+  scatterZone('deer', 14, 'forest'); scatterZone('deer', 5, 'meadow');
+  scatterZone('treeRound', 6, 'meadow'); scatterZone('hay', 6, 'meadow');
+  scatterZone('logPile', 16, 'clearcut'); scatterZone('rock', 6, 'clearcut');
+  spawn('sawmill', 62, -70, 0, 0, true); spawn('truck', 48, -58, 1.2); spawn('tractor', 85, -90, 0.4); spawn('tractor', 40, -90, 2.1);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) spawn('cabin', -88 + i * 16, 64 + j * 20, rnd() * 6.28, 0, true);
+  scatterZone('tent', 6, 'camp'); scatterZone('car', 4, 'camp'); scatterZone('bench', 4, 'camp'); scatterZone('crate', 4, 'camp');
+  spawn('car', 5, 30, 0, 2); spawn('car', 5, -60, Math.PI, 4); spawn('watertower', -60, -50, 0, 0, true);
+}
+function buildCity() {
+  const box = (bx, bz) => [CITY_EDGES[bx] + (bx ? 5.5 : 3), CITY_EDGES[bx + 1] - (bx < 4 ? 5.5 : 3), CITY_EDGES[bz] + (bz ? 5.5 : 3), CITY_EDGES[bz + 1] - (bz < 4 ? 5.5 : 3)];
+  for (let bx = 0; bx < 5; bx++) for (let bz = 0; bz < 5; bz++) {
+    const [x0, x1, z0, z1] = box(bx, bz), zn = cityBlockZone(bx, bz), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    if (zn === 'downtown') {
+      for (const [dx, dz] of [[-9, -9], [9, -9], [-9, 9], [9, 9]]) if (zoneAt(cx + dx, cz + dz) === 'downtown') spawn('skyscraper', cx + dx, cz + dz, 0, bx + bz * 5 + dx, true);
+    } else if (zn === 'office') {
+      const w = x1 - x0, d = z1 - z0;
+      if (w > 30 && d > 30) { spawn('apartment', cx - 9, cz - 9, 0, bx, true); spawn('shop', cx + 9, cz - 9, 0, bz, true); spawn('apartment', cx + 9, cz + 9, 0, bx + 1, true); spawn('shop', cx - 9, cz + 9, Math.PI, bz + 2, true); }
+      else { spawn(rnd() < 0.5 ? 'apartment' : 'shop', cx, cz, 0, bx + bz, true); }
+      scatter('car', 3, x0, x1, z0, z1); scatter('treeRound', 2, x0, x1, z0, z1); scatter('trashBin', 2, x0, x1, z0, z1);
+    } else {
+      scatter('treeRound', 10, x0, x1, z0, z1); scatter('bush', 6, x0, x1, z0, z1); scatter('bench', 5, x0, x1, z0, z1); scatter('lamp', 3, x0, x1, z0, z1);
+    }
+  }
+  spawn('fountain', -44, 44, 0, 0, true); spawn('supermarket', 88, -88, 0, 0, true);
+  for (const s of CITY_ST) for (let t = -H + 8; t < H - 6; t += 26) {
+    if (CITY_ST.some(q => Math.abs(t - q) < 9)) continue;
+    spawn('lamp', t, s - 5.2, 0, 0); spawn('lamp', s + 5.2, t, 0, 0);
+  }
+  for (let i = 0; i < 40; i++) {
+    const s = CITY_ST[Math.floor(rnd() * 4)], t = R_(-H + 8, H - 8), side = rnd() < 0.5 ? -1 : 1;
+    if (CITY_ST.some(q => Math.abs(t - q) < 9)) continue;
+    const kind = rnd() < 0.12 ? 'bus' : 'car', v = rnd() < 0.3 ? 2 : i;
+    if (rnd() < 0.5) spawn(kind, t, s + side * 2, side > 0 ? Math.PI / 2 : -Math.PI / 2, v);
+    else spawn(kind, s + side * 2, t, side > 0 ? 0 : Math.PI, v);
+  }
+  for (let i = 0; i < 6; i++) spawn('boat', -90 + i * 34, 104 + R_(-3, 3), Math.PI / 2, i, true);
 }
 
 // ---------- Hortum görseli ----------
@@ -1954,6 +2191,7 @@ function loadLevel(i) {
   levelIdx = i; LV = LEVELS[i];
   if (builtLevel !== i) { buildGround(); buildMinimapBase(); builtLevel = i; }
   resetState(); buildWorld(); resetNpcs(); resetFires(); resetPickups();
+  for (const e of document.querySelectorAll('.float')) e.remove();
   $('lvName').textContent = LV.icon + ' ' + LV.name;
   $('goalMark').style.display = 'none';
 }
