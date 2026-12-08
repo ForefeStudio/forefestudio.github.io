@@ -175,7 +175,7 @@
       ❄️ <span class="cold">Üstte soğuk hava</span> (yerdeki mavi gölgeler, yağan buz taneleri)<br>
       🔥 <span class="hot">Altta sıcak zemin</span> (buğday tarlası, toprak, asfalt yol)<br>
       İkisi bir aradaysa hortum <b>büyür</b>. Göl, orman ve çimen serindir. Soğuk hava yoksa hortum <b>zayıflar</b>. Gücün biterse dağılırsın!<br>
-      <span class="small">Diğer hortumlar da aynı kurallarla büyür ve <b>birbiriyle birleşir</b>: aynı yönde dönenler birleşip güçlenir (EF5'e kadar), ters yönde dönenler birbirini söndürür. Dev bir kırmızı hortumla birleşmek seni söndürebilir!<br>Haritada beliren eşyaları topla: ❄️ soğuk hava getirir, 🛡️ 10 sn hasar saymaz, 🧭 en yakın mavi hortumu gösterir, 🌧️ yakındaki kırmızıları zayıflatır. Büyük hortum daha çok yıkar: sen de büyüdükçe daha çok zarar verirsin. Gerekirse serin yerlerde (göl, orman) küçül.</span>
+      <span class="small">Diğer hortumlar da aynı kurallarla büyür ve <b>birbiriyle birleşir</b>: aynı yönde dönenler birleşip güçlenir (EF5'e kadar), ters yönde dönenler birbirini söndürür. Yönü ne olursa olsun <b>senden büyük bir hortumla birleşirsen yutulursun</b>, oyun biter!<br>Haritada beliren eşyaları topla: ❄️ soğuk hava getirir, 🛡️ 10 sn hasar saymaz, 🧭 en yakın mavi hortumu gösterir, 🌧️ yakındaki kırmızıları zayıflatır. Büyük hortum daha çok yıkar: sen de büyüdükçe daha çok zarar verirsin. Gerekirse serin yerlerde (göl, orman) küçül.</span>
     </div>
     <div class="formula">
       🌀 <span class="cold">Mavi hortumlar</span> seninle <b>aynı yönde</b> döner: birleşince gücü sana geçer, <b>büyürsün</b>.<br>
@@ -1242,6 +1242,11 @@ function updateNpcs(dt) {
       n.x += dx * Math.min(1, dt * 1.2); n.z += dz * Math.min(1, dt * 1.2);
       if (n.mergeT > 0.1) { mergeFill.style.width = (n.mergeT / MERGE_T * 100) + '%'; mergeFill.style.background = n.dir > 0 ? '#6ec6ff' : '#ff6b5b'; S.mergingT = 0.2; }
     }
+    if (n.mergeT >= MERGE_T && n.p > S.power) {
+      // yönü ne olursa olsun senden büyük hortum seni yutar
+      S.power = 0; S.killedBy = 'bigger'; n.mergeT = 0;
+      endGame('dissipated'); return;
+    }
     if (n.mergeT >= MERGE_T) {
       const amt = Math.round(n.dir > 0 ? Math.min(45, n.p * 0.6) : n.p * 0.8);
       if (n.dir > 0) {
@@ -1924,12 +1929,12 @@ function endGame(why) {
   saveProgress();
   const hasNext = levelIdx + 1 < LEVELS.length && unlocked(levelIdx + 1);
   $('endTitle').textContent = won ? (stars === 3 ? '🏆 Bölgeyi kurtardın!' : '🌪️ Tebrikler!')
-    : why === 'dissipated' ? (S.killedBy === 'opposite' ? '🔄 Ters hortum senden güçlüydü!' : '💨 Hortum dağıldı!')
+    : why === 'dissipated' ? (S.killedBy === 'bigger' ? '🌪️ Senden büyük hortum seni yuttu!' : S.killedBy === 'opposite' ? '🔄 Ters hortum senden güçlüydü!' : '💨 Hortum dağıldı!')
     : '⏱ Süre doldu';
   $('endStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('endPct').textContent = 'Hasar %' + Math.floor(dmg * 100);
   const m = S.mSame + S.mOpp;
-  $('endInfo').textContent = (why === 'dissipated' ? (S.killedBy === 'opposite' ? 'Kırmızı hortumla birleşmeden önce ondan güçlü ol. ' : 'Soğuk hava ile sıcak zemin buluşmayınca hortum güç kaybeder. ') : '')
+  $('endInfo').textContent = (why === 'dissipated' ? (S.killedBy === 'bigger' ? 'Yalnızca senden küçük hortumlarla birleş: büyüklerden uzak dur, önce güçlen. ' : S.killedBy === 'opposite' ? 'Kırmızı hortumla birleşmeden önce ondan güçlü ol. ' : 'Soğuk hava ile sıcak zemin buluşmayınca hortum güç kaybeder. ') : '')
     + `${m}/${LV.merges} hortumla birleştin (${S.mSame} mavi, ${S.mOpp} kırmızı). Hasar: senden %${Math.floor(S.eaten / totalValue * 100)}, diğer hortumlardan %${Math.floor(S.npcEaten / totalValue * 100)}.`
     + (won ? ` 3 yıldız için hasar en fazla %${Math.round(LV.d3 * 100)} olmalı.` : '');
   $('endBest').textContent = p.best != null ? `${LV.name} en az hasarın: %${Math.floor(p.best * 100)}` : '';
