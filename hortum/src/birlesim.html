@@ -1145,7 +1145,6 @@ function resetNpcs() {
   for (let i = 0; i < LV.npc.same; i++) spawnNpc(1);
   for (let i = 0; i < LV.npc.opp; i++) spawnNpc(-1);
 }
-const DMG_LIMIT_ON = false; // hasar sınırı şimdilik kapalı: hasar yalnızca yıldızları etkiler
 const MERGE_T = 1.5;
 // Diğer hortumlar da birbiriyle birleşir. Aynı yönde dönenler güçlenir (EF5'e çıkabilir),
 // ters yönde dönenler birbirinin dönüşünü söndürür. Kurallar seninkiyle aynı.
@@ -1801,7 +1800,6 @@ function update(dt) {
     S.time -= dt;
     if (S.power <= 0) endGame('dissipated');
     else if (S.time <= 0) endGame('time');
-    else if (DMG_LIMIT_ON && (S.eaten + S.npcEaten) / totalValue >= LV.dmgLimit) endGame('ruined');
     else if (S.mSame + S.mOpp >= LV.merges) endGame('win');
     if (frameN++ % 60 === 0) objects = objects.filter(o => o.state !== 'dead');
   }
@@ -1909,12 +1907,11 @@ function endGame(why) {
   const hasNext = levelIdx + 1 < LEVELS.length && unlocked(levelIdx + 1);
   $('endTitle').textContent = won ? (stars === 3 ? '🏆 Bölgeyi kurtardın!' : '🌪️ Tebrikler!')
     : why === 'dissipated' ? (S.killedBy === 'opposite' ? '🔄 Ters hortum senden güçlüydü!' : '💨 Hortum dağıldı!')
-    : why === 'ruined' ? '💥 Bölge çok fazla hasar gördü' : '⏱ Süre doldu';
+    : '⏱ Süre doldu';
   $('endStars').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
   $('endPct').textContent = 'Hasar %' + Math.floor(dmg * 100);
   const m = S.mSame + S.mOpp;
   $('endInfo').textContent = (why === 'dissipated' ? (S.killedBy === 'opposite' ? 'Kırmızı hortumla birleşmeden önce ondan güçlü ol. ' : 'Soğuk hava ile sıcak zemin buluşmayınca hortum güç kaybeder. ') : '')
-    + (why === 'ruined' ? 'Hortumları daha çabuk yakala ve kendin de yerleşim yerlerinden uzak dur. ' : '')
     + `${m}/${LV.merges} hortumla birleştin (${S.mSame} mavi, ${S.mOpp} kırmızı). Hasar: senden %${Math.floor(S.eaten / totalValue * 100)}, diğer hortumlardan %${Math.floor(S.npcEaten / totalValue * 100)}.`
     + (won ? ` 3 yıldız için hasar en fazla %${Math.round(LV.d3 * 100)} olmalı.` : '');
   $('endBest').textContent = p.best != null ? `${LV.name} en az hasarın: %${Math.floor(p.best * 100)}` : '';
