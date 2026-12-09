@@ -167,7 +167,7 @@
     <h1>🌪️ Hortum: Fırtına</h1>
     <p>Bölge boşaltıldı. Ortalıkta ters yönde dönen bir sürü küçük hortum ve <b>dev, ateşli bir BOSS hortum (EF5)</b> dolaşıyor. Amacın onu yenmek. Ondan zayıfken onunla birleşirsen yutulursun!</p>
     <div class="formula">
-      🎯 Hedef: BOSS'u yen. Boss kendiliğinden zayıflamaz; zayıflayınca <b>küçük kırmızılar onu büyütmeye koşar</b>, onları önüne çıkarak durdurabilirsin. <b>EF5'teyken senden küçük hortumlar kopar</b> (her biri gücünden 8 götürür), boss'a gidip onu 12 zayıflatır. Boss'un gücü seninkinin altına inince onunla birleş ve kazan!<br>
+      🎯 Hedef: BOSS'u yen. Boss kendiliğinden zayıflamaz; zayıflayınca <b>küçük kırmızılar onu büyütmeye koşar</b>, onları önüne çıkarak durdurabilirsin. <b>EF5'teyken senden küçük hortumlar kopar</b> (her biri gücünden 8 götürür), boss'a gidip onu 12 zayıflatır. <b>Şartlar eşit:</b> boss da EF5'teyken ters dönen yavrular çıkarır, onlar sana gelip seni 12 zayıflatır. Boss'un gücü seninkinin altına inince onunla birleş ve kazan!<br>
       💥 <b>Hasar</b> = senin ve diğer hortumların yıktığı her şey. Oyunu bitirmez, ama ne kadar az hasarla kazanırsan o kadar çok yıldız alırsın.
     </div>
     <div class="formula">
@@ -1314,7 +1314,7 @@ function spawnNpc(dir, opts = {}) {
   outer.frustumCulled = inner.frustumCulled = false;
   const g = new THREE.Group(); g.add(inner, outer); scene.add(g);
   const p = opts.p ?? R_(8, 20);
-  const n = { dir, p, maxP: opts.maxP ?? 30, boss: !!opts.boss, helper: !!opts.helper, x, z, vx: 0, vz: 0, heading: R_(0, 6.28), ph: R_(0, 100), life: R_(150, 220), fade: 0, dying: false, fireT: 0, fireK: 0, inst: 0, c1: new THREE.Color(c1), c2: new THREE.Color(c2),
+  const n = { dir, p, maxP: opts.maxP ?? 30, boss: !!opts.boss, helper: !!opts.helper, minion: !!opts.minion, x, z, vx: 0, vz: 0, heading: R_(0, 6.28), ph: R_(0, 100), life: R_(150, 220), fade: 0, dying: false, fireT: 0, fireK: 0, inst: 0, c1: new THREE.Color(c1), c2: new THREE.Color(c2),
               R: 0, fH: 0, g, outer, inner, t1, t2, ring: makeArrowRing(c3, dir < 0), tt: 0, tx: null, tz: null, eaten: 0 };
   if (opts.at) { n.x = opts.at.x; n.z = opts.at.z; }
   if (n.boss) { n.life = 1e9; n.fireT = 99; n.bossP = n.p; }
@@ -1357,7 +1357,7 @@ function instAt(x, z, r, fire) {
 // zayıfken büyüyebileceği yeri (soğuk hava + sıcak zemin / ateş) arar; güçlüyken en yakın eşyaya yönelir
 const BOSS_CALL = 75; // boss zayıflayınca bu uzaklıktaki kırmızılar yardıma gelir
 function npcPickTarget(n) {
-  if (n.dir < 0 && !n.boss) {
+  if (n.dir < 0 && !n.boss && !n.minion) {
     const b = npcs.find(q => q.boss && !q.dying);
     if (b && b.bossP < 100 && Math.hypot(b.x - n.x, b.z - n.z) < BOSS_CALL) { n.tx = b.x; n.tz = b.z; n.toBoss = true; return; }
   }
@@ -1402,7 +1402,7 @@ function removeNpc(n) {
   for (const m of [n.outer, n.inner]) { m.geometry.dispose(); m.material.dispose(); }
   n.t1.dispose(); n.t2.dispose(); n.ring.material.map.dispose(); n.ring.material.dispose();
   npcs = npcs.filter(o => o !== n);
-  if (n.boss || n.helper) return;
+  if (n.boss || n.helper || n.minion) return;
   npcRespawn.push({ dir: n.dir, t: S.running ? R_(8, 14) : R_(3, 8) });
 }
 function resetNpcs() {
@@ -1410,12 +1410,25 @@ function resetNpcs() {
   npcRespawn = []; npcPairT = new Map();
   spawnNpc(-1, { boss: true, p: 100, maxP: 100 });
   for (let i = 0; i < 10; i++) spawnNpc(-1);
-  helperT = 0;
+  helperT = 0; minionT = 3;
 }
 const MERGE_T = 1.5;
 // EF5'teyken senden küçük uydu hortumlar kopar: her biri gücünden 8 götürür ve boss'a gidip onu zayıflatır
 let helperT = 0;
 const CHILD_COST = 8, CHILD_HIT = 12;
+// Şartlar eşit: boss da EF5'teyken ters yönde dönen yavrular çıkarır; her biri boss'tan 8 götürür, sana gelip seni 12 zayıflatır
+let minionT = 3;
+function updateMinion(dt) {
+  minionT -= dt;
+  const b = npcs.find(n => n.boss && !n.dying);
+  if (!S.running || !b || b.bossP < 85 || minionT > 0) return;
+  const a = Math.atan2(S.z - b.z, S.x - b.x) + R_(-0.8, 0.8), r = b.R + 2;
+  const c = spawnNpc(-1, { minion: true, p: 15, maxP: 15, at: { x: clamp(b.x + Math.cos(a) * r, -H + 8, H - 8), z: clamp(b.z + Math.sin(a) * r, -H + 8, H - 8) } });
+  c.fade = 0.7; c.life = 45;
+  b.bossP -= CHILD_COST; b.p = b.bossP; minionT = 5;
+  floatText('🔻 BOSS −' + CHILD_COST, b.x, Math.min(b.fH * 0.6, 8), b.z, '#ff9a6b');
+  if (!S.minionTold) { S.minionTold = true; toast('🔻 Boss da yavru çıkarıyor! Ters dönen yavrular sana geliyor, kaç ya da yut', 3.5); }
+}
 function updateHelper(dt) {
   helperT -= dt;
   if (!S.running || S.power < 85 || helperT > 0 || !npcs.some(n => n.boss && !n.dying)) return;
@@ -1434,6 +1447,7 @@ function npcPairMerge(dt) {
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
     if (a.dying || b.dying) continue;
+    if ((a.minion || b.minion) && a.dir === b.dir) continue; // boss yavrusu kendi tarafıyla birleşmez, sana gelir
     const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
     if (d >= (a.R + b.R) * 0.75) continue;
     a.id ??= Math.random(); b.id ??= Math.random();
@@ -1489,7 +1503,7 @@ function updateBossLabel() {
   bossEl.style.top = clamp((1 - v.y) / 2 * innerHeight, 120, innerHeight - 20) + 'px';
 }
 function updateNpcs(dt) {
-  updateHelper(dt);
+  updateHelper(dt); updateMinion(dt);
   updateBossLabel();
   if (S.running) npcPairMerge(dt);
   S.mergingT = Math.max(0, (S.mergingT || 0) - dt);
@@ -1523,7 +1537,8 @@ function updateNpcs(dt) {
     // hareket: ters dönenler yakındaysa seni kovalar, diğerleri gezinir
     let sp = n.boss ? 4 : 5;
     n.tt -= dt; if (n.tt <= 0 && S.running) { npcPickTarget(n); n.tt = 2.5; }
-    if (n.helper || n.toBoss) { const b = npcs.find(q => q.boss && !q.dying); if (b) { n.tx = b.x; n.tz = b.z; sp = n.helper ? 9 : 7; } }
+    if (n.minion && S.running) { n.tx = S.x; n.tz = S.z; sp = 9; }
+    else if (n.helper || n.toBoss) { const b = npcs.find(q => q.boss && !q.dying); if (b) { n.tx = b.x; n.tz = b.z; sp = n.helper ? 9 : 7; } }
     if (n.tx !== null) {
       const want = Math.atan2(n.tz - n.z, n.tx - n.x);
       let dh = want - n.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
@@ -1563,7 +1578,7 @@ function updateNpcs(dt) {
       endGame('dissipated'); return;
     }
     if (n.mergeT >= MERGE_T) {
-      const amt = Math.round(n.dir > 0 ? Math.min(45, n.p * 0.6) : n.p * 0.8);
+      const amt = n.minion ? CHILD_HIT : Math.round(n.dir > 0 ? Math.min(45, n.p * 0.6) : n.p * 0.8);
       if (n.dir > 0) {
         S.power = Math.min(S.cap, S.power + amt); S.mSame++;
         toast(S.power > 70 ? '🌀 Birleştin! Çok güçlendin, dikkat: daha çok yıkarsın' : '🌀 Aynı yönde dönen hortumla birleştin! Güç +' + amt, 2.5);
@@ -1672,7 +1687,7 @@ const COL = {
 const S = {};
 function resetState() {
   Object.assign(S, { running: false, ended: false, time: LV.limit, power: LV.start.power, x: LV.start.x, z: LV.start.z, vx: 0, vz: 0,
-    cap: 100, childTold: false, eaten: 0, count: 0, npcEaten: 0, lastEat: 0, releaseT: 0, killedBy: null, mSame: 0, mOpp: 0, fireT: 0, fireK: 0, inFire: false, fireCount: 0, inst: 0, heat: 0, cold: 0, dP: 0, flash: 0, toastT: 0, hpTarget: null, hpT: 0 });
+    cap: 100, childTold: false, minionTold: false, eaten: 0, count: 0, npcEaten: 0, lastEat: 0, releaseT: 0, killedBy: null, mSame: 0, mOpp: 0, fireT: 0, fireK: 0, inFire: false, fireCount: 0, inst: 0, heat: 0, cold: 0, dP: 0, flash: 0, toastT: 0, hpTarget: null, hpT: 0 });
   wind = { a: 0.35, s: 2.0 };
   makeBlobs();
 }
