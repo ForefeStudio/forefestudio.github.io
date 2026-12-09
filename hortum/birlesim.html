@@ -175,7 +175,7 @@
       ❄️ <span class="cold">Üstte soğuk hava</span> (yerdeki mavi gölgeler, yağan buz taneleri)<br>
       🔥 <span class="hot">Altta sıcak zemin</span> (buğday tarlası, toprak, asfalt yol)<br>
       İkisi bir aradaysa hortum <b>büyür</b>. Göl, orman ve çimen serindir. Soğuk hava yoksa hortum <b>zayıflar</b>. Gücün biterse dağılırsın!<br>
-      <span class="small">Diğer hortumlar da aynı kurallarla büyür ve <b>birbiriyle birleşir</b>: aynı yönde dönenler birleşip güçlenir (EF5'e kadar), ters yönde dönenler birbirini söndürür. Yönü ne olursa olsun <b>senden büyük bir hortumla birleşirsen yutulursun</b>, oyun biter!<br>Haritada beliren eşyaları topla: ❄️ soğuk hava getirir, 🛡️ 10 sn hasar saymaz, 🧭 en yakın mavi hortumu gösterir, 🌧️ yakındaki kırmızıları zayıflatır. Büyük hortum daha çok yıkar: sen de büyüdükçe daha çok zarar verirsin. Gerekirse serin yerlerde (göl, orman) küçül.</span>
+      <span class="small">Diğer hortumlar da aynı kurallarla büyür ve <b>birbiriyle birleşir</b>: aynı yönde dönenler birleşip güçlenir (EF5'e kadar), ters yönde dönenler birbirini söndürür. Yönü ne olursa olsun <b>senden büyük bir hortumla birleşirsen yutulursun</b>, oyun biter!<br>Haritada beliren eşyaları topla: ❄️ soğuk hava getirir, 🔥 altında yangın çıkarır, 🧭 en yakın mavi hortumu gösterir, 🌧️ yakındaki kırmızıları zayıflatır. Büyük hortum daha çok yıkar: sen de büyüdükçe daha çok zarar verirsin. Gerekirse serin yerlerde (göl, orman) küçül.</span>
     </div>
     <div class="formula">
       🌀 <span class="cold">Mavi hortumlar</span> seninle <b>aynı yönde</b> döner: birleşince gücü sana geçer, <b>büyürsün</b>.<br>
@@ -1524,7 +1524,7 @@ for (let i = 0; i < FIRE_MAX * FLAME_PER; i++) flameSeed.push({ a: Math.random()
 for (let i = 0; i < FIRE_MAX * SPARK_PER; i++) sparkSeed.push({ a: Math.random() * 6.283, r: Math.sqrt(Math.random()), y: Math.random(), v: 0.4 + Math.random() * 0.5 });
 const flameGeo = new THREE.BufferGeometry(); flameGeo.setAttribute('position', new THREE.BufferAttribute(flamePos, 3));
 const sparkGeo = new THREE.BufferGeometry(); sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-const flames = new THREE.Points(flameGeo, new THREE.PointsMaterial({ map: fireTex, size: 2.6, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+const flames = new THREE.Points(flameGeo, new THREE.PointsMaterial({ map: fireTex, color: '#ff7a1a', size: 2.6, transparent: true, depthWrite: false }));
 const sparks = new THREE.Points(sparkGeo, new THREE.PointsMaterial({ map: dotTex, color: '#ffd27a', size: 0.45, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
 flames.frustumCulled = sparks.frustumCulled = false;
 scene.add(flames, sparks);
@@ -1532,7 +1532,7 @@ const discGeo = new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2);
 const fireDecor = [];
 for (let i = 0; i < FIRE_MAX; i++) {
   const scorch = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, depthWrite: false }));
-  const glow = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const glow = new THREE.Mesh(discGeo, new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false }));
   scorch.position.y = 0.16; glow.position.y = 0.18; scorch.renderOrder = glow.renderOrder = 2;
   scorch.visible = glow.visible = false;
   scene.add(scorch, glow); fireDecor.push({ scorch, glow });
@@ -1728,7 +1728,7 @@ function drawMinimap() {
 // Haritada ara sıra beliren 4 eşya. Üstünden geçince alınır.
 const PU = {
   cold:    { icon: '❄️', name: 'Soğuk hava', col: '#7cc8ff', t: 0 },
-  shield:  { icon: '🛡️', name: 'Kalkan', col: '#ffd166', t: 10 },
+  fire:    { icon: '🔥', name: 'Ateş', col: '#ff8a1e', t: 0 },
   compass: { icon: '🧭', name: 'Pusula', col: '#6ee7b7', t: 8 },
   rain:    { icon: '🌧️', name: 'Yağmur', col: '#a5b4fc', t: 0 },
 };
@@ -1775,8 +1775,12 @@ function applyPickup(p) {
     for (const b of blobs) { const d = Math.hypot(b.x - S.x, b.z - S.z); if (d > fd) { fd = d; far = b; } }
     far.x = S.x; far.z = S.z; far.r = 26; far.s = 1;
     toast('❄️ Soğuk hava kütlesi tam üstünde! Sıcak zemine git, hızla büyü', 3);
-  } else if (p.type === 'shield') {
-    S.shieldT = P.t; toast('🛡️ Kalkan: ' + P.t + ' sn boyunca yıktıkların hasar sayılmaz', 3);
+  } else if (p.type === 'fire') {
+    // ayağının altında yangın çıkar: zemin çok ısınır, üstte soğuk hava varsa hızla büyürsün
+    const f = { x: S.x, z: S.z, r: 6, fuel: 1, relight: 0 };
+    if (fires.length < FIRE_MAX) fires.push(f);
+    else { let w = 0; for (let i = 1; i < fires.length; i++) if (fires[i].fuel < fires[w].fuel) w = i; fires[w] = f; }
+    toast(S.cold > 0.15 ? '🔥 Altında yangın çıktı! Soğuk hava da var: hızla büyüyorsun' : '🔥 Altında yangın çıktı! Büyümek için üstte soğuk hava bul', 3);
   } else if (p.type === 'compass') {
     S.compassT = P.t; toast('🧭 Pusula: ok en yakın mavi hortumu gösteriyor', 3);
   } else if (p.type === 'rain') {
@@ -1817,7 +1821,6 @@ function updatePickups(dt) {
   }
   // etkin güçlendiriciler
   const act = [];
-  if (S.shieldT > 0) act.push('🛡️ Kalkan ' + Math.ceil(S.shieldT) + ' sn');
   if (S.compassT > 0) act.push('🧭 Pusula ' + Math.ceil(S.compassT) + ' sn');
   puEl.textContent = act.join('   ·   '); puEl.style.display = act.length ? 'block' : 'none';
 }
