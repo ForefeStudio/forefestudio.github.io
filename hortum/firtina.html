@@ -484,9 +484,9 @@ function updateBlobs(dt) {
 // ---------- Three.js temel kurulum ----------
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+let pixR = Math.min(window.devicePixelRatio, 1.5); renderer.setPixelRatio(pixR);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 const SKY = new THREE.Color('#9fb8cc');
 scene.background = SKY;
@@ -1222,6 +1222,7 @@ for (let i = 0; i < PUFF_MAX; i++) puffSeed.push({ t: Math.random(), a: Math.ran
 const PC = { low: new THREE.Color('#7d6a55'), mid: new THREE.Color('#9a958c'), top: new THREE.Color('#6e6c69'),
   fLow: new THREE.Color('#ff5a1a'), fMid: new THREE.Color('#ff9a40'), fTop: new THREE.Color('#5a4a42'),
   npc1: new THREE.Color('#9fb8d6'), npc2: new THREE.Color('#d69f96') };
+const PC_HELPER = new THREE.Color('#7fd8ff');
 const _pc = new THREE.Color(), _pc2 = new THREE.Color();
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const PC_WATER = new THREE.Color('#4f9be0'), PC_WATER_SPRAY = new THREE.Color('#d8eeff'); // su hortumu: mavi gövde, tabanda beyaz su serpintisi
@@ -1266,7 +1267,7 @@ function updateSmoke(dt) {
   for (let sIdx = 0; sIdx < NPC_SLOTS; sIdx++) {
     const n = others[sIdx], i0 = PUFF_P + PUFF_BASE + sIdx * PUFF_NPC;
     if (!n) { pAlpha.fill(0, i0, i0 + PUFF_NPC); continue; }
-    updatePuffFunnel(i0, PUFF_NPC, n, n.x, n.z, n.R, n.fH * n.fade, n.dir * (1 + n.p * 0.02), 0.85 * n.fade, dt, n.dir > 0 ? PC.npc1 : PC.npc2, n.fireK);
+    updatePuffFunnel(i0, PUFF_NPC, n, n.x, n.z, n.R, n.fH * n.fade, n.dir * (1 + n.p * 0.02), 0.85 * n.fade, dt, n.helper ? PC_HELPER : n.dir > 0 ? PC.npc1 : PC.npc2, n.fireK);
   }
   for (const k of ['position', 'pcolor', 'size', 'alpha', 'rot']) puffGeo.attributes[k].needsUpdate = true;
 }
@@ -1514,6 +1515,7 @@ function updateNpcs(dt) {
       if (n.p <= 2) { n.dying = true; floatText('Hortum dağıldı', n.x, 6, n.z, '#cfe3f5'); }
     }
     n.fireK += (clamp(n.fireT / 3, 0, 1) - n.fireK) * Math.min(1, dt * 3);
+    if (n.helper) n.fireK = 0; // senin yavruların hep mavi kalır, kırmızılarla karışmasın
     n.fade = clamp(n.fade + (n.dying ? -dt * 0.8 : dt * 0.7), 0, 1);
     if (n.dying && n.fade <= 0) { removeNpc(n); continue; }
     if (n.absorbedBy) { n.x += (n.absorbedBy.x - n.x) * Math.min(1, dt * 4); n.z += (n.absorbedBy.z - n.z) * Math.min(1, dt * 4); }
@@ -1812,7 +1814,7 @@ const puRingGeo = new THREE.RingGeometry(1.6, 2.1, 32).rotateX(-Math.PI / 2);
 let pickups = [], puSpawnT = 6;
 function resetPickups() {
   for (const p of pickups) scene.remove(p.spr, p.ring);
-  pickups = []; puSpawnT = 6; landedList = []; S.shieldT = 0; S.compassT = 0; compassArrow.visible = false;
+  pickups = []; puSpawnT = 6; landedList = []; debrisN = 0; S.shieldT = 0; S.compassT = 0; compassArrow.visible = false;
 }
 function spawnPickup() {
   const types = Object.keys(PU), type = types[Math.floor(Math.random() * types.length)];
@@ -1919,18 +1921,18 @@ function detachPart(o, mesh) {
   mesh.position.set(0, 0, 0); root.add(mesh); scene.add(root);
   const sz = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
   const d = { kind: 'debris', K: { name: 'parça', resist: 0, value: 0, size: Math.max(sz.x, sz.y, sz.z) / 2 }, root, parts: [mesh], x: _v.x, z: _v.z, state: 'idle', value: 0 };
-  objects.push(d);
+  objects.push(d); debrisN++;
   startFly(d, Math.atan2(_v.z - S.z, _v.x - S.x), Math.hypot(_v.x - S.x, _v.z - S.z));
 }
 function breakStruct(o) {
   for (const m of [...o.parts]) if (m.parent === o.root) detachPart(o, m);
-  scene.remove(o.root); o.state = 'dead';
+  scene.remove(o.root); o.state = 'dead'; if (o.kind === 'debris') debrisN--;
   if (!(S.shieldT > 0)) S.eaten += o.value; S.count++;
   floatText(o.K.name + ' yıkıldı! +' + o.value, o.x, 8, o.z, '#ffd166');
 }
-function swallowed(o) { scene.remove(o.root); o.state = 'dead'; }
+function swallowed(o) { scene.remove(o.root); o.state = 'dead'; if (o.kind === 'debris') debrisN--; }
 // Büyük eşyalar girdapta bir süre dönünce rüzgâr ve çarpışmalarla parçalanır (gerçek hortumlarda da araçlar, ağaçlar parçalanır).
-const canShatter = o => !o.K.animal && (o.K.size || 1) >= (o.kind === 'debris' ? 1.3 : 1.4) && o.parts && o.parts.length > 0;
+const canShatter = o => debrisN < DEBRIS_MAX && !o.K.animal && (o.K.size || 1) >= (o.kind === 'debris' ? 1.3 : 1.4) && o.parts && o.parts.length > 0;
 // parça: modelin kendi renklerinden alınmış küçük bir blok
 function makeFragment(o, at, hsFix) {
   let col = null;
@@ -1945,7 +1947,7 @@ function makeFragment(o, at, hsFix) {
   const mesh = new THREE.Mesh(g, MAT), root = new THREE.Group();
   root.position.set(at.x + R_(-0.6, 0.6), at.y + R_(-0.6, 0.6), at.z + R_(-0.6, 0.6)); root.add(mesh); scene.add(root);
   const d = { kind: 'debris', K: { name: 'parça', resist: 0, value: 0, size: hs }, root, parts: [mesh], x: root.position.x, z: root.position.z, state: 'idle', value: 0 };
-  objects.push(d);
+  objects.push(d); debrisN++;
   startFly(d, Math.atan2(root.position.z - S.z, root.position.x - S.x), Math.hypot(root.position.x - S.x, root.position.z - S.z));
   d.h = root.position.y;
 }
@@ -1954,11 +1956,12 @@ function shatter(o) {
   const nFrag = 2;
   for (let i = 0; i < nFrag; i++) makeFragment(o, at);
   S.lastEat = lastEat; // parçalanma yeni bir şey yutmak sayılmaz
-  scene.remove(o.root); o.state = 'dead';
+  scene.remove(o.root); o.state = 'dead'; if (o.kind === 'debris') debrisN--;
   if (o.kind !== 'debris' && (o.K.size || 1) >= 2.4) floatText(o.K.name + ' parçalandı', o.root.position.x, o.root.position.y + 2, o.root.position.z, '#e0e0e0');
 }
 // Enkaz girdaptan dışarı savrulur: dönüş yönünde, dışarı doğru ve hortumun gittiği yöne fırlar, ilerde yere düşer.
 const LANDED_MAX = Infinity; let landedList = []; // hiçbir parça yok olmaz
+const DEBRIS_MAX = 450; let debrisN = 0; // performans: bu kadar parçadan sonra yeni kırılma olmaz, mevcutlar bütün kalır
 function throwDebris(o, w) {
   // w: fırlatan hortum (yoksa sen)
   const out = o.ang, sp = 9 + (w ? w.p : S.power) * 0.12, dir = w ? w.dir : 1;
@@ -1995,8 +1998,6 @@ function updateObjects(dt) {
       o.root.rotation.x += o.spin.x * dt; o.root.rotation.y += o.spin.y * dt; o.root.rotation.z += o.spin.z * dt;
       if (o.h <= 0.15) {
         o.h = 0.15; o.state = 'idle'; o.landed = true; o.gT = Infinity; o.root.rotation.x = o.root.rotation.z = 0;
-        landedList.push(o); landedList = landedList.filter(q => q.landed && q.state === 'idle');
-        if (landedList.length > LANDED_MAX) landedList.shift().gT = 2; // performans için yalnızca çok birikince
       }
       o.root.position.set(o.x, o.h, o.z);
       continue;
@@ -2012,7 +2013,7 @@ function updateObjects(dt) {
       if (o.kind === 'debris' && !o.consumed && (o.K.size || 0) > 1.1) {
         const f = 1 - 0.09 * dt; o.baseS *= f; o.K.size *= f; o.root.scale.setScalar(o.baseS);
         o.chipT = (o.chipT ?? R_(0.6, 1.2)) - dt;
-        if (o.chipT <= 0) { o.chipT = R_(1, 1.8); const l = S.lastEat; makeFragment(o, o.root.position, R_(0.4, 0.65)); S.lastEat = l; }
+        if (o.chipT <= 0 && debrisN < DEBRIS_MAX) { o.chipT = R_(1, 1.8); const l = S.lastEat; makeFragment(o, o.root.position, R_(0.4, 0.65)); S.lastEat = l; }
       }
       if (o.age > o.breakT && canShatter(o)) { shatter(o); continue; } // büyük eşya bütün halde kaybolmaz, önce parçalanır
       if (!o.consumed && o.age > o.throwT && (o.K.size || 1) < 1.4) { if (Math.random() < 0.6) { throwDebris(o); continue; } o.throwT = 1e9; }
@@ -2205,8 +2206,23 @@ function update(dt) {
   updateUI(dt);
 }
 let frameN = 0;
+// Telefon yavaşlarsa çözünürlüğü ve gölgeyi kademeli düşürür
+let qT = 0, qN = 0, qLevel = 0;
+function autoQuality(raw) {
+  qT += raw; qN++;
+  if (qT < 2) return;
+  const fps = qN / qT; qT = 0; qN = 0;
+  if (fps < 40 && qLevel < 3) {
+    qLevel++;
+    if (qLevel === 1) pixR = Math.min(pixR, 1.15);
+    if (qLevel === 2) { renderer.shadowMap.enabled = false; sun.castShadow = false; scene.traverse(m => { if (m.material) m.material.needsUpdate = true; }); }
+    if (qLevel === 3) pixR = Math.min(pixR, 0.85);
+    renderer.setPixelRatio(pixR); renderer.setSize(innerWidth, innerHeight, false);
+  }
+}
 function loop() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const raw = clock.getDelta(), dt = Math.min(raw, 0.05);
+  autoQuality(raw);
   update(dt);
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
