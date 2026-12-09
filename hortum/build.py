@@ -21,7 +21,7 @@ for item in exports.split(','):
 lib = '(function(){' + body + '\nwindow.THREE={' + ','.join(pairs) + '};})();'
 assert '</script' not in lib
 
-for src, dst in [('game.html', 'index.html'), ('birlesim.html', 'birlesim.html')]:
+for src, dst in [('game.html', 'index.html'), ('birlesim.html', 'birlesim.html'), ('firtina.html', 'firtina.html')]:
     page = open(os.path.join(here, 'src', src), encoding='utf-8').read()
     assert page.count('<!--THREE-->') == 1
     out = page.replace('<!--THREE-->', '<script>\n' + lib + '\n</script>')
