@@ -165,7 +165,7 @@
 <div id="intro" class="overlay">
   <div class="card">
     <h1>🌪️ Hortum: Fırtına</h1>
-    <p>Bölge boşaltıldı. Ortalıkta ters yönde dönen bir sürü küçük hortum ve <b>dev, ateşli bir hortum</b> dolaşıyor. Amacın onu yenmek. Ondan zayıfken onunla birleşirsen yutulursun!</p>
+    <p>Bölge boşaltıldı. Ortalıkta ters yönde dönen bir sürü küçük hortum ve <b>dev, ateşli bir BOSS hortum (EF5)</b> dolaşıyor. Amacın onu yenmek. Ondan zayıfken onunla birleşirsen yutulursun!</p>
     <div class="formula">
       🎯 Hedef: süre bitmeden dev ateşli hortumu yen. EF5'e ulaşınca yanında aynı yönde dönen küçük bir hortum belirir: onunla birleşirsen daha da güçlenirsin.<br>
       💥 <b>Hasar</b> = senin ve diğer hortumların yıktığı her şey. Oyunu bitirmez, ama ne kadar az hasarla kazanırsan o kadar çok yıldız alırsın.
@@ -1436,8 +1436,25 @@ function npcPairMerge(dt) {
   }
   npcPairT = seen;
 }
+const bossEl = document.createElement('div');
+Object.assign(bossEl.style, { position: 'fixed', zIndex: 2, pointerEvents: 'none', display: 'none', transform: 'translate(-50%,-100%)',
+  background: 'linear-gradient(90deg,#c1121f,#ff6b00)', color: '#fff', padding: '4px 10px', borderRadius: '10px',
+  font: '800 14px system-ui, sans-serif', boxShadow: '0 2px 8px rgba(0,0,0,.4)', whiteSpace: 'nowrap' });
+bossEl.textContent = '👑 BOSS · EF5';
+document.body.appendChild(bossEl);
+function updateBossLabel() {
+  const b = npcs.find(n => n.boss && !n.dying);
+  if (!b || !S.running) { bossEl.style.display = 'none'; return; }
+  const v = _v.set(b.x, Math.min(b.fH * 0.9, 9), b.z).project(camera);
+  if (v.z > 1) { bossEl.style.display = 'none'; return; }
+  // ekran dışındaysa kenarda, onun yönünde durur
+  bossEl.style.display = 'block';
+  bossEl.style.left = clamp((v.x + 1) / 2 * innerWidth, 75, innerWidth - 75) + 'px';
+  bossEl.style.top = clamp((1 - v.y) / 2 * innerHeight, 120, innerHeight - 20) + 'px';
+}
 function updateNpcs(dt) {
   updateHelper(dt);
+  updateBossLabel();
   if (S.running) npcPairMerge(dt);
   S.mergingT = Math.max(0, (S.mergingT || 0) - dt);
   mergeEl.style.display = S.mergingT > 0 && S.running ? 'block' : 'none';
@@ -1729,8 +1746,8 @@ function drawMinimap() {
     mctx.fillStyle = '#ff8a1e'; mctx.fill(); mctx.lineWidth = 1.5; mctx.strokeStyle = '#ffe08a'; mctx.stroke();
   }
   for (const n of npcs) {
-    mctx.globalAlpha = n.fade; mctx.beginPath(); mctx.arc(w2m(n.x), w2m(n.z), 3.5, 0, 7);
-    mctx.fillStyle = n.dir > 0 ? '#6ec6ff' : '#ff5d5d'; mctx.fill(); mctx.lineWidth = 1.5; mctx.strokeStyle = '#fff'; mctx.stroke();
+    mctx.globalAlpha = n.fade; mctx.beginPath(); mctx.arc(w2m(n.x), w2m(n.z), n.boss ? 7 : 3.5, 0, 7);
+    mctx.fillStyle = n.boss ? '#ff3b00' : n.dir > 0 ? '#6ec6ff' : '#ff5d5d'; mctx.fill(); mctx.lineWidth = n.boss ? 2.5 : 1.5; mctx.strokeStyle = n.boss ? '#ffd166' : '#fff'; mctx.stroke();
   }
   mctx.globalAlpha = 1;
   for (const p of pickups) { mctx.fillStyle = PU[p.type].col; mctx.strokeStyle = '#111'; mctx.lineWidth = 1.5; mctx.beginPath(); mctx.rect(w2m(p.x) - 3, w2m(p.z) - 3, 6, 6); mctx.fill(); mctx.stroke(); }
