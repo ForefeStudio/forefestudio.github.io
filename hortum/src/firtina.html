@@ -844,6 +844,7 @@ function spawn(kind, x, z, ry = rnd() * Math.PI * 2, v = Math.floor(rnd() * 100)
   return o;
 }
 function scatter(kind, n, x0, x1, z0, z1, tries = 30) {
+  if (KINDS[kind].animal) return; // bölge boşaltıldı: hiçbir canlı yok
   for (let i = 0; i < n; i++) for (let t = 0; t < tries; t++) {
     const x = R_(x0, x1), z = R_(z0, z1);
     const zn = zoneAt(x, z);
@@ -988,6 +989,7 @@ function buildTown() {
 }
 
 function scatterZone(kind, n, zn, x0 = -H + 3, x1 = H - 3, z0 = -H + 3, z1 = H - 3) {
+  if (KINDS[kind].animal) return; // bölge boşaltıldı: hiçbir canlı yok
   for (let i = 0, t = 0; i < n && t < n * 40; t++) {
     const x = R_(x0, x1), z = R_(z0, z1);
     if (zoneAt(x, z) === zn && spawn(kind, x, z)) i++;
