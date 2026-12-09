@@ -167,7 +167,7 @@
     <h1>🌪️ Hortum: Fırtına</h1>
     <p>Bölge boşaltıldı. Ortalıkta ters yönde dönen bir sürü küçük hortum ve <b>dev, ateşli bir BOSS hortum (EF5)</b> dolaşıyor. Amacın onu yenmek. Ondan zayıfken onunla birleşirsen yutulursun!</p>
     <div class="formula">
-      🎯 Hedef: BOSS'u yen. Boss kendiliğinden zayıflamaz. <b>EF5'teyken senden küçük hortumlar kopar</b> (her biri gücünden 8 götürür), boss'a gidip onu 12 zayıflatır. Boss'un gücü seninkinin altına inince onunla birleş ve kazan!<br>
+      🎯 Hedef: BOSS'u yen. Boss kendiliğinden zayıflamaz; zayıflayınca <b>küçük kırmızılar onu büyütmeye koşar</b>, onları önüne çıkarak durdurabilirsin. <b>EF5'teyken senden küçük hortumlar kopar</b> (her biri gücünden 8 götürür), boss'a gidip onu 12 zayıflatır. Boss'un gücü seninkinin altına inince onunla birleş ve kazan!<br>
       💥 <b>Hasar</b> = senin ve diğer hortumların yıktığı her şey. Oyunu bitirmez, ama ne kadar az hasarla kazanırsan o kadar çok yıldız alırsın.
     </div>
     <div class="formula">
@@ -1352,7 +1352,13 @@ function instAt(x, z, r, fire) {
   return clamp((h - 0.35) / 0.55, 0, 3) * coldAt(x, z);
 }
 // zayıfken büyüyebileceği yeri (soğuk hava + sıcak zemin / ateş) arar; güçlüyken en yakın eşyaya yönelir
+const BOSS_CALL = 75; // boss zayıflayınca bu uzaklıktaki kırmızılar yardıma gelir
 function npcPickTarget(n) {
+  if (n.dir < 0 && !n.boss) {
+    const b = npcs.find(q => q.boss && !q.dying);
+    if (b && b.bossP < 100 && Math.hypot(b.x - n.x, b.z - n.z) < BOSS_CALL) { n.tx = b.x; n.tz = b.z; n.toBoss = true; return; }
+  }
+  n.toBoss = false;
   // yakında aynı yönde dönen bir hortum varsa ona yönel: birleşip büyürler
   if (n.p >= 20 && n.dir > 0 && !n.helper) { // küçük kırmızılar birbirini aramaz, ortalık kalabalık kalır
     let mate = null, md = 32 * 32;
@@ -1437,6 +1443,13 @@ function npcPairMerge(dt) {
     const big = a.p >= b.p ? a : b, small = big === a ? b : a;
     if (a.dir === b.dir) {
       const amt = Math.round(Math.min(45, small.p * 0.6));
+      if (big.boss) {
+        big.bossP = Math.min(100, big.bossP + amt); big.p = big.bossP;
+        floatText('BOSS +' + amt, big.x, 10, big.z, '#ff6b5b');
+        for (const o of objects) if (o.state === 'npc' && o.npc === small) o.npc = big;
+        small.dying = true; small.absorbedBy = big; npcSize(big);
+        continue;
+      }
       const ef0 = Math.min(5, Math.floor(big.p / EF_STEP));
       big.p = Math.min(big.maxP, big.p + amt); big.life = Math.max(big.life, 90);
       const ef1 = Math.min(5, Math.floor(big.p / EF_STEP));
@@ -1506,7 +1519,7 @@ function updateNpcs(dt) {
     // hareket: ters dönenler yakındaysa seni kovalar, diğerleri gezinir
     let sp = n.boss ? 4 : 5;
     n.tt -= dt; if (n.tt <= 0 && S.running) { npcPickTarget(n); n.tt = 2.5; }
-    if (n.helper) { const b = npcs.find(q => q.boss && !q.dying); if (b) { n.tx = b.x; n.tz = b.z; sp = 9; } }
+    if (n.helper || n.toBoss) { const b = npcs.find(q => q.boss && !q.dying); if (b) { n.tx = b.x; n.tz = b.z; sp = n.helper ? 9 : 7; } }
     if (n.tx !== null) {
       const want = Math.atan2(n.tz - n.z, n.tx - n.x);
       let dh = want - n.heading; dh = Math.atan2(Math.sin(dh), Math.cos(dh));
