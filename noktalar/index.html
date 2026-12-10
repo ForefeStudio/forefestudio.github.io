@@ -352,10 +352,13 @@
   function captureOn(S, p, build, seeds){
     const {owner, dead, terr, score} = S;
     if (!seenBuf || seenBuf.length !== N){ seenBuf = new Uint32Array(N); stackBuf = new Int32Array(N); listBuf = new Int32Array(N); stamp = 0; }
-    const mark = ++stamp, seen = seenBuf, stack = stackBuf, list = listBuf;
+    // Each fill gets its own mark. Fills in one call are separate regions unless an earlier one
+    // stopped at the edge part-way, so touching any earlier fill's mark means this one is open too.
+    const base = stamp, seen = seenBuf, stack = stackBuf, list = listBuf;
     const isWall = k => owner[k] === p && !dead[k];
     for (const s0 of seeds){
-      if (seen[s0] === mark || isWall(s0)) continue;
+      if (seen[s0] > base || isWall(s0)) continue;
+      const mark = ++stamp;
       let sp = 0, ln = 0, border = false, prey = false;
       stack[sp++] = s0; seen[s0] = mark;
       while (sp){
@@ -363,7 +366,12 @@
         const x = j % W, y = (j / W) | 0;
         if (x === 0 || y === 0 || x === W - 1 || y === H - 1){ border = true; break; }
         const o = owner[j]; if (o && o !== p && !dead[j]) prey = true;
-        for (const k of [j - 1, j + 1, j - W, j + W]) if (seen[k] !== mark && !isWall(k)){ seen[k] = mark; stack[sp++] = k; }
+        for (const k of [j - 1, j + 1, j - W, j + W]){
+          if (seen[k] === mark || isWall(k)) continue;
+          if (seen[k] > base){ border = true; break; }       // joins a fill that already reached the edge
+          seen[k] = mark; stack[sp++] = k;
+        }
+        if (border) break;
       }
       if (border || !prey) continue;
       const area = Array.from(list.subarray(0, ln));
