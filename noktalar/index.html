@@ -4,139 +4,130 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Nokta Kapmaca</title>
-<meta name="claude:search" content="Kareli defterde iki kişinin sırayla nokta koyup rakibin noktalarını çevreleyerek ele geçirdiği kâğıt-kalem strateji oyunu. Aynı cihazda iki oyuncu mavi ve kırmızı mürekkeple oynar, çevrilen alanlar el çizimi çizgi ve tarama ile işaretlenir. Dots, Точки ya da nokta çevreleme oyunu olarak da bilinir.">
+<meta name="claude:search" content="Kareli defterde 2 ile 5 kişinin sırayla nokta koyup rakiplerin noktalarını çevreleyerek ele geçirdiği kâğıt-kalem strateji oyunu. Aynı cihazda farklı mürekkep renkleriyle oynanır, süreli oyun seçilebilir, çevrilen alanların ortasına alan büyüdükçe bayrak, kule ve kale çizimleri çıkar. Dots, Точки ya da nokta çevreleme oyunu olarak da bilinir.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap" rel="stylesheet">
 <style>
+  /*
+    VOICE: playful schoolkid doodle, a game played in the back of a math notebook
+    IDEA: a spiral-bound squared notebook page; everything is drawn with ballpoint pens
+    PICTURE: the board itself; captured land gets hatched and a doodled castle grows in it
+    COLOUR and TYPE: paper cream, grid blue, five pen inks; Caveat handwriting throughout
+    LAYOUT: thin header of players, board fills the page, tools along the bottom
+  */
   :root{
-    --paper:#fbf8ee;
-    --paper-edge:#efe9d6;
-    --grid:#bcd4ea;
-    --margin:#e79a9a;
-    --ink1:#1f4fbf;
-    --ink2:#c8262b;
-    --pencil:#5b5b5b;
-    --desk:#3b4a5c;
+    --paper:#fbf8ee; --paper-edge:#efe9d6; --grid:#bcd4ea; --margin:#e79a9a;
+    --pencil:#5b5b5b; --desk:#3b4a5c;
   }
-  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
   html,body{margin:0;height:100%}
   body{
     font-family:'Caveat',cursive;
-    background:
-      radial-gradient(1200px 600px at 20% 0%, #4d5f74 0%, transparent 60%),
-      var(--desk);
-    color:#2b2b2b;
-    display:flex;justify-content:center;align-items:stretch;
-    padding:14px;
-    overflow:hidden;
+    background:radial-gradient(1200px 600px at 20% 0%, #4d5f74 0%, transparent 60%), var(--desk);
+    color:#2b2b2b;display:flex;justify-content:center;align-items:stretch;
+    padding:14px;overflow:hidden;
   }
   .notebook{
-    position:relative;
-    width:100%;max-width:1400px;
-    display:flex;flex-direction:column;
-    background:var(--paper);
-    border-radius:6px 6px 10px 10px;
+    position:relative;width:100%;max-width:1400px;display:flex;flex-direction:column;
+    background:var(--paper);border-radius:6px 6px 10px 10px;
     box-shadow:0 1px 0 var(--paper-edge),0 3px 0 #e4ddc6,0 5px 0 #d8d0b6,0 18px 40px rgba(0,0,0,.45);
     overflow:hidden;
   }
-  /* spiral binding */
   .spiral{
-    height:26px;flex:none;
-    background:
-      radial-gradient(circle at 50% 70%, #2f3a47 0 5px, transparent 6px) 0 0/34px 26px repeat-x,
-      linear-gradient(#e9e3cf,#f7f3e6);
-    border-bottom:1px dashed #d9d1b8;
-    position:relative;
+    height:26px;flex:none;position:relative;border-bottom:1px dashed #d9d1b8;
+    background:radial-gradient(circle at 50% 70%, #2f3a47 0 5px, transparent 6px) 0 0/34px 26px repeat-x, linear-gradient(#e9e3cf,#f7f3e6);
   }
   .spiral::after{
     content:"";position:absolute;left:0;right:0;top:-6px;height:22px;
     background:radial-gradient(ellipse 4px 11px at 50% 50%, #9aa3ad 0 3px, #6b737c 4px, transparent 5px) 0 0/34px 22px repeat-x;
   }
-  header{
-    flex:none;
-    display:flex;align-items:center;gap:12px;
-    padding:6px 18px 2px 56px;
-    position:relative;
-  }
+  header{flex:none;display:flex;align-items:center;gap:12px;padding:6px 18px 2px 56px;position:relative}
   .margin-line{position:absolute;top:0;bottom:0;left:40px;width:2px;background:var(--margin);opacity:.8;pointer-events:none;z-index:2}
-  h1{
-    margin:0;font-size:34px;font-weight:700;letter-spacing:.5px;white-space:nowrap;
-    transform:rotate(-2deg);
-  }
-  h1 span{color:var(--ink2)}
-  .players{margin-left:auto;display:flex;gap:10px}
+  h1{margin:0;font-size:34px;font-weight:700;letter-spacing:.5px;white-space:nowrap;transform:rotate(-2deg)}
+  h1 span{color:#c8262b}
+  .players{margin-left:auto;display:flex;gap:6px;flex-wrap:nowrap}
   .player{
-    display:flex;align-items:center;gap:8px;
-    padding:2px 12px 0;border-radius:10px;
-    font-size:24px;line-height:1.1;position:relative;
-    transition:transform .2s;
+    display:flex;align-items:center;gap:7px;padding:2px 10px 0;
+    font-size:23px;line-height:1.1;position:relative;transition:transform .2s;color:var(--c);
   }
-  .player .dot{width:14px;height:14px;border-radius:50%;flex:none}
-  .player .score{font-size:30px;font-weight:700;min-width:24px;text-align:right}
-  .p1{color:var(--ink1)} .p1 .dot{background:var(--ink1)}
-  .p2{color:var(--ink2)} .p2 .dot{background:var(--ink2)}
+  .player .dot{width:13px;height:13px;border-radius:50%;flex:none;background:var(--c)}
+  .player .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+  .player .score{font-size:29px;font-weight:700;min-width:20px;text-align:right}
   .player.active{transform:scale(1.08)}
-  .player .scribble{
-    position:absolute;left:4px;right:4px;bottom:-6px;height:10px;opacity:0;transition:opacity .2s;
-  }
-  .player.active .scribble{opacity:1}
+  .player svg{position:absolute;left:4px;right:4px;bottom:-6px;height:10px;width:calc(100% - 8px);opacity:0;transition:opacity .2s}
+  .player.active svg{opacity:1}
   .board-wrap{flex:1;position:relative;min-height:0}
   canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
-  footer{
-    flex:none;display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;
-    padding:6px 12px 12px 52px;
-  }
-  .turn-note{font-size:22px;margin-right:auto;color:var(--pencil);white-space:nowrap}
+  footer{flex:none;display:flex;gap:10px;align-items:center;padding:6px 12px 12px 52px}
+  .timer{font-size:28px;font-weight:700;white-space:nowrap;display:flex;align-items:center;gap:4px;color:#333}
+  .timer svg{width:22px;height:22px}
+  .timer.low{color:#c8262b;animation:pulse 1s infinite}
+  @keyframes pulse{50%{transform:scale(1.12)}}
+  .turn-note{font-size:22px;color:var(--pencil);white-space:nowrap}
   .turn-note b{font-weight:700}
+  .tools{margin-left:auto;display:flex;gap:10px}
   button{
-    font-family:inherit;font-size:22px;font-weight:700;
+    font-family:inherit;font-size:22px;font-weight:700;min-height:40px;
     padding:2px 16px 4px;border-radius:14px 10px 16px 9px;
-    border:2px solid #444;background:transparent;color:#333;cursor:pointer;
-    transition:transform .1s, background .15s;
+    border:2px solid #444;background:transparent;color:#333;cursor:pointer;transition:transform .1s, background .15s;
   }
   button:hover{background:rgba(0,0,0,.05)}
   button:active{transform:translateY(1px) rotate(-1deg)}
   button:disabled{opacity:.35;cursor:default}
+  button:focus-visible,input:focus-visible{outline:2px dashed #1f4fbf;outline-offset:2px}
 
-  /* modals: torn sticky note */
-  .overlay{position:fixed;inset:0;background:rgba(20,26,34,.45);display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
+  /* sticky-note dialogs */
+  .overlay{position:fixed;inset:0;background:rgba(20,26,34,.45);display:none;align-items:center;justify-content:center;z-index:10;padding:16px;overflow:auto}
   .overlay.show{display:flex}
   .note{
-    background:#fff6a8;max-width:420px;width:100%;
-    padding:22px 26px 20px;font-size:22px;line-height:1.25;
-    box-shadow:0 12px 30px rgba(0,0,0,.35);
-    transform:rotate(-1.5deg);
-    position:relative;
+    background:#fff6a8;max-width:440px;width:100%;margin:auto;
+    padding:22px 24px 20px;font-size:22px;line-height:1.25;
+    box-shadow:0 12px 30px rgba(0,0,0,.35);transform:rotate(-1deg);position:relative;
   }
   .note::before{content:"";position:absolute;top:-12px;left:50%;width:110px;height:26px;margin-left:-55px;background:rgba(255,255,255,.55);transform:rotate(3deg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
   .note h2{margin:0 0 8px;font-size:34px}
+  .note h3{margin:12px 0 4px;font-size:24px}
   .note ul{margin:6px 0 12px;padding-left:20px}
   .note li{margin:4px 0}
-  .note .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px}
-  .sizes{display:flex;gap:8px;justify-content:center;margin:8px 0}
-  .sizes button.sel{background:#333;color:#fff6a8}
-  .result{font-size:42px;text-align:center;margin:4px 0}
+  .note .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+  .seg{display:flex;gap:6px;flex-wrap:wrap}
+  .seg button{font-size:20px;padding:1px 12px 3px;min-height:38px}
+  .seg button.sel{background:#333;color:#fff6a8}
+  .names{display:grid;gap:6px}
+  .names label{display:flex;align-items:center;gap:8px}
+  .names .dot{width:14px;height:14px;border-radius:50%;flex:none}
+  .names input{
+    flex:1;font:inherit;font-size:22px;padding:0 6px;background:transparent;
+    border:0;border-bottom:2px solid rgba(0,0,0,.35);color:inherit;
+  }
+  .rank{list-style:none;padding:0;margin:8px 0}
+  .rank li{display:flex;justify-content:space-between;font-size:26px;border-bottom:1px dashed rgba(0,0,0,.2);padding:2px 0}
+  .result{font-size:40px;text-align:center;margin:0}
 
-  /* phones: give the board as much of the screen as possible */
   @media (max-width:620px){
     body{padding:4px}
     .spiral{height:16px;background-size:28px 16px,auto}
     .spiral::after{top:-8px;height:16px;background-size:28px 16px}
     .margin-line{left:16px}
-    header{padding:2px 8px 0 24px;gap:6px}
-    h1{font-size:22px;transform:rotate(-2deg) translateY(2px)}
-    .players{gap:2px}
-    .player{font-size:19px;padding:0 6px;gap:5px}
+    header{padding:2px 6px 0 22px;gap:4px}
+    h1{display:none}
+    .players{margin-left:0;width:100%;gap:0}
+    .player{flex:1 1 0;font-size:19px;padding:0 4px;gap:4px;justify-content:center}
     .player .dot{width:10px;height:10px}
-    .player .score{font-size:24px;min-width:16px}
+    .player .nm{max-width:none}
+    .player .score{font-size:24px;min-width:14px}
     .player.active{transform:none}
-    .player .scribble{bottom:-4px}
+    .player svg{bottom:-4px}
+    .many .player .nm{display:none}
     .turn-note{display:none}
-    footer{padding:2px 8px 8px 24px;gap:6px;flex-wrap:nowrap}
+    footer{padding:2px 6px 8px 22px;gap:6px}
+    .tools{gap:6px}
+    .timer{font-size:24px}
     button{font-size:19px;padding:1px 10px 3px}
+    .hide-s{display:none}
   }
-  @media (max-width:370px){ h1{display:none} .players{margin-left:0;width:100%;justify-content:space-around} }
+  @media (prefers-reduced-motion:reduce){ .timer.low{animation:none} }
 </style>
 </head>
 <body>
@@ -145,19 +136,20 @@
   <div class="margin-line"></div>
   <header>
     <h1>Nokta <span>Kapmaca</span></h1>
-    <div class="players">
-      <div class="player p1" id="pl1"><span class="dot"></span><span>Mavi</span><span class="score" id="s1">0</span>
-        <svg class="scribble" viewBox="0 0 100 10" preserveAspectRatio="none"><path d="M2 6 Q 25 1 50 5 T 98 4" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg></div>
-      <div class="player p2" id="pl2"><span class="dot"></span><span>Kırmızı</span><span class="score" id="s2">0</span>
-        <svg class="scribble" viewBox="0 0 100 10" preserveAspectRatio="none"><path d="M2 6 Q 25 1 50 5 T 98 4" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg></div>
-    </div>
+    <div class="players" id="players"></div>
   </header>
   <div class="board-wrap" id="wrap"><canvas id="cv"></canvas></div>
   <footer>
+    <div class="timer" id="timer" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg>
+      <span id="timerText">0:00</span>
+    </div>
     <div class="turn-note" id="turnNote"></div>
-    <button id="btnUndo">↶ Geri al</button>
-    <button id="btnNew">Yeni oyun</button>
-    <button id="btnRules">Kurallar</button>
+    <div class="tools">
+      <button id="btnUndo" aria-label="Geri al">↶<span class="hide-s"> Geri al</span></button>
+      <button id="btnNew">Yeni oyun</button>
+      <button id="btnRules">Kurallar</button>
+    </div>
   </footer>
 </div>
 
@@ -165,13 +157,12 @@
   <div class="note">
     <h2>Nasıl oynanır?</h2>
     <ul>
-      <li>Sırayla karelerin köşelerine birer nokta koyun.</li>
+      <li>2–5 oyuncu sırayla karelerin köşelerine birer nokta koyar.</li>
+      <li>Kendi noktalarınla rakiplerin noktalarını <b>çevrele</b>: düz ya da çapraz komşu noktalar zinciri yeter, çizgi kendiliğinden çizilir.</li>
+      <li>Çevrilen her rakip noktası <b>1 puan</b>. Alan büyüdükçe ortasına daha büyük bir yapı çizilir: bayrak, kule, kale, büyük kale.</li>
+      <li>Çevrilmiş alana artık nokta konamaz. Birinin boş "evine" nokta koyarsan hemen yakalanırsın!</li>
+      <li>Süre seçildiyse süre bitince, seçilmediyse tahta dolunca en çok puanı olan kazanır.</li>
       <li>Telefonda: parmağını bas, çizgilerle nişan al, kaydırarak düzelt, bırakınca nokta konur. Tahtanın dışında bırakırsan iptal olur.</li>
-      <li>Kendi noktalarınla rakibin noktalarını <b>çevrele</b>: düz ya da çapraz komşu noktalar zinciri yeter, çizgi kendiliğinden çizilir.</li>
-      <li>Çevrilen her rakip noktası <b>1 puan</b>.</li>
-      <li>Çevrilmiş alana artık nokta konamaz.</li>
-      <li>Rakibin kurduğu boş "evin" içine nokta koyarsan hemen yakalanırsın!</li>
-      <li>Tahta dolunca en çok puanı olan kazanır.</li>
     </ul>
     <div class="row"><button data-close>Anladım</button></div>
   </div>
@@ -180,102 +171,107 @@
 <div class="overlay" id="ovNew">
   <div class="note">
     <h2>Yeni oyun</h2>
-    <div>Defter boyutu:</div>
-    <div class="sizes" id="sizes">
-      <button data-n="10">Küçük</button>
-      <button data-n="15" class="sel">Orta</button>
-      <button data-n="22">Büyük</button>
-    </div>
+    <h3>Oyuncu sayısı</h3>
+    <div class="seg" id="segCount"></div>
+    <h3>İsimler</h3>
+    <div class="names" id="names"></div>
+    <h3>Süre</h3>
+    <div class="seg" id="segTime"></div>
+    <h3>Defter boyutu</h3>
+    <div class="seg" id="segSize"></div>
     <div class="row"><button id="btnStart">Başla</button><button data-close>Vazgeç</button></div>
   </div>
 </div>
 
 <div class="overlay" id="ovEnd">
   <div class="note">
-    <h2>Oyun bitti!</h2>
-    <div class="result" id="resultText"></div>
+    <h2 id="endTitle">Oyun bitti!</h2>
+    <p class="result" id="resultText"></p>
+    <ol class="rank" id="rank"></ol>
     <div class="row"><button id="btnAgain">Tekrar oyna</button><button data-close>Tahtaya bak</button></div>
   </div>
 </div>
 
 <script>
-(() => {
-  const COLORS = {1:'#1f4fbf', 2:'#c8262b'};
-  const NAMES = {1:'Mavi', 2:'Kırmızı'};
-  const cv = document.getElementById('cv');
-  const ctx = cv.getContext('2d');
-  const wrap = document.getElementById('wrap');
+{
+  const INKS = [
+    {c:'#1f4fbf', n:'Mavi'}, {c:'#c8262b', n:'Kırmızı'}, {c:'#1b8a4c', n:'Yeşil'},
+    {c:'#7a3db8', n:'Mor'},  {c:'#d9731a', n:'Turuncu'}
+  ];
+  const TIMES = [[0,'Süresiz'],[1,'1 dk'],[3,'3 dk'],[5,'5 dk'],[10,'10 dk']];
+  const SIZES = [[10,'Küçük'],[15,'Orta'],[22,'Büyük']];
+  const PAPER = '#fbf8ee';
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), ctx = cv.getContext('2d'), wrap = $('wrap');
 
-  let W, H, N, owner, dead, terr, regions, score, turn, last, history, hover = -1, sizeN = 15, over = false;
-  let cell, offX, offY, cw, ch;
+  // settings (remembered on this device when possible)
+  let cfg = {count:2, names:INKS.map(i => i.n), minutes:0, size:15};
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem('noktaCfg') || '{}')); } catch (e) {}
+  const saveCfg = () => { try { localStorage.setItem('noktaCfg', JSON.stringify(cfg)); } catch (e) {} };
+
+  let players, W, H, N, owner, dead, terr, regions, score, turn, last, history, over;
+  let hover = -1, aiming = false, timeLeft = 0, cell = 20, offX = 0, offY = 0, cw = 0, ch = 0;
 
   /* ---------- game state ---------- */
-  function newGame(n){
-    sizeN = n || sizeN;
-    const r = wrap.getBoundingClientRect();
-    const aspect = r.width / Math.max(1, r.height);
-    if (aspect >= 1){ H = sizeN; W = Math.round(sizeN * aspect); }
-    else { W = sizeN; H = Math.round(sizeN / aspect); }
-    W = Math.max(6, Math.min(W, 40)); H = Math.max(6, Math.min(H, 40));
-    N = W * H;
+  function newGame(){
+    players = Array.from({length:cfg.count}, (_, k) => ({c:INKS[k].c, n:(cfg.names[k] || '').trim() || INKS[k].n}));
+    const r = wrap.getBoundingClientRect(), aspect = r.width / Math.max(1, r.height);
+    if (aspect >= 1){ H = cfg.size; W = Math.round(cfg.size * aspect); } else { W = cfg.size; H = Math.round(cfg.size / aspect); }
+    W = Math.max(6, Math.min(W, 44)); H = Math.max(6, Math.min(H, 44)); N = W * H;
     owner = new Uint8Array(N); dead = new Uint8Array(N); terr = new Uint8Array(N);
-    regions = []; score = {1:0, 2:0}; turn = 1; last = -1; history = []; over = false;
-    layout(); updateUI();
+    regions = []; score = new Array(cfg.count + 1).fill(0); turn = 1; last = -1; history = []; over = false;
+    timeLeft = cfg.minutes * 60000;
+    renderPlayers(); layout(); updateUI();
   }
 
-  const snapshot = () => ({owner:owner.slice(), dead:dead.slice(), terr:terr.slice(), regions:regions.slice(), score:{...score}, turn, last, over});
-  function restore(s){ ({owner, dead, terr, regions, turn, last, over} = s); score = {...s.score}; }
-
+  const snapshot = () => ({owner:owner.slice(), dead:dead.slice(), terr:terr.slice(), regions:regions.slice(), score:score.slice(), turn, last});
+  const restore = s => ({owner, dead, terr, regions, score, turn, last} = s);
   const canPlace = i => owner[i] === 0 && terr[i] === 0;
 
   function play(i){
     if (over || !canPlace(i)) return;
     history.push(snapshot());
     owner[i] = turn; last = i;
-    capture(turn);
-    capture(3 - turn);           // stepped into opponent's "house"
-    turn = 3 - turn;
-    if (!hasMoves()) { over = true; setTimeout(showEnd, 450); }
+    // mover captures first, then everyone else in turn order (catches steps into someone's "house")
+    for (let k = 0; k < players.length; k++) capture((turn - 1 + k) % players.length + 1);
+    turn = turn % players.length + 1;
+    if (!owner.some((_, j) => canPlace(j))) finish();
     updateUI(); draw();
   }
 
-  function hasMoves(){ for (let i = 0; i < N; i++) if (canPlace(i)) return true; return false; }
-
   function capture(p){
-    const opp = 3 - p;
     const wall = i => owner[i] === p && !dead[i];
     const seen = new Uint8Array(N);
-    let got = false;
     for (let s = 0; s < N; s++){
       if (seen[s] || wall(s)) continue;
       const stack = [s], list = []; seen[s] = 1;
-      let border = false, hasOpp = false;
+      let border = false, prey = false;
       while (stack.length){
         const j = stack.pop(); list.push(j);
         const x = j % W, y = (j / W) | 0;
         if (x === 0 || y === 0 || x === W - 1 || y === H - 1) border = true;
-        if (owner[j] === opp && !dead[j]) hasOpp = true;
+        if (owner[j] && owner[j] !== p && !dead[j]) prey = true;
         const nb = [];
         if (x > 0) nb.push(j - 1); if (x < W - 1) nb.push(j + 1);
         if (y > 0) nb.push(j - W); if (y < H - 1) nb.push(j + W);
         for (const k of nb) if (!seen[k] && !wall(k)) { seen[k] = 1; stack.push(k); }
       }
-      if (border || !hasOpp) continue;
-      got = true;
+      if (border || !prey) continue;
       for (const j of list){
-        if (owner[j] === opp && !dead[j]) { dead[j] = 1; score[p]++; }
+        if (owner[j] && owner[j] !== p && !dead[j]) { dead[j] = 1; score[p]++; }
         terr[j] = p;
       }
       regions.push(buildRegion(p, list, wall));
     }
-    return got;
   }
 
-  // Turn a captured region into fill shapes (unit squares / half squares) and outline edges.
+  // Captured region -> fill shapes, outline edges, and where/how big its castle is.
   function buildRegion(p, list, wall){
     const inR = new Set(list);
     const st = (x, y) => { const i = y * W + x; return inR.has(i) ? 'R' : wall(i) ? 'W' : 'O'; };
     const cells = new Set(), shapes = [], edgeCount = new Map();
+    let area = 0;
     const addEdge = (a, b) => {
       const k = a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? `${a}|${b}` : `${b}|${a}`;
       edgeCount.set(k, (edgeCount.get(k) || 0) + 1);
@@ -288,13 +284,13 @@
         const s = c.map(([a,b]) => st(a,b));
         const nO = s.filter(v => v === 'O').length;
         if (nO === 0 && s.includes('R')){
-          shapes.push(c);
+          shapes.push(c); area += 1;
           for (let k = 0; k < 4; k++) addEdge(c[k], c[(k+1)%4]);
         } else if (nO === 1){
           const k = s.indexOf('O'), o = (k + 2) % 4;
           if (s[o] !== 'R') continue;
           const t = [c[(k+1)%4], c[o], c[(k+3)%4]];
-          shapes.push(t);
+          shapes.push(t); area += .5;
           addEdge(t[0], t[1]); addEdge(t[1], t[2]); addEdge(t[2], t[0]);
         }
       }
@@ -305,185 +301,313 @@
       const [a, b] = k.split('|').map(s => s.split(',').map(Number));
       if (st(a[0],a[1]) === 'W' && st(b[0],b[1]) === 'W') edges.push([a, b]);
     }
-    return {p, shapes, edges, seed: Math.random() * 1000};
+    // deepest point of the region (distance to its edge) is where the castle stands
+    const depth = new Map(), q = [];
+    for (const r of list){
+      const x = r % W, y = (r / W) | 0;
+      let edge = false;
+      for (let dy = -1; dy <= 1 && !edge; dy++) for (let dx = -1; dx <= 1; dx++) if (!inR.has((y+dy)*W + x+dx)) { edge = true; break; }
+      if (edge){ depth.set(r, 1); q.push(r); }
+    }
+    for (let h = 0; h < q.length; h++){
+      const r = q[h], x = r % W, y = (r / W) | 0, d = depth.get(r);
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++){
+        const k = (y+dy)*W + x+dx;
+        if (inR.has(k) && !depth.has(k)){ depth.set(k, d + 1); q.push(k); }
+      }
+    }
+    let mx = 0, my = 0; for (const r of list){ mx += r % W; my += (r / W) | 0; } mx /= list.length; my /= list.length;
+    let best = list[0], bd = -1, bdist = 1e9;
+    for (const r of list){
+      const d = depth.get(r), dist = Math.hypot(r % W - mx, ((r / W) | 0) - my);
+      if (d > bd || (d === bd && dist < bdist)){ best = r; bd = d; bdist = dist; }
+    }
+    const tier = area < 3 ? 1 : area < 9 ? 2 : area < 22 ? 3 : 4;
+    const size = Math.min(.5 * Math.sqrt(area) + .7, 1.7 * bd + .2, 7);
+    return {p, shapes, edges, set:inR, center:best, size, tier, born:performance.now(), seed:Math.random() * 1000};
+  }
+
+  /* ---------- timer ---------- */
+  let lastTick = performance.now();
+  setInterval(() => {
+    const now = performance.now(), dt = now - lastTick; lastTick = now;
+    if (!cfg.minutes || over || document.querySelector('.overlay.show') || document.hidden) return;
+    timeLeft = Math.max(0, timeLeft - dt);
+    showTime();
+    if (timeLeft === 0){ finish(true); updateUI(); draw(); }
+  }, 200);
+  function showTime(){
+    const t = Math.ceil(timeLeft / 1000);
+    $('timerText').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    $('timer').classList.toggle('low', !over && t <= 10);
+  }
+  function finish(byTime){
+    over = true;
+    $('endTitle').textContent = byTime ? 'Süre doldu!' : 'Oyun bitti!';
+    setTimeout(showEnd, 450);
   }
 
   /* ---------- rendering ---------- */
   function layout(){
-    const r = wrap.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
+    const r = wrap.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
     cw = r.width; ch = r.height;
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!W) return;
-    const phone = cw < 600;
-    const padL = phone ? 24 : 52, pad = phone ? 6 : 14;
+    const phone = cw < 600, padL = phone ? 24 : 52, pad = phone ? 6 : 14;
     cell = Math.min((cw - padL - pad) / (W - 1 + .8), (ch - 2 * pad) / (H - 1 + .8));
     offX = padL + ((cw - padL - pad) - (W - 1) * cell) / 2;
     offY = pad + ((ch - 2 * pad) - (H - 1) * cell) / 2;
     draw();
   }
-
   const P = (x, y) => [offX + x * cell, offY + y * cell];
+  const wob = seed => { let s = seed; return () => { s = (s * 9301 + 49297) % 233280; return s / 233280 - .5; }; };
 
-  // tiny deterministic wobble so lines look hand-drawn
-  function wob(seed){ let s = seed; return () => { s = (s * 9301 + 49297) % 233280; return s / 233280 - .5; }; }
+  /* doodled buildings, drawn in a unit box: x centred on 0, ground at y=0, up is negative */
+  function crenBlock(L, R, h, segs, md){
+    const T = -h, mw = (R - L) / segs;
+    ctx.moveTo(L, 0); ctx.lineTo(L, T - md);
+    for (let k = 0; k < segs; k++){
+      const xb = L + (k + 1) * mw;
+      if (k % 2 === 0){ ctx.lineTo(xb, T - md); if (k < segs - 1) ctx.lineTo(xb, T); }
+      else { ctx.lineTo(xb, T); ctx.lineTo(xb, T - md); }
+    }
+    ctx.lineTo(R, 0); ctx.closePath();
+  }
+  function ink(col, fill = PAPER){ ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = col; ctx.stroke(); }
+  function windowArch(x, y, w, h, col){
+    ctx.beginPath(); ctx.moveTo(x - w/2, y + h); ctx.lineTo(x - w/2, y + w/2); ctx.arc(x, y + w/2, w/2, Math.PI, 0); ctx.lineTo(x + w/2, y + h); ctx.closePath();
+    ctx.fillStyle = col; ctx.globalAlpha *= .85; ctx.fill(); ctx.globalAlpha /= .85;
+  }
+  function tower(x, w, h, col, roof){
+    ctx.beginPath();
+    if (roof){ ctx.rect(x - w/2, -h, w, h); } else crenBlock(x - w/2, x + w/2, h, 5, w * .16);
+    ink(col);
+    if (roof){
+      ctx.beginPath(); ctx.moveTo(x - w * .62, -h); ctx.lineTo(x, -h - w * 1.05); ctx.lineTo(x + w * .62, -h); ctx.closePath();
+      ctx.save(); ctx.globalAlpha *= .3; ctx.fillStyle = col; ctx.fill(); ctx.restore(); ctx.strokeStyle = col; ctx.stroke();
+    }
+    windowArch(x, -h * .78, w * .24, h * .2, col);
+    ctx.beginPath(); ctx.moveTo(x - w * .3, -h * .35); ctx.lineTo(x - w * .05, -h * .35); ctx.moveTo(x + w * .1, -h * .22); ctx.lineTo(x + w * .32, -h * .22);
+    ctx.save(); ctx.globalAlpha *= .45; ctx.stroke(); ctx.restore();
+    return roof ? -h - w * 1.05 : -h - w * .16;
+  }
+  function flag(x, top, h, col){
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, top - h); ctx.strokeStyle = col; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, top - h); ctx.quadraticCurveTo(x + h * .3, top - h * 1.02, x + h * .62, top - h * .82);
+    ctx.quadraticCurveTo(x + h * .32, top - h * .74, x, top - h * .58); ctx.closePath();
+    ctx.fillStyle = col; ctx.fill();
+  }
+  function gate(x, w, h, col){
+    ctx.beginPath(); ctx.moveTo(x - w/2, 0); ctx.lineTo(x - w/2, -h + w/2); ctx.arc(x, -h + w/2, w/2, Math.PI, 0); ctx.lineTo(x + w/2, 0); ctx.closePath();
+    ctx.save(); ctx.globalAlpha *= .75; ctx.fillStyle = col; ctx.fill(); ctx.restore();
+    ctx.save(); ctx.clip(); ctx.strokeStyle = PAPER; ctx.globalAlpha *= .7; ctx.beginPath();
+    for (let k = -1; k <= 1; k++){ ctx.moveTo(x + k * w * .25, -h); ctx.lineTo(x + k * w * .25, 0); }
+    ctx.moveTo(x - w, -h * .45); ctx.lineTo(x + w, -h * .45); ctx.stroke(); ctx.restore();
+  }
+  function ground(w, col){
+    ctx.beginPath(); ctx.moveTo(-w, 0); ctx.quadraticCurveTo(0, .035, w, 0);
+    for (const gx of [-w * .8, -w * .55, w * .6, w * .85]){ ctx.moveTo(gx, 0); ctx.lineTo(gx - .03, -.06); ctx.moveTo(gx + .03, 0); ctx.lineTo(gx + .05, -.05); }
+    ctx.strokeStyle = col; ctx.stroke();
+  }
+  function castle(tier, col){
+    if (tier === 1){
+      ctx.beginPath(); ctx.ellipse(0, 0, .3, .08, 0, Math.PI, 0); ink(col);
+      flag(0, -.06, .8, col); return;
+    }
+    if (tier === 2){
+      ground(.42, col);
+      const top = tower(0, .4, .66, col, false); flag(0, top, .34, col); return;
+    }
+    if (tier === 3){
+      ground(.6, col);
+      ctx.beginPath(); crenBlock(-.4, .4, .36, 7, .06); ink(col);
+      gate(0, .2, .26, col);
+      tower(.4, .25, .6, col, false);
+      const top = tower(-.4, .25, .6, col, false); flag(-.4, top, .3, col); return;
+    }
+    ground(.72, col);
+    ctx.beginPath(); crenBlock(-.5, .5, .34, 9, .055); ink(col);
+    tower(-.5, .24, .58, col, true); tower(.5, .24, .58, col, true);
+    const top = tower(0, .36, .82, col, false);
+    gate(0, .16, .24, col); flag(0, top, .34, col);
+  }
 
+  let animating = false;
   function draw(){
     ctx.clearRect(0, 0, cw, ch);
-
-    // notebook grid across the whole sheet
-    ctx.strokeStyle = '#bcd4ea'; ctx.lineWidth = 1;
-    ctx.beginPath();
+    // notebook grid
+    ctx.strokeStyle = '#bcd4ea'; ctx.lineWidth = 1; ctx.beginPath();
     const x0 = offX - Math.ceil(offX / cell) * cell, y0 = offY - Math.ceil(offY / cell) * cell;
     for (let x = x0; x <= cw; x += cell){ const px = Math.round(x) + .5; ctx.moveTo(px, 0); ctx.lineTo(px, ch); }
     for (let y = y0; y <= ch; y += cell){ const py = Math.round(y) + .5; ctx.moveTo(0, py); ctx.lineTo(cw, py); }
     ctx.stroke();
-
-    // pencil frame around the playing area
-    ctx.save();
-    ctx.strokeStyle = 'rgba(80,80,80,.45)'; ctx.lineWidth = 1.4; ctx.setLineDash([6, 4]);
+    // pencil frame
+    ctx.save(); ctx.strokeStyle = 'rgba(80,80,80,.45)'; ctx.lineWidth = 1.4; ctx.setLineDash([6, 4]);
     const m = cell * .4, [ax, ay] = P(0, 0), [bx, by] = P(W - 1, H - 1);
-    ctx.strokeRect(ax - m, ay - m, bx - ax + 2 * m, by - ay + 2 * m);
-    ctx.restore();
+    ctx.strokeRect(ax - m, ay - m, bx - ax + 2 * m, by - ay + 2 * m); ctx.restore();
 
-    // captured areas: hatching + outline
+    // captured land: hatch + hand-drawn outline
     for (const rg of regions){
-      const col = COLORS[rg.p];
-      const path = new Path2D();
-      for (const sh of rg.shapes){
-        sh.forEach(([x, y], k) => { const [px, py] = P(x, y); k ? path.lineTo(px, py) : path.moveTo(px, py); });
-        path.closePath();
-      }
-      ctx.save();
-      ctx.clip(path);
+      const col = players[rg.p - 1].c, path = new Path2D();
+      for (const sh of rg.shapes){ sh.forEach(([x, y], k) => { const [px, py] = P(x, y); k ? path.lineTo(px, py) : path.moveTo(px, py); }); path.closePath(); }
+      ctx.save(); ctx.clip(path);
       ctx.fillStyle = col; ctx.globalAlpha = .07; ctx.fill(path);
-      ctx.globalAlpha = .35; ctx.strokeStyle = col; ctx.lineWidth = 1.2;
-      ctx.beginPath();
+      ctx.globalAlpha = .3; ctx.strokeStyle = col; ctx.lineWidth = 1.1; ctx.beginPath();
       const step = Math.max(5, cell * .28);
       for (let d = -ch; d < cw + ch; d += step){ ctx.moveTo(d, 0); ctx.lineTo(d - ch, ch); }
-      ctx.stroke();
-      ctx.restore();
-
-      const r = wob(rg.seed);
-      ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, cell * .09); ctx.lineCap = 'round'; ctx.globalAlpha = .9;
-      ctx.beginPath();
+      ctx.stroke(); ctx.restore();
+      const r = wob(rg.seed), j = cell * .06;
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, cell * .09); ctx.lineCap = 'round'; ctx.globalAlpha = .9; ctx.beginPath();
       for (const [a, b] of rg.edges){
         const [ax, ay] = P(a[0], a[1]), [bx, by] = P(b[0], b[1]);
-        const j = cell * .06;
         ctx.moveTo(ax + r() * j, ay + r() * j);
         ctx.quadraticCurveTo((ax + bx) / 2 + r() * j * 2, (ay + by) / 2 + r() * j * 2, bx + r() * j, by + r() * j);
       }
       ctx.stroke(); ctx.globalAlpha = 1;
     }
 
-    // dots
     const rad = Math.max(3, cell * .2);
-    for (let i = 0; i < N; i++){
-      if (!owner[i]) continue;
+    const dot = (i, alive) => {
       const [px, py] = P(i % W, (i / W) | 0);
-      const col = COLORS[owner[i]];
-      ctx.globalAlpha = dead[i] ? .38 : 1;
-      ctx.fillStyle = col;
-      ctx.beginPath(); ctx.arc(px, py, dead[i] ? rad * .75 : rad, 0, Math.PI * 2); ctx.fill();
-      if (!dead[i]){ // ink sheen
-        ctx.fillStyle = 'rgba(255,255,255,.28)';
-        ctx.beginPath(); ctx.arc(px - rad * .3, py - rad * .3, rad * .35, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-    ctx.globalAlpha = 1;
+      ctx.globalAlpha = alive ? 1 : .35; ctx.fillStyle = players[owner[i] - 1].c;
+      ctx.beginPath(); ctx.arc(px, py, alive ? rad : rad * .75, 0, Math.PI * 2); ctx.fill();
+      if (alive){ ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.beginPath(); ctx.arc(px - rad * .3, py - rad * .3, rad * .35, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    };
+    for (let i = 0; i < N; i++) if (owner[i] && dead[i]) dot(i, false);
 
-    // last move marker
-    if (last >= 0){
+    // castles (skip ones swallowed by a later capture)
+    const now = performance.now(); animating = false;
+    regions.forEach((rg, k) => {
+      for (let m2 = k + 1; m2 < regions.length; m2++) if (regions[m2].set.has(rg.center)) return;
+      let t = reduceMotion ? 1 : Math.min(1, (now - rg.born) / 500);
+      if (t < 1) animating = true;
+      const e = t < 1 ? 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) : 1; // ease-out with a little overshoot
+      const s = rg.size * cell * e; if (s <= 0) return;
+      const [px, py] = P(rg.center % W, (rg.center / W) | 0);
+      ctx.save(); ctx.translate(px, py + s * .42); ctx.scale(s, s);
+      ctx.lineWidth = 1.5 / s; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      castle(rg.tier, players[rg.p - 1].c);
+      ctx.restore();
+    });
+
+    for (let i = 0; i < N; i++) if (owner[i] && !dead[i]) dot(i, true);
+    if (last >= 0 && owner[last]){
       const [px, py] = P(last % W, (last / W) | 0);
-      ctx.strokeStyle = COLORS[owner[last]]; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = players[owner[last] - 1].c; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(px, py, rad * 1.75, 0, Math.PI * 2); ctx.stroke();
     }
-
-    // aim: crosshair along row + column, then ghost dot
+    // aim: crosshair on row + column, ghost dot
     if (hover >= 0 && !over && canPlace(hover)){
-      const hx = hover % W, hy = (hover / W) | 0;
-      const [px, py] = P(hx, hy), [ax, ay] = P(0, 0), [bx, by] = P(W - 1, H - 1);
-      ctx.save();
-      ctx.strokeStyle = COLORS[turn]; ctx.globalAlpha = aiming ? .5 : .22; ctx.lineWidth = aiming ? 2 : 1.5;
+      const col = players[turn - 1].c, [px, py] = P(hover % W, (hover / W) | 0);
+      ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = aiming ? .5 : .22; ctx.lineWidth = aiming ? 2 : 1.5;
       ctx.beginPath(); ctx.moveTo(ax, py); ctx.lineTo(bx, py); ctx.moveTo(px, ay); ctx.lineTo(px, by); ctx.stroke();
-      ctx.globalAlpha = aiming ? .6 : .35; ctx.fillStyle = COLORS[turn];
-      ctx.beginPath(); ctx.arc(px, py, rad * (aiming ? 1.25 : 1), 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
+      ctx.globalAlpha = aiming ? .6 : .35; ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(px, py, rad * (aiming ? 1.25 : 1), 0, Math.PI * 2); ctx.fill(); ctx.restore();
     }
+    if (animating) requestAnimationFrame(draw);
   }
 
   /* ---------- input ---------- */
-  // Always snap to the nearest corner; only ignore touches well outside the frame.
   function pick(e){
     const r = cv.getBoundingClientRect();
     const x = (e.clientX - r.left - offX) / cell, y = (e.clientY - r.top - offY) / cell;
     if (x < -.7 || y < -.7 || x > W - .3 || y > H - .3) return -1;
-    const gx = Math.min(W - 1, Math.max(0, Math.round(x)));
-    const gy = Math.min(H - 1, Math.max(0, Math.round(y)));
-    return gy * W + gx;
+    return Math.min(H - 1, Math.max(0, Math.round(y))) * W + Math.min(W - 1, Math.max(0, Math.round(x)));
   }
-  // Mouse: hover shows the target, click places.
-  // Touch/pen: press and slide to aim (crosshair stays visible past the finger), lift to place,
-  // lift outside the board to cancel.
-  let aiming = false;
   const setHover = h => { if (h !== hover){ hover = h; draw(); } };
   cv.addEventListener('pointerdown', e => {
     if (e.pointerType === 'mouse') return;
     aiming = true; try { cv.setPointerCapture(e.pointerId); } catch (_) {}
-    hover = -1; setHover(pick(e)); draw();
+    hover = -1; setHover(pick(e));
   });
-  cv.addEventListener('pointermove', e => {
-    if (e.pointerType === 'mouse' || aiming) setHover(pick(e));
-  });
+  cv.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || aiming) setHover(pick(e)); });
   cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') setHover(-1); });
   cv.addEventListener('pointercancel', () => { aiming = false; setHover(-1); });
   cv.addEventListener('pointerup', e => {
-    const i = pick(e);
-    const wasTouch = aiming; aiming = false;
+    const i = pick(e), wasTouch = aiming; aiming = false;
     if (wasTouch) hover = -1;
     if (i >= 0) play(i); else draw();
   });
 
   /* ---------- UI ---------- */
-  const $ = id => document.getElementById(id);
+  const SCRIB = '<svg viewBox="0 0 100 10" preserveAspectRatio="none"><path d="M2 6 Q 25 1 50 5 T 98 4" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>';
+  function renderPlayers(){
+    const box = $('players'); box.innerHTML = ''; box.classList.toggle('many', players.length >= 4);
+    players.forEach((pl, k) => {
+      const d = document.createElement('div'); d.className = 'player'; d.style.setProperty('--c', pl.c);
+      d.innerHTML = `<span class="dot"></span><span class="nm"></span><span class="score">0</span>${SCRIB}`;
+      d.querySelector('.nm').textContent = pl.n; d.title = pl.n;
+      box.appendChild(d);
+    });
+  }
   function updateUI(){
-    $('s1').textContent = score[1]; $('s2').textContent = score[2];
-    $('pl1').classList.toggle('active', !over && turn === 1);
-    $('pl2').classList.toggle('active', !over && turn === 2);
-    $('turnNote').innerHTML = over ? 'Oyun bitti' : `Sıra: <b style="color:${COLORS[turn]}">${NAMES[turn]}</b>`;
-    $('btnUndo').disabled = history.length === 0;
+    [...$('players').children].forEach((d, k) => {
+      d.querySelector('.score').textContent = score[k + 1];
+      d.classList.toggle('active', !over && turn === k + 1);
+    });
+    const tn = $('turnNote'); tn.textContent = '';
+    if (over) tn.textContent = 'Oyun bitti';
+    else { tn.append('Sıra: '); const b = document.createElement('b'); b.style.color = players[turn - 1].c; b.textContent = players[turn - 1].n; tn.append(b); }
+    $('timer').hidden = !cfg.minutes; showTime();
+    $('btnUndo').disabled = history.length === 0 || over;
   }
   function showEnd(){
-    const t = score[1] === score[2] ? 'Berabere!' :
-      `<span style="color:${COLORS[score[1] > score[2] ? 1 : 2]}">${NAMES[score[1] > score[2] ? 1 : 2]} kazandı!</span>`;
-    $('resultText').innerHTML = `${t}<div style="font-size:28px">${score[1]} – ${score[2]}</div>`;
+    const order = players.map((pl, k) => ({...pl, s:score[k + 1]})).sort((a, b) => b.s - a.s);
+    const res = $('resultText'); res.textContent = '';
+    if (order.length > 1 && order[0].s === order[1].s) res.textContent = 'Berabere!';
+    else { const sp = document.createElement('span'); sp.style.color = order[0].c; sp.textContent = `${order[0].n} kazandı!`; res.append(sp); }
+    const ol = $('rank'); ol.innerHTML = '';
+    order.forEach(o => { const li = document.createElement('li'); li.style.color = o.c; const a = document.createElement('span'), b = document.createElement('b'); a.textContent = o.n; b.textContent = o.s; li.append(a, b); ol.append(li); });
     open('ovEnd');
   }
   const open = id => $(id).classList.add('show');
   document.querySelectorAll('.overlay').forEach(o => {
     o.addEventListener('click', e => { if (e.target === o || e.target.hasAttribute('data-close')) o.classList.remove('show'); });
   });
+
+  // new-game form
+  let draft;
+  function seg(el, opts, val, onPick){
+    el.innerHTML = '';
+    for (const [v, label] of opts){
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.classList.toggle('sel', v === val);
+      b.onclick = () => { onPick(v); [...el.children].forEach(x => x.classList.toggle('sel', x === b)); };
+      el.appendChild(b);
+    }
+  }
+  function renderNames(){
+    const box = $('names'); box.innerHTML = '';
+    for (let k = 0; k < draft.count; k++){
+      const l = document.createElement('label'); l.style.color = INKS[k].c;
+      const d = document.createElement('span'); d.className = 'dot'; d.style.background = INKS[k].c;
+      const inp = document.createElement('input'); inp.maxLength = 14; inp.value = draft.names[k] || ''; inp.placeholder = INKS[k].n; inp.id = 'name' + k;
+      inp.oninput = () => { draft.names[k] = inp.value; };
+      l.append(d, inp); box.append(l);
+    }
+  }
+  function openSetup(){
+    draft = JSON.parse(JSON.stringify(cfg));
+    seg($('segCount'), [2,3,4,5].map(n => [n, n + ' kişi']), draft.count, v => { draft.count = v; renderNames(); });
+    seg($('segTime'), TIMES, draft.minutes, v => { draft.minutes = v; });
+    seg($('segSize'), SIZES, draft.size, v => { draft.size = v; });
+    renderNames(); open('ovNew');
+  }
   $('btnRules').onclick = () => open('ovRules');
-  $('btnNew').onclick = () => open('ovNew');
-  $('btnUndo').onclick = () => { if (history.length){ restore(history.pop()); updateUI(); draw(); } };
-  let chosen = 15;
-  $('sizes').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    chosen = +b.dataset.n;
-    $('sizes').querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b));
-  });
-  $('btnStart').onclick = () => { $('ovNew').classList.remove('show'); newGame(chosen); };
+  $('btnNew').onclick = openSetup;
+  $('btnStart').onclick = () => { cfg = draft; saveCfg(); $('ovNew').classList.remove('show'); newGame(); };
   $('btnAgain').onclick = () => { $('ovEnd').classList.remove('show'); newGame(); };
+  $('btnUndo').onclick = () => { if (history.length && !over){ restore(history.pop()); updateUI(); draw(); } };
   window.addEventListener('resize', layout);
 
-  // expose for testing
-  window.__game = { play: (x, y) => play(y * W + x), get W(){return W}, get H(){return H}, get score(){return score} };
+  window.__game = { play:(x, y) => play(y * W + x), get W(){return W}, get H(){return H}, get score(){return score}, get regions(){return regions},
+                    setup:c => { Object.assign(cfg, c); newGame(); }, get timeLeft(){return timeLeft} };
 
-  newGame(15);
+  newGame();
   let seen = false; try { seen = !!localStorage.getItem('noktaRulesSeen'); localStorage.setItem('noktaRulesSeen', '1'); } catch (e) {}
   if (!seen) open('ovRules');
-})();
+}
 </script>
 </body>
 </html>
