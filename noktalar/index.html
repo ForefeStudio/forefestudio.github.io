@@ -173,7 +173,6 @@
     .tools{gap:6px}
     .timer{font-size:24px}
     button{font-size:19px;padding:1px 10px 3px}
-    .hide-s{display:none}
   }
   @media (prefers-reduced-motion:reduce){ .timer.low{animation:none} }
 </style>
@@ -194,7 +193,6 @@
     </div>
     <div class="turn-note" id="turnNote"></div>
     <div class="tools">
-      <button id="btnUndo" aria-label="Geri al">↶<span class="hide-s"> Geri al</span></button>
       <button id="btnNew">Yeni oyun</button>
       <button id="btnMenu">Menü</button>
     </div>
@@ -287,7 +285,7 @@
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('noktaCfg') || '{}')); } catch (e) {}
   const saveCfg = () => { try { localStorage.setItem('noktaCfg', JSON.stringify(cfg)); } catch (e) {} };
 
-  let players, W, H, N, owner, dead, terr, regions, score, turn, last, history, over;
+  let players, W, H, N, owner, dead, terr, regions, score, turn, last, moves, over;
   let hover = -1, aiming = false, timeLeft = 0, cell = 20, offX = 0, offY = 0, cw = 0, ch = 0;
 
   /* ---------- game state ---------- */
@@ -300,7 +298,7 @@
     clearTimeout(botTimer);
     [W, H] = boardDims(cfg); N = W * H;
     owner = new Uint8Array(N); dead = new Uint8Array(N); terr = new Uint8Array(N);
-    regions = []; score = new Array(cfg.count + 1).fill(0); turn = 1; last = -1; history = []; over = false;
+    regions = []; score = new Array(cfg.count + 1).fill(0); turn = 1; last = -1; moves = 0; over = false;
     timeLeft = cfg.minutes * 60000;
     renderPlayers(); layout(); updateUI(); maybeBot();
   }
@@ -319,13 +317,11 @@
     return [Math.max(6, Math.min(w, 44)), Math.max(6, Math.min(h, 44))];
   }
 
-  const snapshot = () => ({owner:owner.slice(), dead:dead.slice(), terr:terr.slice(), regions:regions.slice(), score:score.slice(), turn, last});
-  const restore = s => ({owner, dead, terr, regions, score, turn, last} = s);
   const canPlace = i => owner[i] === 0 && terr[i] === 0;
 
   function play(i){
     if (over || !canPlace(i)) return;
-    history.push(snapshot());
+    moves++;
     owner[i] = turn; last = i;
     // mover captures first, then everyone else in turn order (catches steps into someone's "house")
     const S = {owner, dead, terr, score};
@@ -811,7 +807,6 @@
       if (cur.bot){ tn.append(b, ' düşünüyor…'); } else { tn.append('Sıra: ', b); }
     }
     $('timer').hidden = !cfg.minutes; showTime();
-    $('btnUndo').disabled = history.length === 0 || over || !!players[turn - 1].bot;
   }
   function showEnd(){
     const order = players.map((pl, k) => ({...pl, s:score[k + 1]})).sort((a, b) => b.s - a.s);
@@ -881,7 +876,7 @@
   /* ---------- main menu ---------- */
   const menu = $('menu');
   function openMenu(){
-    $('mContinue').hidden = !(history.length && !over);
+    $('mContinue').hidden = !(moves && !over);
     menu.classList.add('show'); drawMenuArt();
   }
   const closeMenu = () => { menu.classList.remove('show'); $('toast').classList.remove('show'); };
@@ -920,12 +915,6 @@
     [[5,1],[6,2],[-6,-3]].forEach(q => dotAt(pt(q), green));
   }
   window.addEventListener('resize', () => { if (menu.classList.contains('show')) drawMenuArt(); });
-  $('btnUndo').onclick = () => {
-    if (!history.length || over) return;
-    clearTimeout(botTimer);
-    do restore(history.pop()); while (history.length && players[turn - 1].bot);   // vs computer: back to your own last move
-    updateUI(); draw(); maybeBot();
-  };
   window.addEventListener('resize', layout);
 
   window.__game = { play:(x, y) => play(y * W + x), get W(){return W}, get H(){return H}, get score(){return score}, get regions(){return regions},
