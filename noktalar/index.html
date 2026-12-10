@@ -283,7 +283,6 @@
 
   // settings (remembered on this device when possible)
   let cfg = {count:2, names:INKS.map(i => i.n), minutes:0, mode:'klasik', vsBot:false, level:2};
-  const BOT_NAMES = ['Kalem', 'Silgi', 'Cetvel', 'Pergel'];
   const LEVELS = [[1,'Kolay'],[2,'Orta'],[3,'Zor']];
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('noktaCfg') || '{}')); } catch (e) {}
   const saveCfg = () => { try { localStorage.setItem('noktaCfg', JSON.stringify(cfg)); } catch (e) {} };
@@ -295,7 +294,7 @@
   function newGame(){
     players = Array.from({length:cfg.count}, (_, k) => {
       const bot = cfg.vsBot && k > 0 ? cfg.level : 0;
-      const n = bot ? BOT_NAMES[k - 1] : (cfg.names[k] || '').trim() || (cfg.vsBot ? 'Sen' : INKS[k].n);
+      const n = bot ? INKS[k].n : (cfg.names[k] || '').trim() || (cfg.vsBot ? 'Sen' : INKS[k].n);
       return {c:INKS[k].c, n, bot};
     });
     clearTimeout(botTimer);
@@ -849,7 +848,7 @@
       const l = document.createElement('label'); l.style.color = INKS[k].c;
       const d = document.createElement('span'); d.className = 'dot'; d.style.background = INKS[k].c;
       if (draft.vsBot && k > 0){
-        const t = document.createElement('span'); t.className = 'botname'; t.textContent = BOT_NAMES[k - 1] + ' (bilgisayar)';
+        const t = document.createElement('span'); t.className = 'botname'; t.textContent = INKS[k].n + ' (bilgisayar)';
         l.append(d, t); box.append(l); continue;
       }
       const inp = document.createElement('input'); inp.maxLength = 14; inp.value = draft.names[k] || ''; inp.placeholder = draft.vsBot ? 'Adın' : INKS[k].n; inp.id = 'name' + k;
