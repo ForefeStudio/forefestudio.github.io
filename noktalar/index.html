@@ -33,7 +33,7 @@
   }
   .notebook{
     position:relative;
-    width:100%;max-width:980px;
+    width:100%;max-width:1400px;
     display:flex;flex-direction:column;
     background:var(--paper);
     border-radius:6px 6px 10px 10px;
@@ -118,16 +118,25 @@
   .sizes button.sel{background:#333;color:#fff6a8}
   .result{font-size:42px;text-align:center;margin:4px 0}
 
+  /* phones: give the board as much of the screen as possible */
   @media (max-width:620px){
-    body{padding:6px}
-    header{flex-wrap:wrap;padding:4px 10px 0 50px;gap:2px}
-    h1{font-size:28px}
-    .players{margin-left:0;width:100%;justify-content:space-between}
-    .player{font-size:21px}
-    .turn-note{width:100%;text-align:center;margin:0}
-    footer{padding-left:46px}
-    button{font-size:20px;padding:2px 12px 4px}
+    body{padding:4px}
+    .spiral{height:16px;background-size:28px 16px,auto}
+    .spiral::after{top:-8px;height:16px;background-size:28px 16px}
+    .margin-line{left:16px}
+    header{padding:2px 8px 0 24px;gap:6px}
+    h1{font-size:22px;transform:rotate(-2deg) translateY(2px)}
+    .players{gap:2px}
+    .player{font-size:19px;padding:0 6px;gap:5px}
+    .player .dot{width:10px;height:10px}
+    .player .score{font-size:24px;min-width:16px}
+    .player.active{transform:none}
+    .player .scribble{bottom:-4px}
+    .turn-note{display:none}
+    footer{padding:2px 8px 8px 24px;gap:6px;flex-wrap:nowrap}
+    button{font-size:19px;padding:1px 10px 3px}
   }
+  @media (max-width:370px){ h1{display:none} .players{margin-left:0;width:100%;justify-content:space-around} }
 </style>
 </head>
 <body>
@@ -307,8 +316,9 @@
     cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (!W) return;
-    const padL = 52, pad = 14;
-    cell = Math.min((cw - padL - pad) / (W - 1 + 1), (ch - 2 * pad) / (H - 1 + 1));
+    const phone = cw < 600;
+    const padL = phone ? 24 : 52, pad = phone ? 6 : 14;
+    cell = Math.min((cw - padL - pad) / (W - 1 + .8), (ch - 2 * pad) / (H - 1 + .8));
     offX = padL + ((cw - padL - pad) - (W - 1) * cell) / 2;
     offY = pad + ((ch - 2 * pad) - (H - 1) * cell) / 2;
     draw();
