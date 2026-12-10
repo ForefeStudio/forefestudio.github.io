@@ -157,6 +157,7 @@
     <h2>Nasıl oynanır?</h2>
     <ul>
       <li>Sırayla karelerin köşelerine birer nokta koyun.</li>
+      <li>Telefonda: parmağını bas, çizgilerle nişan al, kaydırarak düzelt, bırakınca nokta konur. Tahtanın dışında bırakırsan iptal olur.</li>
       <li>Kendi noktalarınla rakibin noktalarını <b>çevrele</b>: düz ya da çapraz komşu noktalar zinciri yeter, çizgi kendiliğinden çizilir.</li>
       <li>Çevrilen her rakip noktası <b>1 puan</b>.</li>
       <li>Çevrilmiş alana artık nokta konamaz.</li>
@@ -389,26 +390,50 @@
       ctx.beginPath(); ctx.arc(px, py, rad * 1.75, 0, Math.PI * 2); ctx.stroke();
     }
 
-    // hover ghost
+    // aim: crosshair along row + column, then ghost dot
     if (hover >= 0 && !over && canPlace(hover)){
-      const [px, py] = P(hover % W, (hover / W) | 0);
-      ctx.globalAlpha = .35; ctx.fillStyle = COLORS[turn];
-      ctx.beginPath(); ctx.arc(px, py, rad, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+      const hx = hover % W, hy = (hover / W) | 0;
+      const [px, py] = P(hx, hy), [ax, ay] = P(0, 0), [bx, by] = P(W - 1, H - 1);
+      ctx.save();
+      ctx.strokeStyle = COLORS[turn]; ctx.globalAlpha = aiming ? .5 : .22; ctx.lineWidth = aiming ? 2 : 1.5;
+      ctx.beginPath(); ctx.moveTo(ax, py); ctx.lineTo(bx, py); ctx.moveTo(px, ay); ctx.lineTo(px, by); ctx.stroke();
+      ctx.globalAlpha = aiming ? .6 : .35; ctx.fillStyle = COLORS[turn];
+      ctx.beginPath(); ctx.arc(px, py, rad * (aiming ? 1.25 : 1), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
   }
 
   /* ---------- input ---------- */
+  // Always snap to the nearest corner; only ignore touches well outside the frame.
   function pick(e){
     const r = cv.getBoundingClientRect();
     const x = (e.clientX - r.left - offX) / cell, y = (e.clientY - r.top - offY) / cell;
-    const gx = Math.round(x), gy = Math.round(y);
-    if (gx < 0 || gy < 0 || gx >= W || gy >= H) return -1;
-    if (Math.hypot(x - gx, y - gy) > .45) return -1;
+    if (x < -.7 || y < -.7 || x > W - .3 || y > H - .3) return -1;
+    const gx = Math.min(W - 1, Math.max(0, Math.round(x)));
+    const gy = Math.min(H - 1, Math.max(0, Math.round(y)));
     return gy * W + gx;
   }
-  cv.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const h = pick(e); if (h !== hover){ hover = h; draw(); } });
-  cv.addEventListener('pointerleave', () => { hover = -1; draw(); });
-  cv.addEventListener('pointerup', e => { const i = pick(e); if (i >= 0) play(i); });
+  // Mouse: hover shows the target, click places.
+  // Touch/pen: press and slide to aim (crosshair stays visible past the finger), lift to place,
+  // lift outside the board to cancel.
+  let aiming = false;
+  const setHover = h => { if (h !== hover){ hover = h; draw(); } };
+  cv.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return;
+    aiming = true; try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    hover = -1; setHover(pick(e)); draw();
+  });
+  cv.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse' || aiming) setHover(pick(e));
+  });
+  cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') setHover(-1); });
+  cv.addEventListener('pointercancel', () => { aiming = false; setHover(-1); });
+  cv.addEventListener('pointerup', e => {
+    const i = pick(e);
+    const wasTouch = aiming; aiming = false;
+    if (wasTouch) hover = -1;
+    if (i >= 0) play(i); else draw();
+  });
 
   /* ---------- UI ---------- */
   const $ = id => document.getElementById(id);
