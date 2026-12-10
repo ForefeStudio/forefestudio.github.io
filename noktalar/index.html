@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Nokta Kapmaca</title>
-<meta name="claude:search" content="Kareli defterde 2 ile 5 kişinin sırayla nokta koyup rakiplerin noktalarını çevreleyerek ele geçirdiği kâğıt-kalem strateji oyunu. Aynı cihazda farklı mürekkep renkleriyle oynanır, süreli oyun seçilebilir, çevrilen alanların ortasına alan büyüdükçe bayrak, kule ve kale çizimleri çıkar. Dots, Точки ya da nokta çevreleme oyunu olarak da bilinir.">
+<meta name="claude:search" content="Kareli defterde 2 ile 5 kişinin sırayla nokta koyup rakiplerin noktalarını çevreleyerek ele geçirdiği kâğıt-kalem strateji oyunu. Aynı cihazda farklı mürekkep renkleriyle oynanır, süreli oyun seçilebilir, çevrilen alanların ortasına alan büyüdükçe bayrak, kule ve kale çizimleri çıkar, büyük alanlarda birden fazla yapı kurulur. Dots, Точки ya da nokta çevreleme oyunu olarak da bilinir.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap" rel="stylesheet">
@@ -21,6 +21,7 @@
     --pencil:#5b5b5b; --desk:#3b4a5c;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
+  [hidden]{display:none!important}
   html,body{margin:0;height:100%}
   body{
     font-family:'Caveat',cursive;
@@ -270,7 +271,7 @@
   function buildRegion(p, list, wall){
     const inR = new Set(list);
     const st = (x, y) => { const i = y * W + x; return inR.has(i) ? 'R' : wall(i) ? 'W' : 'O'; };
-    const cells = new Set(), shapes = [], edgeCount = new Map();
+    const cells = new Set(), shapes = [], edgeCount = new Map(), cellShape = new Map();
     let area = 0;
     const addEdge = (a, b) => {
       const k = a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? `${a}|${b}` : `${b}|${a}`;
@@ -284,47 +285,99 @@
         const s = c.map(([a,b]) => st(a,b));
         const nO = s.filter(v => v === 'O').length;
         if (nO === 0 && s.includes('R')){
-          shapes.push(c); area += 1;
+          shapes.push(c); cellShape.set(key, c); area += 1;
           for (let k = 0; k < 4; k++) addEdge(c[k], c[(k+1)%4]);
         } else if (nO === 1){
           const k = s.indexOf('O'), o = (k + 2) % 4;
           if (s[o] !== 'R') continue;
           const t = [c[(k+1)%4], c[o], c[(k+3)%4]];
-          shapes.push(t); area += .5;
+          shapes.push(t); cellShape.set(key, t); area += .5;
           addEdge(t[0], t[1]); addEdge(t[1], t[2]); addEdge(t[2], t[0]);
         }
       }
     }
-    const edges = [];
+    const edges = [], rim = [];
     for (const [k, n] of edgeCount){
       if (n !== 1) continue;
       const [a, b] = k.split('|').map(s => s.split(',').map(Number));
+      rim.push([a, b]);
       if (st(a[0],a[1]) === 'W' && st(b[0],b[1]) === 'W') edges.push([a, b]);
     }
-    // deepest point of the region (distance to its edge) is where the castle stands
-    const depth = new Map(), q = [];
-    for (const r of list){
-      const x = r % W, y = (r / W) | 0;
-      let edge = false;
-      for (let dy = -1; dy <= 1 && !edge; dy++) for (let dx = -1; dx <= 1; dx++) if (!inR.has((y+dy)*W + x+dx)) { edge = true; break; }
-      if (edge){ depth.set(r, 1); q.push(r); }
+    return {p, shapes, edges, set:inR, anchor:list[0], buildings:placeBuildings(area, shapes, cellShape, rim, inR),
+            born:performance.now(), seed:Math.random() * 1000};
+  }
+
+  /* Where the doodles go: the main castle on the region's centre, then smaller towers and flags
+     in the biggest free spots left, as many as the area allows. Sizes are in cells. */
+  const HALF = {1:.5, 2:.56, 3:.64, 4:.74};          // half-extent of each drawing, in its own size units
+  const MIN_S = {1:.75, 2:1.1, 3:1.7, 4:2.5};       // smallest size at which a drawing still reads
+  function placeBuildings(area, shapes, cellShape, rim, inR){
+    const segDist = (x, y, [a, b]) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)));
+      return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+    };
+    const clear = (x, y) => { let m = 1e9; for (const e of rim) m = Math.min(m, segDist(x, y, e)); return m; };
+    const triIn = (x, y, [a, b, c]) => {
+      const d = (p, q, r) => (p[0] - r[0]) * (q[1] - r[1]) - (q[0] - r[0]) * (p[1] - r[1]);
+      const pt = [x, y], d1 = d(pt, a, b), d2 = d(pt, b, c), d3 = d(pt, c, a);
+      return !((d1 < -1e-9 || d2 < -1e-9 || d3 < -1e-9) && (d1 > 1e-9 || d2 > 1e-9 || d3 > 1e-9));
+    };
+    const inside = (x, y) => {
+      if (Number.isInteger(x) && Number.isInteger(y) && inR.has(y * W + x)) return true;
+      const sh = cellShape.get(Math.floor(y) * W + Math.floor(x));
+      return !!sh && (sh.length === 4 || triIn(x, y, sh));
+    };
+    // area-weighted centroid
+    let cx = 0, cy = 0, A = 0;
+    for (const sh of shapes){
+      const a = sh.length === 4 ? 1 : .5;
+      cx += a * sh.reduce((s, p) => s + p[0], 0) / sh.length; cy += a * sh.reduce((s, p) => s + p[1], 0) / sh.length; A += a;
     }
-    for (let h = 0; h < q.length; h++){
-      const r = q[h], x = r % W, y = (r / W) | 0, d = depth.get(r);
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++){
-        const k = (y+dy)*W + x+dx;
-        if (inR.has(k) && !depth.has(k)){ depth.set(k, d + 1); q.push(k); }
+    cx /= A; cy /= A;
+    // candidate spots: quarter points inside each cell + the region's own corners
+    const cand = [];
+    for (const [key, sh] of cellShape){
+      const x0 = key % W, y0 = Math.floor(key / W);
+      for (const [ox, oy] of [[.25,.25],[.75,.25],[.25,.75],[.75,.75],[.5,.5]]) if (inside(x0 + ox, y0 + oy)) cand.push([x0 + ox, y0 + oy]);
+    }
+    for (const r of inR) cand.push([r % W, Math.floor(r / W)]);
+    for (const c of cand) c[2] = clear(c[0], c[1]);
+
+    const fit = (room, cap, tiers) => {
+      for (const t of tiers){ const s = Math.min(cap, room / HALF[t]); if (s >= MIN_S[t]) return {t, s}; }
+      return null;
+    };
+    // main castle: centre if there's room there, otherwise the roomiest spot nearest the centre
+    const pool = inside(cx, cy) ? [[cx, cy, clear(cx, cy)], ...cand] : cand;
+    let mx = cx, my = cy, room = 0, bestScore = -1e9;
+    for (const [x, y, c] of pool){
+      const sc = c - .3 * Math.hypot(x - cx, y - cy);
+      if (sc > bestScore){ bestScore = sc; mx = x; my = y; room = c; }
+    }
+    const byArea = area < 3 ? 1 : area < 9 ? 2 : area < 22 ? 3 : 4;
+    const cap = Math.min(.5 * Math.sqrt(area) + .7, 6);
+    const tiers = [4, 3, 2, 1].filter(t => t <= byArea);
+    const main = fit(room, cap, tiers) || {t:1, s:Math.max(.6, room / HALF[1])};
+    const out = [{x:mx, y:my, t:main.t, s:main.s, r:HALF[main.t] * main.s, delay:0}];
+    // extras, as many as the area allows
+    const want = area < 12 ? 0 : Math.min(10, Math.round((area - 6) / 11));
+    let seed = Math.round(area * 97 + cx * 13 + cy * 7);
+    const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+    for (let k = 0; k < want; k++){
+      let best = null, bestRoom = 0;
+      for (const [x, y, c] of cand){
+        let roomHere = c;
+        for (const b of out) roomHere = Math.min(roomHere, Math.hypot(x - b.x, y - b.y) - b.r - .12);
+        if (roomHere > bestRoom){ bestRoom = roomHere; best = [x, y]; }
       }
+      if (!best) break;
+      const opts = rnd() < .35 ? [2, 1] : [3, 2, 1];
+      const f = fit(bestRoom, main.s * .62, opts);
+      if (!f) break;
+      out.push({x:best[0], y:best[1], t:f.t, s:f.s, r:HALF[f.t] * f.s, delay:140 * (k + 1)});
     }
-    let mx = 0, my = 0; for (const r of list){ mx += r % W; my += (r / W) | 0; } mx /= list.length; my /= list.length;
-    let best = list[0], bd = -1, bdist = 1e9;
-    for (const r of list){
-      const d = depth.get(r), dist = Math.hypot(r % W - mx, ((r / W) | 0) - my);
-      if (d > bd || (d === bd && dist < bdist)){ best = r; bd = d; bdist = dist; }
-    }
-    const tier = area < 3 ? 1 : area < 9 ? 2 : area < 22 ? 3 : 4;
-    const size = Math.min(.5 * Math.sqrt(area) + .7, 1.7 * bd + .2, 7);
-    return {p, shapes, edges, set:inR, center:best, size, tier, born:performance.now(), seed:Math.random() * 1000};
+    return out;
   }
 
   /* ---------- timer ---------- */
@@ -339,7 +392,7 @@
   function showTime(){
     const t = Math.ceil(timeLeft / 1000);
     $('timerText').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
-    $('timer').classList.toggle('low', !over && t <= 10);
+    $('timer').classList.toggle('low', !!cfg.minutes && !over && t <= 10);
   }
   function finish(byTime){
     over = true;
@@ -477,19 +530,22 @@
     };
     for (let i = 0; i < N; i++) if (owner[i] && dead[i]) dot(i, false);
 
-    // castles (skip ones swallowed by a later capture)
+    // castles (skip regions swallowed by a later capture)
     const now = performance.now(); animating = false;
+    const MID = {1:.45, 2:.53, 3:.47, 4:.6};   // ground-to-visual-centre, so drawings sit centred on their spot
     regions.forEach((rg, k) => {
-      for (let m2 = k + 1; m2 < regions.length; m2++) if (regions[m2].set.has(rg.center)) return;
-      let t = reduceMotion ? 1 : Math.min(1, (now - rg.born) / 500);
-      if (t < 1) animating = true;
-      const e = t < 1 ? 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) : 1; // ease-out with a little overshoot
-      const s = rg.size * cell * e; if (s <= 0) return;
-      const [px, py] = P(rg.center % W, (rg.center / W) | 0);
-      ctx.save(); ctx.translate(px, py + s * .42); ctx.scale(s, s);
-      ctx.lineWidth = 1.5 / s; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      castle(rg.tier, players[rg.p - 1].c);
-      ctx.restore();
+      for (let m2 = k + 1; m2 < regions.length; m2++) if (regions[m2].set.has(rg.anchor)) return;
+      for (const b of rg.buildings){
+        const t = reduceMotion ? 1 : Math.max(0, Math.min(1, (now - rg.born - b.delay) / 500));
+        if (t < 1) animating = true;
+        const e = t < 1 ? 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) : 1; // ease-out, slight overshoot
+        const s = b.s * cell * e; if (s <= 0) continue;
+        const [px, py] = P(b.x, b.y);
+        ctx.save(); ctx.translate(px, py + s * MID[b.t]); ctx.scale(s, s);
+        ctx.lineWidth = 1.5 / s; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        castle(b.t, players[rg.p - 1].c);
+        ctx.restore();
+      }
     });
 
     for (let i = 0; i < N; i++) if (owner[i] && !dead[i]) dot(i, true);
