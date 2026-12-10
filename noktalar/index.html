@@ -59,7 +59,7 @@
   .player svg{position:absolute;left:4px;right:4px;bottom:-6px;height:10px;width:calc(100% - 8px);opacity:0;transition:opacity .2s}
   .player.active svg{opacity:1}
   .board-wrap{flex:1;position:relative;min-height:0}
-  canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+  #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
   footer{flex:none;display:flex;gap:10px;align-items:center;padding:6px 12px 12px 52px}
   .timer{font-size:28px;font-weight:700;white-space:nowrap;display:flex;align-items:center;gap:4px;color:#333}
   .timer svg{width:22px;height:22px}
@@ -106,7 +106,53 @@
   .rank li{display:flex;justify-content:space-between;font-size:26px;border-bottom:1px dashed rgba(0,0,0,.2);padding:2px 0}
   .result{font-size:40px;text-align:center;margin:0}
 
+  /* main menu: a fresh notebook page */
+  .menu{position:fixed;inset:0;z-index:9;display:none;padding:14px;justify-content:center;
+    background:radial-gradient(1200px 600px at 20% 0%, #4d5f74 0%, transparent 60%), var(--desk)}
+  .menu.show{display:flex}
+  .menu-page{
+    position:relative;width:100%;max-width:1400px;display:flex;flex-direction:column;border-radius:6px 6px 10px 10px;overflow:hidden;
+    box-shadow:0 1px 0 var(--paper-edge),0 3px 0 #e4ddc6,0 5px 0 #d8d0b6,0 18px 40px rgba(0,0,0,.45);
+    background:linear-gradient(#bcd4ea 1px, transparent 1px) 0 0/100% 28px, linear-gradient(90deg, #bcd4ea 1px, transparent 1px) 0 0/28px 100%, var(--paper);
+  }
+  .menu-body{flex:1;overflow:auto;display:flex;justify-content:center;padding:8px 18px 24px 58px}
+  .menu-col{width:100%;max-width:520px;display:flex;flex-direction:column;margin:auto 0}
+  .hero,.opts{display:flex;flex-direction:column}
+  #menuArt{width:100%;height:clamp(170px,28vh,240px);display:block}
+  @media (min-width:900px){
+    .menu-col{max-width:1040px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px 56px;align-items:center}
+    #menuArt{height:clamp(260px,46vh,420px)}
+    .opts{padding-top:12px}
+  }
+  .menu h1.big{font-size:clamp(46px,9vw,64px);line-height:1;margin:2px 0 0;transform:rotate(-2deg);display:block;text-align:center}
+  .menu .sub{text-align:center;font-size:22px;color:var(--pencil);margin:6px 0 14px}
+  .menu h3{font-size:24px;margin:6px 0 6px;color:var(--pencil);font-weight:500}
+  .modes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .mode{font-size:22px;padding:2px 14px 4px;border:2px solid #333;border-radius:14px 10px 16px 9px;background:#333;color:var(--paper)}
+  .mode.soon{background:transparent;color:#888;border:2px dashed #aaa;cursor:default}
+  .mlist{display:flex;flex-direction:column;gap:2px}
+  .mitem{
+    display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:4px 10px;text-align:left;
+    border:0;border-radius:8px;background:transparent;padding:8px 8px;min-height:56px;width:100%;
+  }
+  .mitem:hover{background:rgba(31,79,191,.06)}
+  .mitem .ic{font-size:30px;line-height:1;color:var(--ic,#1f4fbf);text-align:center}
+  .mitem .tt{font-size:31px;line-height:1}
+  .mitem .ds{grid-column:2;font-size:19px;font-weight:500;color:var(--pencil);line-height:1.1}
+  .mitem.soon .tt{color:#777}
+  .stamp{grid-row:1 / span 2;grid-column:3;font-size:18px;color:#c8262b;border:2px solid #c8262b;border-radius:6px;padding:0 8px 2px;transform:rotate(-8deg);opacity:.85}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) rotate(-1deg);background:#fff6a8;padding:10px 18px;font-size:22px;
+    box-shadow:0 8px 20px rgba(0,0,0,.3);z-index:20;max-width:90vw;text-align:center;display:none}
+  .toast.show{display:block}
+  .setup-hint{font-size:19px;color:var(--pencil);margin-top:10px}
+
   @media (max-width:620px){
+    .menu{padding:4px}
+    .menu-body{padding:4px 12px 18px 28px}
+    #menuArt{height:clamp(130px,21vh,190px)}
+    .menu .sub{margin:2px 0 8px}
+    .mitem{min-height:48px;padding:5px 6px}
+    .mitem .tt{font-size:28px}
     body{padding:4px}
     .spiral{height:16px;background-size:28px 16px,auto}
     .spiral::after{top:-8px;height:16px;background-size:28px 16px}
@@ -149,10 +195,39 @@
     <div class="tools">
       <button id="btnUndo" aria-label="Geri al">↶<span class="hide-s"> Geri al</span></button>
       <button id="btnNew">Yeni oyun</button>
-      <button id="btnRules">Kurallar</button>
+      <button id="btnMenu">Menü</button>
     </div>
   </footer>
 </div>
+
+<div class="menu" id="menu" role="dialog" aria-label="Ana menü">
+  <div class="menu-page">
+    <div class="spiral"></div>
+    <div class="margin-line"></div>
+    <div class="menu-body"><div class="menu-col">
+      <div class="hero">
+        <canvas id="menuArt" aria-hidden="true"></canvas>
+        <h1 class="big">Nokta <span>Kapmaca</span></h1>
+        <p class="sub">Kareli defterin nokta çevirme oyunu</p>
+      </div>
+      <div class="opts">
+      <h3>Oyun modu</h3>
+      <div class="modes">
+        <span class="mode">Klasik</span>
+        <span class="mode soon">Yeni modlar yakında</span>
+      </div>
+      <div class="mlist">
+        <button class="mitem" id="mContinue" hidden><span class="ic">↺</span><span class="tt">Devam et</span><span class="ds">Yarım kalan oyuna dön</span></button>
+        <button class="mitem" id="mLocal"><span class="ic">✎</span><span class="tt">Aynı cihazda oyna</span><span class="ds">Tek ekranda 2–5 kişi, sırayla</span></button>
+        <button class="mitem soon" data-soon="Online oyun yakında geliyor: oda kurup arkadaşlarını davet edebileceksin." style="--ic:#1b8a4c"><span class="ic">◎</span><span class="tt">Online oyna</span><span class="ds">Oda kur, arkadaşlarını davet et</span><span class="stamp">Yakında</span></button>
+        <button class="mitem soon" data-soon="Bluetooth ile oyun, uygulama sürümüyle birlikte gelecek." style="--ic:#7a3db8"><span class="ic">ᛒ</span><span class="tt">Bluetooth ile oyna</span><span class="ds">Yakındaki telefonlarla bağlan</span><span class="stamp">Yakında</span></button>
+        <button class="mitem" id="mRules" style="--ic:#d9731a"><span class="ic">?</span><span class="tt">Kurallar</span><span class="ds">Nasıl oynanır?</span></button>
+      </div>
+      </div>
+    </div></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
 
 <div class="overlay" id="ovRules">
   <div class="note">
@@ -178,8 +253,7 @@
     <div class="names" id="names"></div>
     <h3>Süre</h3>
     <div class="seg" id="segTime"></div>
-    <h3>Defter boyutu</h3>
-    <div class="seg" id="segSize"></div>
+    <div class="setup-hint" id="sizeHint"></div>
     <div class="row"><button id="btnStart">Başla</button><button data-close>Vazgeç</button></div>
   </div>
 </div>
@@ -189,7 +263,7 @@
     <h2 id="endTitle">Oyun bitti!</h2>
     <p class="result" id="resultText"></p>
     <ol class="rank" id="rank"></ol>
-    <div class="row"><button id="btnAgain">Tekrar oyna</button><button data-close>Tahtaya bak</button></div>
+    <div class="row"><button id="btnAgain">Tekrar oyna</button><button id="btnEndMenu">Ana menü</button><button data-close>Tahtaya bak</button></div>
   </div>
 </div>
 
@@ -200,14 +274,14 @@
     {c:'#7a3db8', n:'Mor'},  {c:'#d9731a', n:'Turuncu'}
   ];
   const TIMES = [[0,'Süresiz'],[1,'1 dk'],[3,'3 dk'],[5,'5 dk'],[10,'10 dk']];
-  const SIZES = [[10,'Küçük'],[15,'Orta'],[22,'Büyük']];
   const PAPER = '#fbf8ee';
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const $ = id => document.getElementById(id);
-  const cv = $('cv'), ctx = cv.getContext('2d'), wrap = $('wrap');
+  const cv = $('cv'), wrap = $('wrap');
+  let ctx = cv.getContext('2d');   // swapped briefly when drawing the menu picture
 
   // settings (remembered on this device when possible)
-  let cfg = {count:2, names:INKS.map(i => i.n), minutes:0, size:15};
+  let cfg = {count:2, names:INKS.map(i => i.n), minutes:0, mode:'klasik'};
   try { Object.assign(cfg, JSON.parse(localStorage.getItem('noktaCfg') || '{}')); } catch (e) {}
   const saveCfg = () => { try { localStorage.setItem('noktaCfg', JSON.stringify(cfg)); } catch (e) {} };
 
@@ -217,13 +291,25 @@
   /* ---------- game state ---------- */
   function newGame(){
     players = Array.from({length:cfg.count}, (_, k) => ({c:INKS[k].c, n:(cfg.names[k] || '').trim() || INKS[k].n}));
-    const r = wrap.getBoundingClientRect(), aspect = r.width / Math.max(1, r.height);
-    if (aspect >= 1){ H = cfg.size; W = Math.round(cfg.size * aspect); } else { W = cfg.size; H = Math.round(cfg.size / aspect); }
-    W = Math.max(6, Math.min(W, 44)); H = Math.max(6, Math.min(H, 44)); N = W * H;
+    [W, H] = boardDims(cfg); N = W * H;
     owner = new Uint8Array(N); dead = new Uint8Array(N); terr = new Uint8Array(N);
     regions = []; score = new Array(cfg.count + 1).fill(0); turn = 1; last = -1; history = []; over = false;
     timeLeft = cfg.minutes * 60000;
     renderPlayers(); layout(); updateUI();
+  }
+
+  // Board size follows the game: more players and more time -> a bigger page.
+  function autoSize(c){
+    const byTime = {0:3, 1:-2, 3:0, 5:2, 10:4}[c.minutes] ?? 0;
+    return Math.max(8, Math.min(24, 11 + (c.count - 2) * 2 + byTime));
+  }
+  function boardDims(c){
+    const r = wrap.getBoundingClientRect(), aspect = r.width / Math.max(1, r.height);
+    // keep squares at least ~22px so dots stay easy to place on small screens
+    const n = Math.min(autoSize(c), Math.max(8, Math.floor(Math.min(r.width, r.height) / 22)));
+    let w, h;
+    if (aspect >= 1){ h = n; w = Math.round(n * aspect); } else { w = n; h = Math.round(n / aspect); }
+    return [Math.max(6, Math.min(w, 44)), Math.max(6, Math.min(h, 44))];
   }
 
   const snapshot = () => ({owner:owner.slice(), dead:dead.slice(), terr:terr.slice(), regions:regions.slice(), score:score.slice(), turn, last});
@@ -384,7 +470,7 @@
   let lastTick = performance.now();
   setInterval(() => {
     const now = performance.now(), dt = now - lastTick; lastTick = now;
-    if (!cfg.minutes || over || document.querySelector('.overlay.show') || document.hidden) return;
+    if (!cfg.minutes || over || document.querySelector('.overlay.show, .menu.show') || document.hidden) return;
     timeLeft = Math.max(0, timeLeft - dt);
     showTime();
     if (timeLeft === 0){ finish(true); updateUI(); draw(); }
@@ -620,7 +706,9 @@
   }
   const open = id => $(id).classList.add('show');
   document.querySelectorAll('.overlay').forEach(o => {
-    o.addEventListener('click', e => { if (e.target === o || e.target.hasAttribute('data-close')) o.classList.remove('show'); });
+    o.addEventListener('click', e => {
+      if (e.target === o || e.target.hasAttribute('data-close')){ o.classList.remove('show'); if (o.onclose) o.onclose(); }
+    });
   });
 
   // new-game form
@@ -646,23 +734,69 @@
   function openSetup(){
     draft = JSON.parse(JSON.stringify(cfg));
     seg($('segCount'), [2,3,4,5].map(n => [n, n + ' kişi']), draft.count, v => { draft.count = v; renderNames(); });
-    seg($('segTime'), TIMES, draft.minutes, v => { draft.minutes = v; });
-    seg($('segSize'), SIZES, draft.size, v => { draft.size = v; });
-    renderNames(); open('ovNew');
+    seg($('segTime'), TIMES, draft.minutes, v => { draft.minutes = v; sizeHint(); });
+    renderNames(); sizeHint(); open('ovNew');
   }
-  $('btnRules').onclick = () => open('ovRules');
-  $('btnNew').onclick = openSetup;
-  $('btnStart').onclick = () => { cfg = draft; saveCfg(); $('ovNew').classList.remove('show'); newGame(); };
+  function sizeHint(){
+    const [w, h] = boardDims(draft);
+    $('sizeHint').textContent = `Defter: ${w} × ${h} nokta (oyuncu sayısına ve süreye göre)`;
+  }
+  let setupFromMenu = false;
+  $('ovNew').onclose = () => { if (setupFromMenu) openMenu(); };
+  $('btnNew').onclick = () => { setupFromMenu = false; openSetup(); };
+  $('btnStart').onclick = () => { cfg = draft; saveCfg(); setupFromMenu = false; $('ovNew').classList.remove('show'); newGame(); };
   $('btnAgain').onclick = () => { $('ovEnd').classList.remove('show'); newGame(); };
+  $('btnEndMenu').onclick = () => { $('ovEnd').classList.remove('show'); openMenu(); };
+
+  /* ---------- main menu ---------- */
+  const menu = $('menu');
+  function openMenu(){
+    $('mContinue').hidden = !(history.length && !over);
+    menu.classList.add('show'); drawMenuArt();
+  }
+  const closeMenu = () => { menu.classList.remove('show'); $('toast').classList.remove('show'); };
+  $('btnMenu').onclick = openMenu;
+  $('mContinue').onclick = closeMenu;
+  $('mLocal').onclick = () => { closeMenu(); setupFromMenu = true; openSetup(); };
+  $('mRules').onclick = () => open('ovRules');
+  let toastT;
+  document.querySelectorAll('[data-soon]').forEach(b => b.onclick = () => {
+    const t = $('toast'); t.textContent = b.dataset.soon; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800);
+  });
+  // cover picture: a blue claim with a castle, a few rival dots around it
+  function drawMenuArt(){
+    const c = $('menuArt'), r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    if (!r.width) return;
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const u = Math.min(r.width / 15, r.height / 7.2), cx = Math.round(r.width / 2 / u) * u, cy = Math.round(r.height / 2 / u) * u;
+    const ring = [[-2,-3],[-1,-3],[0,-3],[1,-3],[2,-3],[3,-2],[3,-1],[3,0],[3,1],[2,2],[1,2],[0,2],[-1,2],[-2,2],[-3,1],[-3,0],[-3,-1],[-3,-2]];
+    const pt = ([x, y]) => [cx + x * u, cy + y * u + u * .5];
+    const path = new Path2D(); ring.forEach((q, k) => { const [x, y] = pt(q); k ? path.lineTo(x, y) : path.moveTo(x, y); }); path.closePath();
+    const blue = INKS[0].c, red = INKS[1].c, green = INKS[2].c;
+    g.save(); g.clip(path); g.fillStyle = blue; g.globalAlpha = .07; g.fill(path);
+    g.globalAlpha = .3; g.strokeStyle = blue; g.lineWidth = 1.1; g.beginPath();
+    for (let d = -r.height; d < r.width + r.height; d += 8){ g.moveTo(d, 0); g.lineTo(d - r.height, r.height); } g.stroke(); g.restore();
+    g.strokeStyle = blue; g.lineWidth = 2.6; g.lineJoin = 'round'; g.globalAlpha = .9; g.stroke(path); g.globalAlpha = 1;
+    const dotAt = ([x, y], col, a = 1) => { g.globalAlpha = a; g.fillStyle = col; g.beginPath(); g.arc(x, y, u * .2, 0, 7); g.fill(); g.globalAlpha = 1; };
+    // castle (reuse the board's drawing code on this canvas)
+    const keep = ctx; ctx = g;
+    const s = u * 3.6; g.save(); g.translate(cx, cy + u * .5 + s * .1); g.scale(s, s); g.lineWidth = 1.5 / s; g.lineCap = 'round';
+    castle(4, blue); g.restore(); ctx = keep;
+    ring.forEach(q => dotAt(pt(q), blue));
+    [[-5,-2],[-6,0],[-5,2],[5,-3],[6,-1]].forEach(q => dotAt(pt(q), red));
+    [[5,1],[6,2],[-6,-3]].forEach(q => dotAt(pt(q), green));
+  }
+  window.addEventListener('resize', () => { if (menu.classList.contains('show')) drawMenuArt(); });
   $('btnUndo').onclick = () => { if (history.length && !over){ restore(history.pop()); updateUI(); draw(); } };
   window.addEventListener('resize', layout);
 
   window.__game = { play:(x, y) => play(y * W + x), get W(){return W}, get H(){return H}, get score(){return score}, get regions(){return regions},
-                    setup:c => { Object.assign(cfg, c); newGame(); }, get timeLeft(){return timeLeft} };
+                    setup:c => { Object.assign(cfg, c); closeMenu(); newGame(); }, get timeLeft(){return timeLeft} };
 
   newGame();
-  let seen = false; try { seen = !!localStorage.getItem('noktaRulesSeen'); localStorage.setItem('noktaRulesSeen', '1'); } catch (e) {}
-  if (!seen) open('ovRules');
+  openMenu();
 }
 </script>
 </body>
