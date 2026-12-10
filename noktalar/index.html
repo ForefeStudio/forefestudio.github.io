@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Nokta Kapmaca</title>
+<meta name="claude:search" content="Kareli defterde iki kişinin sırayla nokta koyup rakibin noktalarını çevreleyerek ele geçirdiği kâğıt-kalem strateji oyunu. Aynı cihazda iki oyuncu mavi ve kırmızı mürekkeple oynar, çevrilen alanlar el çizimi çizgi ve tarama ile işaretlenir. Dots, Точки ya da nokta çevreleme oyunu olarak da bilinir.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap" rel="stylesheet">
@@ -445,7 +446,8 @@
   window.__game = { play: (x, y) => play(y * W + x), get W(){return W}, get H(){return H}, get score(){return score} };
 
   newGame(15);
-  if (!localStorage.getItem('noktaRulesSeen')){ open('ovRules'); localStorage.setItem('noktaRulesSeen', '1'); }
+  let seen = false; try { seen = !!localStorage.getItem('noktaRulesSeen'); localStorage.setItem('noktaRulesSeen', '1'); } catch (e) {}
+  if (!seen) open('ovRules');
 })();
 </script>
 </body>
