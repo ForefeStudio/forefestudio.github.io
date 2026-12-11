@@ -425,40 +425,148 @@
     if (x === 0 || y === 0 || x === W - 1 || y === H - 1) v -= .8;
     return v;
   }
+  /* How many more dots player q needs to wall in the dot at src: a minimum vertex cut between
+     that dot and "freedom" (the board edge, or the edge of a 7x7 window around it), counted up to 4.
+     Gappy walls like dot-space-dot show up here as "needs 1 more", long before they close. */
+  const CUT_D = 3, CUT_WD = 2 * CUT_D + 1, CUT_N = CUT_WD * CUT_WD;
+  const cutKind = new Uint8Array(CUT_N), cutExit = new Uint8Array(CUT_N), cutNode = new Int8Array(CUT_N),
+        cutEdge = new Int8Array(CUT_N * 4), cutPrev = new Int16Array(CUT_N * 2), cutQ = new Int16Array(CUT_N * 2);
+  const CUT_STEP = [-1, 1, -CUT_WD, CUT_WD], CUT_DX = [-1, 1, 0, 0], CUT_DY = [0, 0, -1, 1];
+  function cutSize(S, src, q){
+    const sx = src % W, sy = (src / W) | 0;
+    if (sx === 0 || sy === 0 || sx === W - 1 || sy === H - 1) return 4;   // dots on the edge can't be caught
+    for (let li = 0; li < CUT_N; li++){
+      const x = sx - CUT_D + li % CUT_WD, y = sy - CUT_D + ((li / CUT_WD) | 0);
+      if (x < 0 || y < 0 || x >= W || y >= H){ cutKind[li] = 0; continue; }
+      const c = y * W + x;
+      cutKind[li] = S.owner[c] === q && !S.dead[c] ? 0 : (S.owner[c] === 0 && S.terr[c] === 0 ? 1 : 2);
+      cutExit[li] = (x === 0 || y === 0 || x === W - 1 || y === H - 1 || Math.abs(x - sx) === CUT_D || Math.abs(y - sy) === CUT_D) ? 1 : 0;
+    }
+    const srcLi = CUT_D * CUT_WD + CUT_D; cutKind[srcLi] = 2;
+    cutNode.fill(0); cutEdge.fill(0);
+    let flow = 0;
+    while (flow < 4){
+      cutPrev.fill(-1);
+      const s0 = srcLi * 2 + 1; cutPrev[s0] = s0; let qh = 0, qt = 0; cutQ[qt++] = s0; let found = -1;
+      const push = (from, to) => { if (cutPrev[to] < 0){ cutPrev[to] = from; cutQ[qt++] = to; } };
+      while (qh < qt && found < 0){
+        const st = cutQ[qh++], li = st >> 1, gx = li % CUT_WD, gy = (li / CUT_WD) | 0;
+        if ((st & 1) === 0){                                   // "in" side of a cell
+          if (cutKind[li] === 2 || cutNode[li] === 0) push(st, li * 2 + 1);
+          for (let d = 0; d < 4; d++){
+            const nx = gx + CUT_DX[d], ny = gy + CUT_DY[d]; if (nx < 0 || ny < 0 || nx >= CUT_WD || ny >= CUT_WD) continue;
+            const v = li + CUT_STEP[d];
+            if (cutEdge[v * 4 + (d ^ 1)] > 0) push(st, v * 2 + 1);   // undo flow v -> li
+          }
+        } else {                                                // "out" side
+          if (cutExit[li] && li !== srcLi){ found = st; break; }
+          if (cutKind[li] === 2 || cutNode[li] > 0) push(st, li * 2);
+          for (let d = 0; d < 4; d++){
+            const nx = gx + CUT_DX[d], ny = gy + CUT_DY[d]; if (nx < 0 || ny < 0 || nx >= CUT_WD || ny >= CUT_WD) continue;
+            const v = li + CUT_STEP[d];
+            if (cutKind[v]) push(st, v * 2);
+          }
+        }
+      }
+      if (found < 0) break;
+      flow++;
+      for (let cur = found; cur !== s0;){
+        const pv = cutPrev[cur], li = cur >> 1, pl = pv >> 1;
+        if (pl === li){ if (cutKind[li] === 1) cutNode[li] += (cur & 1) ? 1 : -1; }
+        else {
+          const d = CUT_STEP.indexOf(li - pl);
+          if (pv & 1) cutEdge[pl * 4 + d]++;                   // out(pl) -> in(li): flow along pl -> li
+          else cutEdge[li * 4 + (d ^ 1)]--;                    // in(pl) -> out(li): cancel flow li -> pl
+        }
+        cur = pv;
+      }
+    }
+    return flow;
+  }
+  const DANGER = [3, 1, .4, .12, 0];      // by dots still needed: 0 means already shut in
+  // Who is closing in on whom around the given spots, seen by player p:
+  // + for rival dots p is walling in, - for p's own dots being walled in.
+  function pressure(S, p, centers, memo){
+    let v = 0; const seen = new Set();
+    for (const c of centers){
+      const cx = c % W, cy = (c / W) | 0;
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++){
+        const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const d = y * W + x; if (seen.has(d) || !S.owner[d] || S.dead[d]) continue; seen.add(d);
+        if (memo && memo.has(d)){ v += memo.get(d); continue; }
+        // which players have walls next to this dot
+        const near = new Set();
+        for (let ey = -2; ey <= 2; ey++) for (let ex = -2; ex <= 2; ex++){
+          const nx = x + ex, ny = y + ey; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+          const j = ny * W + nx; if (S.owner[j] && !S.dead[j] && S.owner[j] !== S.owner[d]) near.add(S.owner[j]);
+        }
+        let dv = 0;
+        if (S.owner[d] === p){ let worst = 0; for (const q of near) worst = Math.max(worst, DANGER[cutSize(S, d, q)]); dv = -8 * worst; }
+        else if (near.has(p)) dv = 6 * DANGER[cutSize(S, d, p)];
+        if (memo) memo.set(d, dv);
+        v += dv;
+      }
+    }
+    return v;
+  }
+  const gained = (S, B, q) => S.score[q] - B.score[q];
+  const othersGain = (S, B, q) => { let o = 0; for (let k = 1; k <= players.length; k++) if (k !== q) o += gained(S, B, k); return o; };
+  // One-move view for player p on board B: what playing i gains, blocks and threatens.
+  function rate(B, p, i, memo){
+    const S = sim(B, i, p);
+    let v = 10 * gained(S, B, p) - 12 * othersGain(S, B, p);
+    for (let q = 1; q <= players.length; q++) if (q !== p) v += 8 * gained(sim(B, i, q), B, q);   // take a spot a rival needs
+    v += pressure(S, p, [i]) - pressure(B, p, [i], memo);                                         // walls closing in, both ways
+    return {i, v: v + .3 * posValue(B, i, p), S};
+  }
+  function candidates(B){
+    let c = near(B, 2);
+    if (!c.length){
+      const mid = Math.floor(H / 2) * W + Math.floor(W / 2);
+      c = near(B, 2, mid);
+      if (!c.length) for (let i = 0; i < N; i++) if (free(B, i)) c.push(i);
+    }
+    return c;
+  }
   function botChoose(level){
     const p = turn, B = {owner, dead, terr, score};
-    let cands = near(B, 2);
-    if (!cands.length){
-      const mid = Math.floor(H / 2) * W + Math.floor(W / 2);
-      cands = near(B, 2, mid);
-      if (!cands.length) for (let i = 0; i < N; i++) if (free(B, i)) cands.push(i);
-    }
+    const cands = candidates(B);
     if (!cands.length) return -1;
-    if (level === 1 && Math.random() < .45) return cands[Math.floor(Math.random() * cands.length)];
-    const gained = (S, B, q) => S.score[q] - B.score[q];
-    const noise = {1:3, 2:.8, 3:.25}[level];
-    const scored = cands.map(i => {
-      const S = sim(B, i, p);
-      let others = 0; for (let q = 1; q <= players.length; q++) if (q !== p) others += gained(S, B, q);
-      let v = 10 * gained(S, B, p) - 12 * others;
-      if (level >= 2) for (let q = 1; q <= players.length; q++) if (q !== p) v += 8 * gained(sim(B, i, q), B, q);
-      v += posValue(B, i, p) + Math.random() * noise;
-      return {i, v, S};
-    }).sort((a, b) => b.v - a.v);
-    if (level === 3){
-      const next = p % players.length + 1;
-      for (const c of scored.slice(0, 8)){
-        let reply = 0, follow = 0;
-        for (const j of near(c.S, 3, c.i)){
-          reply = Math.max(reply, gained(sim(c.S, j, next), c.S, next));
-          follow = Math.max(follow, gained(sim(c.S, j, p), c.S, p));
-        }
-        c.v += 3 * follow - 7 * reply;
-      }
-      scored.sort((a, b) => b.v - a.v);
+    if (level === 1){
+      if (Math.random() < .45) return cands[Math.floor(Math.random() * cands.length)];
+      return cands.map(i => { const S = sim(B, i, p); return {i, v: 10 * gained(S, B, p) - 12 * othersGain(S, B, p) + posValue(B, i, p) + Math.random() * 3}; })
+                  .sort((a, b) => b.v - a.v)[0].i;
     }
-    return scored[0].i;
+    const memoB = new Map();
+    const scored = cands.map(i => rate(B, p, i, memoB));
+    for (const c of scored) c.v += Math.random() * (level === 2 ? .5 : .1);
+    scored.sort((a, b) => b.v - a.v);
+    if (level === 2) return scored[0].i;
+    // Zor: look ahead. For our best moves, let the next player answer with their best replies,
+    // then see what we could take back; a move is worth its worst case.
+    const o = p % players.length + 1;
+    let best = scored[0], bestV = -Infinity;
+    for (const c of scored.slice(0, BOT_K)){
+      const memoC = new Map();
+      const replies = candidates(c.S).map(r => rate(c.S, o, r, memoC)).sort((a, b) => b.v - a.v).slice(0, BOT_M);
+      let worst = Infinity;
+      for (const r of replies){
+        const S2 = r.S;
+        let follow = 0;
+        for (const j of new Set([...near(S2, 2, r.i), ...near(S2, 2, c.i)])){
+          const g = gained(sim(S2, j, p), S2, p); if (g > follow) follow = g;
+        }
+        const leaf = 10 * (gained(S2, B, p) - othersGain(S2, B, p)) + 8 * follow
+                   + pressure(S2, p, [c.i, r.i]) - pressure(B, p, [c.i, r.i], memoB);
+        if (leaf < worst) worst = leaf;
+        if (worst <= bestV) break;                      // can't beat what we already have
+      }
+      const v = worst + .3 * posValue(B, c.i, p) + Math.random() * .1;
+      if (v > bestV){ bestV = v; best = c; }
+    }
+    return best.i;
   }
+  const BOT_K = 10, BOT_M = 10;
 
   // Captured region -> fill shapes, outline edges, and where/how big its castle is.
   function buildRegion(p, list, wall){
@@ -668,10 +776,10 @@
     }
     if (tier === 3){
       ground(.6, col);
-      ctx.beginPath(); crenBlock(-.4, .4, .36, 7, .06); ink(col);
-      gate(0, .2, .26, col);
-      tower(.4, .25, .6, col, false);
-      const top = tower(-.4, .25, .6, col, false); flag(-.4, top, .3, col); return;
+      ctx.beginPath(); crenBlock(-.4, .4, .34, 7, .06); ink(col);
+      tower(-.4, .24, .56, col, false); tower(.4, .24, .56, col, false);
+      const top = tower(0, .26, .7, col, false);      // central gate tower carries the flag
+      gate(0, .16, .22, col); flag(0, top, .3, col); return;
     }
     ground(.72, col);
     ctx.beginPath(); crenBlock(-.5, .5, .34, 9, .055); ink(col);
@@ -726,7 +834,7 @@
 
     // castles (skip regions swallowed by a later capture)
     const now = performance.now(); animating = false;
-    const MID = {1:.45, 2:.53, 3:.47, 4:.6};   // ground-to-visual-centre, so drawings sit centred on their spot
+    const MID = {1:.45, 2:.53, 3:.52, 4:.6};   // ground-to-visual-centre, so drawings sit centred on their spot
     regions.forEach((rg, k) => {
       for (let m2 = k + 1; m2 < regions.length; m2++) if (regions[m2].set.has(rg.anchor)) return;
       for (const b of rg.buildings){
@@ -918,7 +1026,7 @@
   window.addEventListener('resize', layout);
 
   window.__game = { play:(x, y) => play(y * W + x), get W(){return W}, get H(){return H}, get score(){return score}, get regions(){return regions},
-                    setup:c => { Object.assign(cfg, c); closeMenu(); document.querySelectorAll('.overlay.show').forEach(o => o.classList.remove('show')); newGame(); }, botChoose:l => botChoose(l), get turn(){return turn}, get over(){return over}, get timeLeft(){return timeLeft} };
+                    setup:c => { Object.assign(cfg, c); closeMenu(); document.querySelectorAll('.overlay.show').forEach(o => o.classList.remove('show')); newGame(); }, botChoose:l => botChoose(l), cut:(x, y, q) => cutSize({owner, dead, terr, score}, y * W + x, q), get turn(){return turn}, get over(){return over}, get timeLeft(){return timeLeft} };
 
   newGame();
   openMenu();
