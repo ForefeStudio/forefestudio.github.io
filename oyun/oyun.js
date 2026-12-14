@@ -174,9 +174,9 @@ function kaydet() { try { localStorage.setItem(KAYIT_KEY, JSON.stringify(kayit))
 // ---- araçlar ----
 function newTruck(i, sp) {
   const v = { i: i, name: NAMES[i] || 'BOT' + i, col: i ? COLS[(i + kayit.renk) % COLS.length] : COLS[kayit.renk], skin: i ? Math.floor(rnd() * ARAC.D.length) : kayit.secili, bot: i > 0, x: sp.x, y: sp.y - 2, vx: 0, vy: 0, grav: 1, onG: false, hp: 100, en: 1, alive: true,
-    face: sp.x > W / 2 ? -1 : 1, aim: sp.x > W / 2 ? Math.PI + 0.5 : -0.5, ang: 0, wheel: 0, move: 0, cool: i ? 1 + rnd() * 2 : 0.3, blocked: 0, think: 0, kills: 0,
+    aim: sp.x > W / 2 ? Math.PI + 0.5 : -0.5, ang: 0, wheel: 0, move: 0, cool: i ? 1 + rnd() * 2 : 0.3, blocked: 0, think: 0, kills: 0,
     want: 0, jumpT: 0, flash: 0, sus: 0, susV: 0, ammo: AMMO, rl: 0, atk: 1 + rnd() * 2 };
-  const k = ARAC.katman(v.skin, v.col); v.tx = k.tx; v.ty = k.ty;   // taret yeri araç modeline göre
+  const k = ARAC.katman(v.skin, v.col); v.ty = k.ty;   // taret ortada, yüksekliği araç modeline göre
   return v;
 }
 function footHit(x, y, g) { return S(x - 14, y) || S(x, y) || S(x + 14, y); }
@@ -235,7 +235,7 @@ function updTruck(v, dt) {
   let ta = 0; if (yl != null && yr != null) ta = Math.atan2(yr - yl, 44) * g;
   let rate = 8;
   if (!v.onG) {   // havada: burun gidiş yönüne göre kalkar/iner
-    const dir = Math.abs(v.vx) > 20 ? Math.sign(v.vx) : v.face;
+    const dir = Math.abs(v.vx) > 20 ? Math.sign(v.vx) : 0;
     const air = g > 0 ? Math.atan2(v.vy, Math.abs(v.vx) + 260) * 0.55 * dir : 0;
     const near = yl != null && yr != null;   // yere yaklaşınca zemine hizalan
     ta = near ? ta : air; rate = near ? 10 : 3.5;
@@ -271,7 +271,7 @@ function fire(v) {
   return true;
 }
 function pivot(v) { // taret noktası (dünya)
-  const g = v.grav; const lx = (v.tx || -21) * v.face, ly = (v.ty || -48) + (v.sus || 0);
+  const g = v.grav; const lx = 0, ly = (v.ty || -48) + (v.sus || 0);
   const c = Math.cos(v.ang), s = Math.sin(v.ang);
   const yy = ly * g;
   return { x: v.x + lx * c - yy * s, y: v.y + lx * s + yy * c };
@@ -323,7 +323,6 @@ function clearLine(x0, y0, x1, y1) { // arada ada var mı? (botlar duvarın arka
 function groundBelow(x, y) { for (let yy = y + 4; yy < hazardY - 20; yy += 6) if (S(x, yy)) return true; return false; }
 function rocketJump(v, dir) { // altına, biraz arkasına roket at
   if (v.ammo <= 0 || v.cool > 0) return false;
-  if (dir) v.face = dir;
   const pv = pivot(v), tx = v.x - dir * 16, ty = v.y + 4 * v.grav;   // aracın hemen arkasındaki zemin
   v.aim = Math.atan2(ty - pv.y, tx - pv.x);
   return fire(v);
@@ -381,10 +380,8 @@ function botThink(v, dt) {
   }
   v.jumpT -= dt;
   v.move = mv;
-  if (Math.abs(v.vx) > 30) v.face = Math.sign(v.vx);
   v.aimHold = Math.max(0, (v.aimHold || 0) - dt); v.atk -= dt;
   if (v.aimHold > 0) return;
-  if (Math.abs(v.vx) <= 30) v.face = Math.cos(v.aim) >= 0 ? 1 : -1;
   // nişan: balistik açı + hata payı
   const pv = pivot(v); const tx = tgt.x + tgt.vx * 0.35, ty = tgt.y - tgt.grav * 22;
   const X = tx - pv.x, Y = -(ty - pv.y), vv = SHELL_V, gg = SHELL_G;
@@ -438,7 +435,6 @@ function playerInput() {
   if (moveTouch) { const mx = moveTouch.x; m = Math.abs(mx) < 0.2 ? 0 : Math.sign(mx) * Math.min(1, (Math.abs(mx) - 0.2) / 0.6); }
   v.move = m;
   if (mouse && !touchUI) { const wx = mouse.x / scale + camX, wy = mouse.y / scale + camY; const pv = pivot(v); v.aim = Math.atan2(wy - pv.y, wx - pv.x); }
-  if (m !== 0) v.face = m > 0 ? 1 : -1; else if (Math.abs(v.vx) > 30) v.face = Math.sign(v.vx);
 }
 
 // ---- oyun akışı ----
@@ -570,13 +566,13 @@ function drawTruck(v) { // fizik konumunu bozmadan yumuşatılmış yükseklikte
 function drawTruck0(v) {
   const g = v.grav, k = ARAC.katman(v.skin, v.col), WR = k.wr;
   if (v.onG && g > 0) { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(v.x, v.y + 1, 40, 4, v.ang, 0, 7); ctx.fill(); }
-  ctx.save(); ctx.translate(v.x, v.y); ctx.rotate(v.ang); ctx.scale(v.face, g);
-  if (Math.abs(v.vx) > 40 || !v.onG) { ctx.save(); ctx.translate(0, v.sus); ARAC.alev(ctx, k.d, time * 1.3 + v.i); ctx.restore(); }
+  ctx.save(); ctx.translate(v.x, v.y); ctx.rotate(v.ang); ctx.scale(1, g);
+  if (Math.abs(v.vx) > 40 || !v.onG) { ctx.save(); ctx.translate(0, v.sus); ARAC.alev(ctx, k.d, v.col, time * 1.3 + v.i); ctx.restore(); }
   ctx.drawImage(k.body, k.BX, k.BY + v.sus, k.BW, k.BH);
   if (v.flash > 0) { ctx.globalAlpha = v.flash * 3; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(k.body, k.BX, k.BY + v.sus, k.BW, k.BH); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
   [-WX, WX].forEach((wx) => {
     if (g < 0) { ctx.save(); ctx.shadowColor = '#5EEAD4'; ctx.shadowBlur = 10; ctx.strokeStyle = 'rgba(94,234,212,0.9)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(wx, WY, WR + 2.5, 0, 7); ctx.stroke(); ctx.restore(); }
-    ctx.save(); ctx.translate(wx, WY); ctx.rotate(v.wheel * v.face); ctx.drawImage(k.wheel, -WR - 3, -WR - 3, (WR + 3) * 2, (WR + 3) * 2); ctx.restore();
+    ctx.save(); ctx.translate(wx, WY); ctx.rotate(v.wheel); ctx.drawImage(k.wheel, -WR - 3, -WR - 3, (WR + 3) * 2, (WR + 3) * 2); ctx.restore();
   });
   if (k.fair) ctx.drawImage(k.fair, k.BX, k.BY + v.sus * 0.5, k.BW, k.BH);
   ctx.restore();
