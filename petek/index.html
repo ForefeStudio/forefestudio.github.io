@@ -308,11 +308,12 @@
   function boardDims(c){
     const r = wrap.getBoundingClientRect(), aspect = r.width / Math.max(1, r.height);
     // keep hexagon sides at least ~22px so dots stay easy to place on small screens
-    const n = Math.min(autoSize(c), Math.max(8, Math.floor(Math.min(r.width, r.height) / 22)));
+    // smaller hexagons than the squares of the classic page: about 1.4x as many sides fit across
+    const n = Math.min(Math.round(autoSize(c) * 1.4), Math.max(8, Math.floor(Math.min(r.width, r.height) / 17)));
     let w, h;                       // n units on the short side: corners are S3 apart across, rows 1.5 apart
     if (aspect >= 1){ h = Math.round((n - 1.5) / 1.5) + 1; w = Math.round(n * aspect / S3) + 1; }
     else { w = Math.round(n / S3) + 1; h = Math.round((n / aspect - 1.5) / 1.5) + 1; }
-    return [Math.max(7, Math.min(w, 52)), Math.max(5, Math.min(h, 36))];
+    return [Math.max(7, Math.min(w, 70)), Math.max(5, Math.min(h, 46))];
   }
 
   const canPlace = i => owner[i] === 0 && terr[i] === 0;
