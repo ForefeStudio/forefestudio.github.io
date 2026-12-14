@@ -9,6 +9,7 @@ const GRAV = 1150, SPEED = 180, ACCEL = 1300;
 const FALL_G = 0.45, FALL_MAX = 380;                  // inişte süzülme: düşerken yerçekimi azalır, düşüş hızı sınırlı
 const SHELL_V = 700, SHELL_G = 260, BLAST = 38;      // roket
 const AMMO = 3, RELOAD = 1.7, PUSH = 1000, RECOIL = 440;            // şarjör, roket başına yükleme süresi, patlama itişi
+const AIR_RELOAD = 1.6, AIR_RECOIL = 490;   // havada: roketler daha hızlı dolar, aşağı atış daha çok kaldırır (roketlerle havada kalınabilir)
 const JUMP_VX = 280, JUMP_VY = 690;                   // roketle zıplama (botların tahmini)
 const NAMES = ['SEN', 'KUZGUN', 'GECE', 'BORA', 'TİLKİ', 'DUMAN', 'KIVILCIM', 'POYRAZ', 'KARTAL', 'YILDIZ', 'ŞİMŞEK', 'KAYA', 'FIRTINA', 'BULUT', 'DEMİR', 'ÇAKAL', 'PARS', 'ASLAN', 'KURT', 'ŞAHİN',
   'DOĞAN', 'TOLGA', 'ALP', 'KORAY', 'ECE', 'DENİZ', 'ARDA', 'MERT', 'EMRE', 'CAN', 'ZEYNEP', 'ELİF', 'SELİN', 'BURAK', 'OZAN', 'KEREM', 'ATLAS', 'TURBO', 'ROKET', 'PİSTON'];
@@ -191,7 +192,7 @@ function groundAt(x, y, g) { for (let s = -12; s <= 18; s++) { if (S(x, y + g * 
 function updTruck(v, dt) {
   const g = v.grav;
   if (bodyHit(v.x, v.y - g, g)) { let k = 0; while (bodyHit(v.x, v.y - g, g) && k++ < 40) v.y -= g; }
-  if (v.ammo < AMMO) { v.rl += dt; if (v.rl >= RELOAD) { v.rl = 0; v.ammo++; } } else v.rl = 0;
+  if (v.ammo < AMMO) { v.rl += dt * (v.onG ? 1 : AIR_RELOAD); if (v.rl >= RELOAD) { v.rl = 0; v.ammo++; } } else v.rl = 0;
   v.onG = !!footHit(v.x, v.y + g, g);
   // yatay
   const target = v.move * SPEED;
@@ -264,7 +265,7 @@ function fire(v) {
   shells.push({ x: pv.x + c * 32 * K, y: pv.y + s * 32 * K, vx: c * SHELL_V, vy: s * SHELL_V, o: v, t: 0 });
   if (!v.onG && v.grav > 0) {   // havada geri tepme: aşağı atınca yukarı taşır
     v.vx = Math.max(-420, Math.min(420, v.vx - c * RECOIL * 0.5));
-    if (s > 0.15) { v.vy = Math.max(-700, Math.min(v.vy, 0) * 0.4 - RECOIL * s); v.jumping = true; v.susV -= 40; }
+    if (s > 0.15) { v.vy = Math.max(-700, Math.min(v.vy, 0) * 0.4 - AIR_RECOIL * s); v.jumping = true; v.susV -= 40; }
     else v.vy -= s * RECOIL * 0.35;
   }
   for (let i = 0; i < 8; i++) parts.push({ x: pv.x + c * 35 * K, y: pv.y + s * 35 * K, vx: c * 140 + (rnd() - 0.5) * 120, vy: s * 140 + (rnd() - 0.5) * 120, l: 0.3, c: i % 2 ? '#FFE9A8' : '#C9C3D8', r: 3 + rnd() * 2 });
