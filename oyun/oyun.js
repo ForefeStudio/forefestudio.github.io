@@ -142,7 +142,7 @@ function updTruck(v, dt) {
   v.onG = !!footHit(v.x, v.y + g, g);
   // yatay
   const target = v.move * SPEED;
-  const acc = v.onG ? ACCEL : 260;
+  const acc = v.onG ? (target * v.vx < 0 || Math.abs(target) < Math.abs(v.vx) ? 1000 : 700) : 260;   // kademeli hızlanma, daha güçlü fren
   if (v.vx < target) v.vx = Math.min(target, v.vx + acc * dt); else if (v.vx > target) v.vx = Math.max(target, v.vx - acc * dt);
   if (Math.abs(v.vx) > 1) {
     const nx = Math.max(10, Math.min(W - 10, v.x + v.vx * dt));
@@ -178,9 +178,9 @@ function updTruck(v, dt) {
   // inişte zemine yapış (yokuş aşağı)
   if (!v.onG && Math.abs(v.vy) < 120) { for (let s = 1; s <= 8; s++) { if (footHit(v.x, v.y + g * s, g)) { v.y += g * (s - 1); if (Math.abs(v.vy) > 60) land(v, Math.abs(v.vy)); v.onG = true; v.vy = 0; break; } } }
   // eğim
-  const yl = groundAt(v.x - 16, v.y, g), yr = groundAt(v.x + 16, v.y, g);
-  let ta = 0; if (yl != null && yr != null) ta = Math.atan2(yr - yl, 32) * g;
-  let rate = 12;
+  const yl = groundAt(v.x - 22, v.y, g), yr = groundAt(v.x + 22, v.y, g);
+  let ta = 0; if (yl != null && yr != null) ta = Math.atan2(yr - yl, 44) * g;
+  let rate = 8;
   if (!v.onG) {   // havada: burun gidiş yönüne göre kalkar/iner
     const dir = Math.abs(v.vx) > 20 ? Math.sign(v.vx) : v.face;
     const air = g > 0 ? Math.atan2(v.vy, Math.abs(v.vx) + 260) * 0.55 * dir : 0;
@@ -407,6 +407,9 @@ function update(dt) {
     trucks.forEach((v) => { if (v.alive && v.bot) botThink(v, dt); });
     const n = Math.ceil(dt / (1 / 120)), h = dt / n;
     for (let k = 0; k < n; k++) trucks.forEach((v) => { if (v.alive) updTruck(v, h); });
+    // ekrandaki yükseklik: piksel basamaklarını yumuşat (fizik değişmez)
+    const ks = 1 - Math.exp(-dt * 22);
+    trucks.forEach((v) => { if (v.ry === undefined || Math.abs(v.y - v.ry) > 30 || !v.onG) v.ry = v.ry === undefined || Math.abs(v.y - v.ry) > 30 ? v.y : v.ry + (v.y - v.ry) * Math.min(1, ks * 2); else v.ry += (v.y - v.ry) * ks; });
   }
   // mermiler
   for (let i = shells.length - 1; i >= 0; i--) {
@@ -421,6 +424,7 @@ function update(dt) {
     if (hit) { explode(s.x, s.y, s.o); shells.splice(i, 1); continue; }
     if (s.x < -100 || s.x > W + 100 || s.y > H + 100 || s.y > hazardY + 10) shells.splice(i, 1);
   }
+  if (parts.length > 450) parts.splice(0, parts.length - 450);
   for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.l -= dt; if (p.l <= 0) { parts.splice(i, 1); continue; } if (p.g) p.vy += 900 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
   feed.forEach((f) => (f.t -= dt)); feed = feed.filter((f) => f.t > 0);
   if (state === 'play') {
@@ -431,9 +435,10 @@ function update(dt) {
   // kamera
   const vw = SW / scale;
   let focus = trucks[0].alive ? trucks[0] : trucks.find((t) => t.alive) || trucks[0];
-  const tx = focus.x + Math.max(-60, Math.min(60, focus.vx * 0.25)) - vw / 2, ty = focus.y - VIEW_H * 0.58;
+  const fy = focus.ry === undefined ? focus.y : focus.ry;
+  const tx = focus.x + Math.max(-60, Math.min(60, focus.vx * 0.25)) - vw / 2, ty = fy - VIEW_H * 0.58;
   camX += (tx - camX) * (1 - Math.exp(-dt * 5)); camY += (ty - camY) * (1 - Math.exp(-dt * 3));
-  camY = Math.max(focus.y - VIEW_H * 0.78, Math.min(focus.y - VIEW_H * 0.32, camY));   // araç hep ekranın ortasında kalsın
+  camY = Math.max(fy - VIEW_H * 0.78, Math.min(fy - VIEW_H * 0.32, camY));   // araç hep ekranın ortasında kalsın
   if (vw >= W) camX = (W - vw) / 2; else camX = Math.max(0, Math.min(W - vw, camX));
   camY = Math.max(0, Math.min(H - VIEW_H, camY));
 }
@@ -547,7 +552,10 @@ function makeWheel(col) {
 }
 function truckSprites(col) { return sprites[col] || (sprites[col] = { body: makeBody(col), wheel: makeWheel(col) }); }
 
-function drawTruck(v) {
+function drawTruck(v) { // fizik konumunu bozmadan yumuşatılmış yükseklikte çiz
+  const y0 = v.y; if (v.ry !== undefined) v.y = v.ry; drawTruck0(v); v.y = y0;
+}
+function drawTruck0(v) {
   const g = v.grav, sp = truckSprites(v.col);
   if (v.onG && g > 0) { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(v.x, v.y + 1, 40, 4, v.ang, 0, 7); ctx.fill(); }
   ctx.save(); ctx.translate(v.x, v.y); ctx.rotate(v.ang); ctx.scale(v.face, g);
@@ -623,8 +631,11 @@ function render() {
   ctx.fillStyle = '#1B1630'; ctx.fillRect(0, 0, SW, SH);
   if (!map) return;
   ctx.setTransform(DPR * scale, 0, 0, DPR * scale, -camX * DPR * scale, -camY * DPR * scale);
-  ctx.drawImage(bgCv, 0, 0);
-  ctx.drawImage(terrCv, 0, 0);
+  { // sadece görünen bölgeyi çiz
+    const sx = Math.max(0, Math.floor(camX) - 2), sy = Math.max(0, Math.floor(camY) - 2);
+    const sw = Math.min(W - sx, Math.ceil(SW / scale) + 6), sh = Math.min(H - sy, Math.ceil(VIEW_H) + 6);
+    if (sw > 0 && sh > 0) { ctx.drawImage(bgCv, sx, sy, sw, sh, sx, sy, sw, sh); ctx.drawImage(terrCv, sx, sy, sw, sh, sx, sy, sw, sh); }
+  }
   const me = trucks[0];
   if (state === 'play' && me.alive && (aimTouch || (mouse && !touchUI))) drawAimPreview(me);
   trucks.forEach((v) => v.alive && drawTruck(v));
