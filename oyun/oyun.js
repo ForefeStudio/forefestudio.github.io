@@ -1,4 +1,4 @@
-// Kamyon Arena: 40 araçlık yandan görünüşlü savaş. Oyuncu 1 araç, kalan 39 araç bot.
+// Uzay Arena: 40 uzay gezginiyle yandan görünüşlü savaş. Oyuncu 1 araç, kalan 39 araç bot.
 (function () {
 'use strict';
 const SEG_W = 2400, SEG_H = 720, SEG_C = 2, SEG_R = 2;      // harita 2x2 parçadan oluşur
@@ -6,16 +6,17 @@ const W = SEG_W * SEG_C, H = SEG_H * SEG_R, SEA = H - 60;
 const PLAYERS = 40, HZ_START = 25;
 const VIEW_H = 430 / (parseFloat(new URLSearchParams(location.search).get('zoom')) || 1);               // ekranda görünen dünya yüksekliği
 const GRAV = 1150, SPEED = 180, ACCEL = 1300;
+const FALL_G = 0.45, FALL_MAX = 380;                  // inişte süzülme: düşerken yerçekimi azalır, düşüş hızı sınırlı
 const SHELL_V = 700, SHELL_G = 260, BLAST = 38;      // roket
 const AMMO = 3, RELOAD = 1.7, PUSH = 1000, RECOIL = 440;            // şarjör, roket başına yükleme süresi, patlama itişi
 const JUMP_VX = 280, JUMP_VY = 690;                   // roketle zıplama (botların tahmini)
 const NAMES = ['SEN', 'KUZGUN', 'GECE', 'BORA', 'TİLKİ', 'DUMAN', 'KIVILCIM', 'POYRAZ', 'KARTAL', 'YILDIZ', 'ŞİMŞEK', 'KAYA', 'FIRTINA', 'BULUT', 'DEMİR', 'ÇAKAL', 'PARS', 'ASLAN', 'KURT', 'ŞAHİN',
   'DOĞAN', 'TOLGA', 'ALP', 'KORAY', 'ECE', 'DENİZ', 'ARDA', 'MERT', 'EMRE', 'CAN', 'ZEYNEP', 'ELİF', 'SELİN', 'BURAK', 'OZAN', 'KEREM', 'ATLAS', 'TURBO', 'ROKET', 'PİSTON'];
 const COLS = ['#FFC531', '#4FC3F7', '#FF6FA8', '#7CE07A', '#B48CF2', '#FF8A3D', '#5EEAD4', '#F87171', '#A3E635', '#E5E7EB'];
-const LEVELS = {
-  volkan: { name: 'BÖLÜM 1 · VOLKAN', hz: 'LAV YÜKSELİYOR', sky: ['#140B1A', '#4A1A24', '#B8431F'], death: 'lava düştü' },
-  yesil: { name: 'BÖLÜM 2 · YEŞİL ADALAR', hz: 'SU YÜKSELİYOR', sky: ['#2B2D5C', '#C2587A', '#FFB45A'], death: 'suya düştü' },
-  gok: { name: 'BÖLÜM 3 · GÖKYÜZÜ', hz: 'BULUTLAR YÜKSELİYOR', sky: ['#3A5BA8', '#E58FA6', '#FFD7A8'], death: 'boşluğa düştü' }
+const LEVELS = {   // iç adlar harita üreticisinin ada biçimleri: volkan = lav gezegeni, yesil = asit gezegeni, gok = göktaşı kuşağı
+  volkan: { name: 'BÖLÜM 1 · LAV GEZEGENİ', hz: 'LAV YÜKSELİYOR', sky: ['#07051A', '#230B26', '#5A1A1A'], neb: ['255,90,60', '200,60,160'], death: 'lava düştü' },
+  yesil: { name: 'BÖLÜM 2 · ASİT GEZEGENİ', hz: 'ASİT YÜKSELİYOR', sky: ['#04081A', '#0F1E36', '#123A30'], neb: ['80,255,140', '60,160,255'], death: 'asite düştü' },
+  gok: { name: 'BÖLÜM 3 · GÖKTAŞI KUŞAĞI', hz: 'KARA SİS YÜKSELİYOR', sky: ['#02020A', '#0B0824', '#22104A'], neb: ['160,100,255', '60,120,255'], death: 'uzay boşluğunda kayboldu' }
 };
 
 // ---- tuval ----
@@ -45,25 +46,38 @@ function drawBackground() {
   bgCv = mk(SEG_W * SEG_C, SEG_H * SEG_R); const b = bgCv.getContext('2d'); const L = LEVELS[LV];
   b.scale(SEG_C, SEG_R);   // tek parça ölçüsünde çizilip büyütülür
   const W = SEG_W, H = SEG_H;
-  const g = b.createLinearGradient(0, 0, 0, H); g.addColorStop(0, L.sky[0]); g.addColorStop(0.55, L.sky[1]); g.addColorStop(1, L.sky[2]);
+  const g = b.createLinearGradient(0, 0, 0, H); g.addColorStop(0, L.sky[0]); g.addColorStop(0.6, L.sky[1]); g.addColorStop(1, L.sky[2]);
   b.fillStyle = g; b.fillRect(0, 0, W, H);
-  const ridge = (base, amp, col, a) => { b.globalAlpha = a; b.fillStyle = col; b.beginPath(); b.moveTo(-10, H); for (let x = -10; x < W + 120; x += 80 + rnd() * 60) b.lineTo(x, base - rnd() * amp); b.lineTo(W + 10, H); b.fill(); b.globalAlpha = 1; };
+  // bulutsular
+  for (let i = 0; i < 9; i++) {
+    const x = rnd() * W, y = rnd() * H * 0.8, r = 140 + rnd() * 220, c = L.neb[i % 2];
+    const ng = b.createRadialGradient(x, y, 0, x, y, r); ng.addColorStop(0, 'rgba(' + c + ',0.16)'); ng.addColorStop(1, 'rgba(' + c + ',0)');
+    b.fillStyle = ng; b.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  // yıldızlar
+  for (let i = 0; i < 520; i++) { b.globalAlpha = 0.35 + rnd() * 0.65; b.fillStyle = rnd() < 0.15 ? '#BFD4FF' : '#FFFFFF'; b.fillRect(rnd() * W, rnd() * H, rnd() < 0.08 ? 1.4 : 0.7, rnd() < 0.08 ? 1.4 : 0.7); }
+  b.globalAlpha = 1;
+  const planet = (x, y, r, c1, c2, ring) => {
+    const pg = b.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.1, x, y, r); pg.addColorStop(0, c1); pg.addColorStop(1, c2);
+    if (ring) { b.strokeStyle = ring; b.lineWidth = 6; b.beginPath(); b.ellipse(x, y, r * 1.9, r * 0.38, -0.25, Math.PI, Math.PI * 2); b.stroke(); }
+    b.fillStyle = pg; b.beginPath(); b.arc(x, y, r, 0, 7); b.fill();
+    if (ring) { b.beginPath(); b.ellipse(x, y, r * 1.9, r * 0.38, -0.25, 0, Math.PI); b.stroke(); }
+  };
   if (LV === 'volkan') {
-    [700, 1750].forEach((vx) => {
-      b.fillStyle = 'rgba(107,90,110,0.3)'; for (let k = 0; k < 7; k++) { b.beginPath(); b.arc(vx + 30 + k * 30, 330 - k * 34, 32 + k * 7, 0, 7); b.fill(); }
-      b.fillStyle = '#2A1820'; b.beginPath(); b.moveTo(vx - 260, 660); b.lineTo(vx - 50, 420); b.lineTo(vx, 400); b.lineTo(vx + 50, 420); b.lineTo(vx + 260, 660); b.fill();
-      b.fillStyle = 'rgba(255,122,31,0.8)'; b.beginPath(); b.moveTo(vx - 8, 404); b.lineTo(vx + 6, 456); b.lineTo(vx + 16, 414); b.lineTo(vx + 28, 466); b.lineTo(vx + 36, 414); b.fill();
-    });
-    ridge(620, 90, '#2A1820', 0.8);
-    for (let i = 0; i < 140; i++) { b.fillStyle = 'rgba(255,154,74,' + (0.4 + rnd() * 0.5) + ')'; b.beginPath(); b.arc(rnd() * W, rnd() * 630, 1 + rnd(), 0, 7); b.fill(); }
+    planet(1750, 190, 120, '#FF9A5A', '#5A1430', 'rgba(255,180,120,0.55)');
+    planet(480, 120, 26, '#C9B6D8', '#3A2850');
+    b.fillStyle = '#16081A'; b.beginPath(); b.moveTo(-10, H);
+    for (let x = -10; x < W + 120; x += 70 + rnd() * 70) b.lineTo(x, 600 - rnd() * 90); b.lineTo(W + 10, H); b.fill();
   } else if (LV === 'yesil') {
-    b.fillStyle = 'rgba(255,210,122,0.85)'; b.beginPath(); b.arc(1200, 640, 140, 0, 7); b.fill();
-    b.fillStyle = 'rgba(122,64,112,0.5)';
-    for (let i = 0; i < 10; i++) { const x = rnd() * W, y = 60 + rnd() * 360, w = 50 + rnd() * 40; b.beginPath(); b.moveTo(x, y); b.lineTo(x + w, y); b.lineTo(x + w - 10, y + 12); b.lineTo(x + w / 2, y + 20); b.lineTo(x + 10, y + 12); b.fill(); }
-    ridge(630, 100, '#5A3060', 0.7);
+    planet(600, 170, 105, '#9CFFD0', '#0E3A4A');
+    planet(1900, 110, 34, '#FFD27A', '#7A3A1A', 'rgba(255,220,160,0.5)');
+    b.fillStyle = '#061A1C';
+    for (let i = 0; i < 26; i++) { const x = rnd() * W, h = 60 + rnd() * 160, w = 14 + rnd() * 20; b.beginPath(); b.moveTo(x - w, H); b.lineTo(x, H - 60 - h); b.lineTo(x + w, H); b.fill(); }
   } else {
-    b.fillStyle = 'rgba(255,241,194,0.9)'; b.beginPath(); b.arc(1900, 90, 46, 0, 7); b.fill();
-    for (let i = 0; i < 22; i++) cloud(b, rnd() * W, 60 + rnd() * 520, 0.6 + rnd() * 0.8, 'rgba(255,255,255,0.35)');
+    planet(1500, 150, 90, '#8FB6FF', '#1A1F5A', 'rgba(180,200,255,0.45)');
+    planet(300, 520, 40, '#B48CF2', '#2A1250');
+    b.fillStyle = 'rgba(30,26,60,0.85)';
+    for (let i = 0; i < 40; i++) { const x = rnd() * W, y = rnd() * H, r = 4 + rnd() * 16; b.beginPath(); for (let k = 0; k < 7; k++) { const a = k / 7 * 6.283, rr2 = r * (0.7 + rnd() * 0.5); b.lineTo(x + Math.cos(a) * rr2, y + Math.sin(a) * rr2); } b.fill(); }
   }
 }
 function cloud(b, x, y, sc, col) { b.fillStyle = col; b.beginPath(); b.arc(x, y, 22 * sc, 0, 7); b.arc(x + 22 * sc, y - 10 * sc, 26 * sc, 0, 7); b.arc(x + 50 * sc, y, 20 * sc, 0, 7); b.fill(); b.beginPath(); b.ellipse(x + 25 * sc, y + 6 * sc, 46 * sc, 16 * sc, 0, 0, 7); b.fill(); }
@@ -80,6 +94,10 @@ function buildMap(seed) {
   for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = spots[i]; spots[i] = spots[j]; spots[j] = t; }
   return { segs: segs, spots: spots, trees: trees };
 }
+const ISL = {
+  yesil: { body: '#3B2F5C', b1: '#46386C', b2: '#51427A', dot: '#2A2045', rim: '#1E1636', top: '#3FCF6A', top2: '#9CFF7A', top3: '#E6FFD8', root: 'rgba(124,255,79,0.55)', glow: '#7CFF4F' },
+  gok: { body: '#3E4260', b1: '#4A4E70', b2: '#555A7E', dot: '#2C2F48', rim: '#22243A', top: '#7C84AA', top2: '#B5BCDC', top3: '#FFFFFF', root: null, glow: null }
+};
 function drawTerrain() {
   terrCv = mk(W, H); tctx = terrCv.getContext('2d');
   const t = tctx;
@@ -97,29 +115,38 @@ function drawTerrain() {
       t.strokeStyle = '#6E6078'; t.lineWidth = 4; t.lineCap = 'round'; t.stroke(P(I.holefloor));
       t.lineWidth = 3; t.stroke(P(I.topd));
     } else {
-      t.fillStyle = '#5A3D30'; t.fill(body);
+      const C = ISL[LV];
+      t.fillStyle = C.body; t.fill(body);
       t.save(); t.clip(body);
-      t.fillStyle = '#7E5A44'; t.fill(P(I.band1)); t.fillStyle = '#8A6448'; t.fill(P(I.band2));
-      t.globalAlpha = 0.6; t.fillStyle = '#3E2A22'; t.fill(P(I.dotd));
+      t.fillStyle = C.b1; t.fill(P(I.band1)); t.fillStyle = C.b2; t.fill(P(I.band2));
+      t.globalAlpha = 0.6; t.fillStyle = C.dot; t.fill(P(I.dotd));
       t.globalAlpha = 0.3; t.fillStyle = '#1B1630'; t.fill(P(I.shade));
       t.globalAlpha = 0.35; t.strokeStyle = '#1B1630'; t.lineWidth = 18; t.stroke(P(I.holerim)); t.globalAlpha = 1;
       t.restore();
       t.lineCap = 'round'; t.lineJoin = 'round';
-      t.strokeStyle = '#2A1C16'; t.lineWidth = 3; t.stroke(P(I.holerim));
-      t.strokeStyle = '#3F7A34'; t.lineWidth = 7; t.stroke(P(I.holefloor));
-      t.strokeStyle = '#3E6A30'; t.lineWidth = 2; t.stroke(P(I.rootd));
-      t.strokeStyle = '#3F7A34'; t.lineWidth = 12; t.stroke(P(I.topd));
-      t.strokeStyle = '#5E9A44'; t.lineWidth = 5; t.stroke(P(I.topd2));
-      t.globalAlpha = 0.7; t.strokeStyle = '#FFF1C2'; t.lineWidth = 1.5; t.stroke(P(I.topd3)); t.globalAlpha = 1;
-      t.fillStyle = '#5E9A44'; t.fill(P(I.tuftd));
+      t.strokeStyle = C.rim; t.lineWidth = 3; t.stroke(P(I.holerim));
+      if (C.glow) { t.shadowColor = C.glow; t.shadowBlur = 10; }
+      t.strokeStyle = C.top; t.lineWidth = 7; t.stroke(P(I.holefloor));
+      if (C.root) { t.strokeStyle = C.root; t.lineWidth = 2; t.stroke(P(I.rootd)); }
+      t.strokeStyle = C.top; t.lineWidth = 10; t.stroke(P(I.topd));
+      t.shadowBlur = 0;
+      t.strokeStyle = C.top2; t.lineWidth = 4; t.stroke(P(I.topd2));
+      t.globalAlpha = 0.7; t.strokeStyle = C.top3; t.lineWidth = 1.5; t.stroke(P(I.topd3)); t.globalAlpha = 1;
+      t.fillStyle = C.top2; t.fill(P(I.tuftd));
     }
   });
   if (LV !== 'volkan') map.trees.forEach((tr) => {
-    t.save(); t.translate(tr.x, tr.y); t.scale(tr.s, tr.s);
-    t.fillStyle = '#3E2A22'; t.fillRect(-2, -24, 4, 24);
-    t.fillStyle = '#3F7A34'; t.beginPath(); t.arc(0, -26, 11, 0, 7); t.fill();
-    t.fillStyle = '#4E8A3A'; t.beginPath(); t.arc(-6, -21, 8, 0, 7); t.fill();
-    t.fillStyle = '#5E9A44'; t.beginPath(); t.arc(3, -32, 6, 0, 7); t.fill();
+    t.save(); t.translate(tr.x, tr.y); t.scale(tr.s, tr.s); t.lineJoin = 'round';
+    if (LV === 'yesil') {   // parlayan asit kristalleri
+      t.shadowColor = '#7CFF4F'; t.shadowBlur = 10;
+      [[-7, 16, -0.3, '#5EEAD4'], [0, 28, 0, '#9CFF7A'], [7, 18, 0.35, '#5EEAD4']].forEach(([x, h, a, c]) => {
+        t.save(); t.translate(x, 0); t.rotate(a); t.fillStyle = c; t.beginPath(); t.moveTo(-4, 0); t.lineTo(-4, -h + 6); t.lineTo(0, -h); t.lineTo(4, -h + 6); t.lineTo(4, 0); t.closePath(); t.fill();
+        t.fillStyle = 'rgba(255,255,255,0.5)'; t.fillRect(-2.5, -h + 6, 1.5, h - 8); t.restore(); });
+      t.shadowBlur = 0;
+    } else {   // göktaşında sinyal direği
+      t.strokeStyle = '#2A2845'; t.lineWidth = 2.5; t.beginPath(); t.moveTo(0, 0); t.lineTo(0, -30); t.moveTo(-7, 0); t.lineTo(0, -12); t.lineTo(7, 0); t.stroke();
+      t.shadowColor = '#FF6FA8'; t.shadowBlur = 8; t.fillStyle = '#FF6FA8'; t.beginPath(); t.arc(0, -32, 3.5, 0, 7); t.fill(); t.shadowBlur = 0;
+    }
     t.restore();
   });
   // katı ızgara: sadece ada gövdeleri (süsler katı değil)
@@ -135,7 +162,7 @@ function carve(cx, cy, R) {
   const r2 = R * R;
   for (let y = Math.max(0, (cy - R) | 0); y <= Math.min(H - 1, cy + R); y++) for (let x = Math.max(0, (cx - R) | 0); x <= Math.min(W - 1, cx + R); x++) { const dx = x - cx, dy = y - cy; if (dx * dx + dy * dy <= r2) solid[y * W + x] = 0; }
   tctx.save(); tctx.globalCompositeOperation = 'destination-out'; tctx.beginPath(); tctx.arc(cx, cy, R, 0, 7); tctx.fill();
-  tctx.globalCompositeOperation = 'source-atop'; tctx.strokeStyle = LV === 'volkan' ? 'rgba(255,110,40,0.55)' : 'rgba(30,18,12,0.55)'; tctx.lineWidth = 7; tctx.beginPath(); tctx.arc(cx, cy, R + 2, 0, 7); tctx.stroke(); tctx.restore();
+  tctx.globalCompositeOperation = 'source-atop'; tctx.strokeStyle = LV === 'volkan' ? 'rgba(255,110,40,0.55)' : LV === 'yesil' ? 'rgba(124,255,79,0.45)' : 'rgba(150,170,255,0.35)'; tctx.lineWidth = 7; tctx.beginPath(); tctx.arc(cx, cy, R + 2, 0, 7); tctx.stroke(); tctx.restore();
 }
 
 // ---- araçlar ----
@@ -176,8 +203,8 @@ function updTruck(v, dt) {
   // dikey
   if (v.onG && v.vy * g >= 0) { v.vy = 0; }
   else {
-    v.vy += GRAV * g * dt;
-    if (v.vy * g > 800) v.vy = 800 * g;
+    v.vy += GRAV * g * dt * (v.vy * g > 0 ? FALL_G : 1);
+    if (v.vy * g > FALL_MAX) v.vy += (FALL_MAX * g - v.vy) * Math.min(1, dt * 6);   // yumuşakça sınıra yaklaşır
     if (v.vy * g < -800) v.vy = -800 * g;
     const ny = v.y + v.vy * dt;
     if (v.vy * g > 0) {
@@ -217,7 +244,7 @@ function updTruck(v, dt) {
 function addFeedOnce() {}
 function land(v, sp) { // iniş: yaylar sıkışır, toz kalkar
   v.susV += Math.min(sp, 800) * 0.09;
-  if (sp > 280) { const n = Math.min(14, Math.round(sp / 60)), dc = LV === 'gok' || LV === 'yesil' ? 'rgba(160,130,100,0.6)' : 'rgba(150,140,160,0.6)';
+  if (sp > 280) { const n = Math.min(14, Math.round(sp / 60)), dc = LV === 'yesil' ? 'rgba(140,120,190,0.6)' : LV === 'gok' ? 'rgba(160,170,210,0.6)' : 'rgba(150,140,160,0.6)';
     for (let i = 0; i < n; i++) { const sd = i % 2 ? 1 : -1; parts.push({ x: v.x + sd * (20 + rnd() * 10), y: v.y - v.grav * 2, vx: sd * (40 + rnd() * 90), vy: -v.grav * (10 + rnd() * 40), l: 0.35 + rnd() * 0.3, c: dc, r: 2.5 + rnd() * 2.5, smoke: 1 }); } }
 }
 
@@ -244,7 +271,7 @@ function pivot(v) { // taret noktası (dünya)
 
 function explode(x, y, owner) {
   carve(x, y, BLAST);
-  for (let i = 0; i < 22; i++) { const a = rnd() * 7, sp = 80 + rnd() * 260; parts.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, l: 0.5 + rnd() * 0.5, c: i % 3 ? (LV === 'volkan' ? '#3D3346' : '#7E5A44') : '#FFB347', r: 2 + rnd() * 3, g: 1 }); }
+  for (let i = 0; i < 22; i++) { const a = rnd() * 7, sp = 80 + rnd() * 260; parts.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, l: 0.5 + rnd() * 0.5, c: i % 3 ? (LV === 'volkan' ? '#3D3346' : ISL[LV].b2) : '#FFB347', r: 2 + rnd() * 3, g: 1 }); }
   parts.push({ x: x, y: y, vx: 0, vy: 0, l: 0.25, c: '#FFE9A8', r: BLAST, boom: 1 });
   trucks.forEach((v) => {
     if (!v.alive) return;
@@ -297,7 +324,7 @@ function safeJump(v, dir) { // zıplamayı önceden dene: güvenle iniyor mu?
   if (v.ammo <= 0 || v.cool > 0) return false;
   let x = v.x, y = v.y, vx = dir * JUMP_VX, vy = -JUMP_VY; const dt = 1 / 30, tv = dir * SPEED;
   for (let k = 0; k < 75; k++) {
-    vy += GRAV * dt; vx += Math.max(-260 * dt, Math.min(260 * dt, tv - vx)); x += vx * dt; y += vy * dt;
+    vy += GRAV * dt * (vy > 0 ? FALL_G : 1); if (vy > FALL_MAX) vy = FALL_MAX; vx += Math.max(-260 * dt, Math.min(260 * dt, tv - vx)); x += vx * dt; y += vy * dt;
     if (x < 10 || x > W - 10 || y > hazardY - 15) return false;
     if (vy < 0 && headHit(x, y, 1)) return v.en > 0.5;
     if (vy > 0 && footHit(x, y, 1)) return true;
@@ -486,12 +513,10 @@ const sprites = {};
 function hexRGB(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
 function mix(h, t, f) { const a = hexRGB(h), b = hexRGB(t); return 'rgb(' + a.map((c, i) => Math.round(c + (b[i] - c) * f)).join(',') + ')'; }
 function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
-function bodyPath() {
+function bodyPath() {   // uzay gezgini gövdesi
   const p = new Path2D();
-  p.moveTo(-43, -27); p.lineTo(-43, -40); p.quadraticCurveTo(-43, -42, -41, -42); p.lineTo(-7, -42);
-  p.lineTo(-3, -55); p.quadraticCurveTo(-2, -58, 1, -58); p.lineTo(15, -58); p.quadraticCurveTo(18, -58, 20, -55);
-  p.lineTo(27, -44); p.lineTo(42, -41); p.quadraticCurveTo(47, -40, 47, -35); p.lineTo(47, -28);
-  p.quadraticCurveTo(47, -24, 43, -24); p.lineTo(-40, -24); p.quadraticCurveTo(-43, -24, -43, -27); p.closePath();
+  p.moveTo(-45, -27); p.quadraticCurveTo(-45, -24, -42, -24); p.lineTo(42, -24); p.quadraticCurveTo(47, -24, 47, -29);
+  p.lineTo(47, -33); p.quadraticCurveTo(46, -41, 37, -42); p.lineTo(-38, -42); p.lineTo(-48, -54); p.lineTo(-45, -38); p.closePath();
   return p;
 }
 const INK = '#1B1630';
@@ -504,21 +529,25 @@ function makeBody(col) {   // sade, düz renkli çizim
   const body = bodyPath();
   c.fillStyle = col; c.fill(body);
   c.save(); c.clip(body);
-  c.fillStyle = mix(col, '#000000', 0.28); c.fillRect(-45, -31, 95, 8);       // alt koyu bant
-  c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(-45, -60, 95, 5);       // üst parlaklık
+  c.fillStyle = mix(col, '#000000', 0.28); c.fillRect(-50, -30, 100, 7);       // alt koyu bant
+  c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(-50, -44, 100, 4);       // üst parlaklık
   c.restore();
   [-WX, WX].forEach((wx) => { c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(wx, WY, WR + 2.5, 0, 7); c.fill(); c.restore(); });
   c.strokeStyle = INK; c.lineWidth = 2.4; c.stroke(body);
   [-WX, WX].forEach((wx) => { c.beginPath(); c.arc(wx, WY, WR + 2.5, Math.PI * 1.05, Math.PI * 1.95); c.stroke(); });
-  // cam
-  const win = new Path2D('M0 -55 L14.5 -55 L22 -44 L0 -44 Z');
-  c.fillStyle = '#BFE6FF'; c.fill(win); c.lineWidth = 2; c.stroke(win);
-  c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.moveTo(4, -54); c.lineTo(7, -54); c.lineTo(3, -45); c.lineTo(0.5, -45); c.fill();
-  // far ve stop
-  c.fillStyle = '#FFE9A8'; c.beginPath(); c.arc(45, -36, 2.4, 0, 7); c.fill();
-  c.fillStyle = '#FF4D4D'; c.fillRect(-43, -39, 2.5, 4);
+  // kokpit kubbesi
+  const dome = new Path2D(); dome.moveTo(-3, -42); dome.arc(13, -42, 16, Math.PI, 0); dome.closePath();
+  c.fillStyle = '#BFE6FF'; c.fill(dome); c.lineWidth = 2.2; c.stroke(dome);
+  c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.arc(13, -42, 11.5, Math.PI * 1.15, Math.PI * 1.45); c.lineTo(13, -42); c.fill();
+  // anten
+  c.lineWidth = 2; c.beginPath(); c.moveTo(-33, -42); c.lineTo(-37, -60); c.stroke();
+  c.fillStyle = col; c.beginPath(); c.arc(-37, -61, 3, 0, 7); c.fill(); c.stroke();
+  // ön lamba, motor çıkışı, paneller
+  c.fillStyle = '#9CF6FF'; c.beginPath(); c.arc(44, -33, 2.4, 0, 7); c.fill();
+  c.fillStyle = INK; c.fillRect(-50, -36, 6, 7);
+  c.fillStyle = 'rgba(27,22,48,0.5)'; [32, 37, -2, 3].forEach((x) => { c.beginPath(); c.arc(x, -35, 1.2, 0, 7); c.fill(); });
   // taret kaidesi
-  c.fillStyle = INK; c.beginPath(); c.moveTo(-31, -41); c.lineTo(-28, -46); c.lineTo(-14, -46); c.lineTo(-11, -41); c.closePath(); c.fill();
+  c.fillStyle = INK; c.beginPath(); c.moveTo(-30, -41); c.lineTo(-27, -46); c.lineTo(-15, -46); c.lineTo(-12, -41); c.closePath(); c.fill();
   return c.canvas;
 }
 function makeWheel(col) {
@@ -577,22 +606,25 @@ function drawRocket(s) {
 }
 function drawHazard() {
   const y = hazardY, t = time;
-  if (LV === 'gok') {
-    for (let x = Math.floor(Math.max(0, camX - 140) / 70) * 70 - 40 + ((t * 10) % 70); x < Math.min(W, camX + SW / scale + 140); x += 70) cloud(ctx, x - 70, y + 8 + Math.sin(x * 0.05) * 6, 1.6, 'rgba(255,255,255,0.95)');
-    for (let x = Math.floor(Math.max(0, camX - 140) / 90) * 90 - 20 - ((t * 6) % 90); x < Math.min(W, camX + SW / scale + 140); x += 90) cloud(ctx, x, y - 8 + Math.cos(x * 0.04) * 5, 1.3, 'rgba(246,198,208,0.9)');
-    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, y + 30, W, H + 200 - y);
-    return;
-  }
   const x0 = Math.max(0, Math.floor(camX / 20) * 20 - 20), x1 = Math.min(W, camX + SW / scale + 40);
+  const wave = (x) => y + Math.sin(x * 0.02 + t * 2) * 5 + Math.sin(x * 0.007 - t) * 4;
   ctx.beginPath(); ctx.moveTo(x0, H + 200);
-  for (let x = x0; x <= x1; x += 20) ctx.lineTo(x, y + Math.sin(x * 0.02 + t * 2) * 5 + Math.sin(x * 0.007 - t) * 4);
+  for (let x = x0; x <= x1; x += 20) ctx.lineTo(x, wave(x));
   ctx.lineTo(x1, H + 200); ctx.closePath();
-  const g = ctx.createLinearGradient(0, y - 10, 0, y + 80);
+  const g = ctx.createLinearGradient(0, y - 10, 0, y + 90);
   if (LV === 'volkan') { g.addColorStop(0, '#FFD27A'); g.addColorStop(0.25, '#FF5A1F'); g.addColorStop(1, '#9E1B0C'); }
-  else { g.addColorStop(0, '#6FC0EE'); g.addColorStop(1, '#1E3F7A'); }
+  else if (LV === 'yesil') { g.addColorStop(0, '#D8FF8A'); g.addColorStop(0.25, '#58E04A'); g.addColorStop(1, '#0E4A2A'); }
+  else { g.addColorStop(0, 'rgba(120,70,220,0.55)'); g.addColorStop(0.3, 'rgba(40,16,90,0.92)'); g.addColorStop(1, '#07031A'); }
   ctx.fillStyle = g; ctx.fill();
-  ctx.strokeStyle = LV === 'volkan' ? '#FFF1C2' : '#D8F3FF'; ctx.lineWidth = 2.5;
-  ctx.beginPath(); for (let x = x0; x <= x1; x += 20) { const yy = y + Math.sin(x * 0.02 + t * 2) * 5 + Math.sin(x * 0.007 - t) * 4; x > x0 ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke();
+  ctx.strokeStyle = LV === 'volkan' ? '#FFF1C2' : LV === 'yesil' ? '#F0FFD0' : '#C9A8FF'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); for (let x = x0; x <= x1; x += 20) { x > x0 ? ctx.lineTo(x, wave(x)) : ctx.moveTo(x, wave(x)); } ctx.stroke();
+  // kabarcıklar / kıvılcımlar
+  ctx.fillStyle = LV === 'volkan' ? 'rgba(255,220,140,0.8)' : LV === 'yesil' ? 'rgba(220,255,170,0.8)' : 'rgba(210,190,255,0.8)';
+  for (let x = Math.floor(x0 / 37) * 37; x < x1; x += 37) {
+    const ph = (t * 0.7 + (x * 0.618) % 1) % 1, by = wave(x) + 30 - ph * 34, r = 1.5 + ((x * 7) % 3);
+    ctx.globalAlpha = 1 - ph; ctx.beginPath(); ctx.arc(x + Math.sin(t * 3 + x) * 3, by, r, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 }
 function drawAimPreview(v) {
   const pv = pivot(v); let x = pv.x + Math.cos(v.aim) * 30, y = pv.y + Math.sin(v.aim) * 30, vx = Math.cos(v.aim) * SHELL_V, vy = Math.sin(v.aim) * SHELL_V;
