@@ -261,13 +261,13 @@ function fire(v) {
   v.ammo--; v.cool = 0.3;
   const pv = pivot(v);
   const c = Math.cos(v.aim), s = Math.sin(v.aim);
-  shells.push({ x: pv.x + c * 26, y: pv.y + s * 26, vx: c * SHELL_V, vy: s * SHELL_V, o: v, t: 0 });
+  shells.push({ x: pv.x + c * 32, y: pv.y + s * 32, vx: c * SHELL_V, vy: s * SHELL_V, o: v, t: 0 });
   if (!v.onG && v.grav > 0) {   // havada geri tepme: aşağı atınca yukarı taşır
     v.vx = Math.max(-420, Math.min(420, v.vx - c * RECOIL * 0.5));
     if (s > 0.15) { v.vy = Math.max(-700, Math.min(v.vy, 0) * 0.4 - RECOIL * s); v.jumping = true; v.susV -= 40; }
     else v.vy -= s * RECOIL * 0.35;
   }
-  for (let i = 0; i < 8; i++) parts.push({ x: pv.x + c * 28, y: pv.y + s * 28, vx: c * 140 + (rnd() - 0.5) * 120, vy: s * 140 + (rnd() - 0.5) * 120, l: 0.3, c: i % 2 ? '#FFE9A8' : '#C9C3D8', r: 3 + rnd() * 2 });
+  for (let i = 0; i < 8; i++) parts.push({ x: pv.x + c * 35, y: pv.y + s * 35, vx: c * 140 + (rnd() - 0.5) * 120, vy: s * 140 + (rnd() - 0.5) * 120, l: 0.3, c: i % 2 ? '#FFE9A8' : '#C9C3D8', r: 3 + rnd() * 2 });
   return true;
 }
 function pivot(v) { // taret noktası (dünya)
@@ -577,13 +577,8 @@ function drawTruck0(v) {
   if (k.fair) ctx.drawImage(k.fair, k.BX, k.BY + v.sus * 0.5, k.BW, k.BH);
   ctx.restore();
   // taret + namlu
-  const pv = pivot(v), ca = Math.cos(v.aim), sa = Math.sin(v.aim);
-  ctx.save(); ctx.translate(pv.x, pv.y); ctx.rotate(v.aim);
-  ctx.fillStyle = INK; rr(ctx, -1, -4, 31, 8, 2.5); ctx.fill();
-  ctx.fillStyle = '#C9CFDB'; rr(ctx, 1, -2, 23, 4, 1.5); ctx.fill();
-  ctx.restore();
-  ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(pv.x, pv.y, 8, 0, 7); ctx.fill();
-  ctx.fillStyle = v.col; ctx.beginPath(); ctx.arc(pv.x, pv.y, 5.5, 0, 7); ctx.fill();
+  const pv = pivot(v);
+  ctx.save(); ctx.translate(pv.x, pv.y); ARAC.namlu(ctx, v.col, v.aim); ctx.restore();
   // isim + can
   const ly = g > 0 ? v.y - 80 : v.y + 76;
   ctx.font = '800 11px "Exo 2", sans-serif'; ctx.textAlign = 'center';

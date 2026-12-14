@@ -26,28 +26,30 @@ const HULL = {
   mercek: { top: -43, p: path((p) => { p.moveTo(-57, -31); p.quadraticCurveTo(0, -56, 57, -31); p.quadraticCurveTo(0, -17, -57, -31); p.closePath(); }) },
   altigen: { top: -46, p: path((p) => poly(p, mirror([[-36, -24], [-49, -32], [-36, -46]]))) },
   torpido: { top: -47, p: path((p) => { p.moveTo(-48, -30); p.quadraticCurveTo(-48, -40, -36, -40); p.lineTo(-15, -40); p.quadraticCurveTo(0, -55, 15, -40); p.lineTo(36, -40); p.quadraticCurveTo(48, -40, 48, -30); p.quadraticCurveTo(48, -24, 40, -24); p.lineTo(-40, -24); p.quadraticCurveTo(-48, -24, -48, -30); p.closePath(); }) },
-  iskelet: { top: -50, p: path((p) => { rr(p, -52, -38, 26, 14, 6); rr(p, 26, -38, 26, 14, 6); p.moveTo(14, -40); p.arc(0, -40, 14, 0, 7); }) }
+  iskelet: { top: -54, p: path((p) => { rr(p, -52, -38, 26, 14, 6); rr(p, 26, -38, 26, 14, 6); p.moveTo(14, -40); p.arc(0, -40, 14, 0, 7); }) }
 };
-const tyOf = (d) => (d.cockpit === 'cam' ? HULL[d.hull].top - 3 : HULL[d.hull].top + 1);
+const tyOf = (d) => HULL[d.hull].top - 5;   // taret gövdenin üstündeki kaidede
+// gövdenin x noktasındaki üst yüzeyi (yoksa null)
+const _pc = document.createElement('canvas').getContext('2d');
+function yuzey(h, x) { const p = HULL[h].p; for (let y = -70; y < -20; y += 0.5) if (_pc.isPointInPath(p, x, y)) return y; return null; }
 
 // kokpit (simetrik)
 function cockpit(c, k, h) {
   const top = HULL[h].top, glass = '#BFE6FF', shine = 'rgba(255,255,255,0.85)';
   c.lineWidth = 2.2; c.strokeStyle = INK;
-  if (k === 'cam') {   // taret cam kubbenin içinde
-    const y = top + 1, r = 15;
-    c.fillStyle = glass; c.beginPath(); c.moveTo(-r, y); c.arc(0, y, r, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = shine; c.beginPath(); c.arc(0, y, r * 0.75, Math.PI * 1.15, Math.PI * 1.4); c.lineTo(0, y); c.fill();
+  if (k === 'cam') {   // iki yanda kabarcık kabin, ortası taretin
+    const x = yuzey(h, 26) !== null ? 26 : 39, y = yuzey(h, x) + 2, r = 8.5;
+    sym(c, () => { c.fillStyle = glass; c.beginPath(); c.moveTo(x - r, y); c.arc(x, y, r, Math.PI, 0); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = shine; c.beginPath(); c.arc(x, y, r * 0.7, Math.PI * 1.15, Math.PI * 1.45); c.lineTo(x, y); c.fill(); });
   } else if (k === 'pencere' || k === 'dort') {
-    const y = h === 'disk' ? -36 : h === 'mercek' ? -34 : top + 11, xs = k === 'dort' ? [12, 30] : [22];
-    sym(c, () => xs.forEach((x) => { c.fillStyle = glass; c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill(); c.stroke(); c.fillStyle = shine; c.beginPath(); c.arc(x - 1.5, y - 1.5, 1.6, 0, 7); c.fill(); }));
+    const xs = k === 'dort' ? [20, 33] : [24];
+    sym(c, () => xs.forEach((x) => { const y = Math.max(yuzey(h, x) + 8, -33); c.fillStyle = glass; c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill(); c.stroke(); c.fillStyle = shine; c.beginPath(); c.arc(x - 1.5, y - 1.5, 1.6, 0, 7); c.fill(); }));
   } else if (k === 'bant') {
-    const y = h === 'disk' ? -38 : h === 'mercek' ? -37 : top + 6;
-    c.fillStyle = '#1E2A55'; c.beginPath(); rr(c, -36, y, 72, 8, 4); c.fill(); c.stroke();
-    c.fillStyle = '#7FE8FF'; c.fillRect(-28, y + 3, 56, 2.2);
+    const y = Math.max(yuzey(h, 28) + 5, -36);
+    sym(c, () => { c.fillStyle = '#1E2A55'; c.beginPath(); rr(c, 17, y, 23, 7, 3.5); c.fill(); c.stroke(); c.fillStyle = '#7FE8FF'; c.fillRect(21, y + 2.5, 15, 2); });
   } else if (k === 'yan') {
-    const y = top + 4;
-    sym(c, () => { c.fillStyle = glass; c.beginPath(); poly(c, [[14, y], [32, y], [38, y + 9], [14, y + 9]]); c.fill(); c.stroke(); c.fillStyle = shine; c.fillRect(18, y + 2, 3, 5); });
+    const y = Math.max(yuzey(h, 30) + 4, -35);
+    sym(c, () => { c.fillStyle = glass; c.beginPath(); poly(c, [[17, y], [32, y], [38, y + 8], [17, y + 8]]); c.fill(); c.stroke(); c.fillStyle = shine; c.fillRect(18, y + 2, 3, 5); });
   }
 }
 
@@ -138,15 +140,33 @@ function drawBody(c, d, col) {   // tekerleksiz gövde, namlu hariç (sabit katm
   c.strokeStyle = INK; c.lineWidth = 2.4; c.lineJoin = 'round'; c.stroke(H.p);
   extra(c, d.extra, col, d.hull);
   cockpit(c, d.cockpit, d.hull);
+  kaide(c, d, col);
   c.fillStyle = '#9CF6FF'; sym(c, () => { c.beginPath(); c.arc(d.hull === 'disk' || d.hull === 'mercek' ? 50 : 44, -30, 2.2, 0, 7); c.fill(); });
 }
-function drawTurret(c, d, col, aim) {   // taret ortada, namlu her yöne döner
-  const ty = tyOf(d);
-  c.fillStyle = INK; c.beginPath(); c.arc(0, ty, 7.5, 0, 7); c.fill();
-  c.save(); c.translate(0, ty); c.rotate(aim);
-  c.beginPath(); rr(c, -1, -4, 30, 8, 2.5); c.fill(); c.fillStyle = '#C9CFDB'; c.beginPath(); rr(c, 1, -2, 22, 4, 1.5); c.fill(); c.restore();
-  c.fillStyle = col; c.beginPath(); c.arc(0, ty, 5, 0, 7); c.fill();
+function kaide(c, d, col) {   // gövdeye oturan taret kaidesi (sabit)
+  const top = HULL[d.hull].top, ty = tyOf(d), dark = mix(col, '#000', 0.35);
+  c.lineWidth = 2.2; c.strokeStyle = INK; c.lineJoin = 'round';
+  c.fillStyle = dark; c.beginPath(); poly(c, [[-15, top + 4], [-11, ty + 1], [11, ty + 1], [15, top + 4]]); c.fill(); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(-10, ty + 2.5, 20, 1.8);
 }
+function namlu(c, col, aim) {   // dönen taret + namlu, (0,0) merkezde
+  c.save(); c.rotate(aim);
+  c.lineWidth = 2; c.strokeStyle = INK; c.lineJoin = 'round';
+  // konik namlu
+  c.fillStyle = '#AEB6C8'; c.beginPath(); poly(c, [[4, -4.2], [30, -3], [30, 3], [4, 4.2]]); c.fill(); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,0.55)'; c.fillRect(6, -2.4, 22, 1.5);
+  // renk bileziği
+  c.fillStyle = col; c.beginPath(); rr(c, 14, -4.2, 4.5, 8.4, 1.5); c.fill(); c.stroke();
+  // ağız freni
+  c.fillStyle = '#5A6278'; c.beginPath(); rr(c, 29, -5.2, 8, 10.4, 2); c.fill(); c.stroke();
+  c.fillStyle = INK; c.fillRect(32, -5.2, 1.6, 10.4);
+  // kule
+  c.fillStyle = col; c.beginPath(); rr(c, -9, -8, 19, 16, 7); c.fill(); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); rr(c, -6, -6, 11, 3, 1.5); c.fill();
+  c.fillStyle = INK; c.beginPath(); c.arc(0, 1, 2.2, 0, 7); c.fill();
+  c.restore();
+}
+function drawTurret(c, d, col, aim) { c.save(); c.translate(0, tyOf(d)); namlu(c, col, aim); c.restore(); }
 function drawFair(c, d, col) {   // tekerlek çamurluğu (tekerleğin üstüne)
   if (!d.fairing) return;
   const R = d.wr || 15;
@@ -161,7 +181,7 @@ function drawRover(c, d, col, t, aim) {   // mağaza ve galeri için tam araç
 }
 
 const D = [
-  ['ŞAHİN', 'Kapsül, cam kubbe taret', { hull: 'kapsul', cockpit: 'cam', fin: 'uc', engine: 'alt', wheel: 'klasik' }],
+  ['ŞAHİN', 'Kapsül, çift cam kabin', { hull: 'kapsul', cockpit: 'cam', fin: 'uc', engine: 'alt', wheel: 'klasik' }],
   ['KUZGUN', 'Köşeli kutu, vizör', { hull: 'kutu', cockpit: 'bant', fin: 'cift', engine: 'uc', wheel: 'neon' }],
   ['YÖRÜNGE', 'Uçan daire', { hull: 'disk', cockpit: 'cam', engine: 'halka', wheel: 'kapali', extra: 'isik' }],
   ['NEBULA', 'Kapsül, dört lomboz', { hull: 'kapsul', cockpit: 'dort', fin: 'sirt', engine: 'alt', wheel: 'jant', extra: 'canak' }],
@@ -211,5 +231,5 @@ function katman(i, col) {
 }
 function alev(c, d, col, t) { engine(c, d.engine, col, t, d.hull, true); }   // canlı motor alevi (oyunda)
 
-window.ARAC = { D: D, PRICES: PRICES, INK: INK, drawRover: drawRover, drawTurret: drawTurret, katman: katman, alev: alev };
+window.ARAC = { D: D, PRICES: PRICES, INK: INK, drawRover: drawRover, drawTurret: drawTurret, namlu: namlu, katman: katman, alev: alev };
 })();
