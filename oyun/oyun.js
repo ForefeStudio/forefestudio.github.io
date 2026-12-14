@@ -261,17 +261,17 @@ function fire(v) {
   v.ammo--; v.cool = 0.3;
   const pv = pivot(v);
   const c = Math.cos(v.aim), s = Math.sin(v.aim);
-  shells.push({ x: pv.x + c * 32, y: pv.y + s * 32, vx: c * SHELL_V, vy: s * SHELL_V, o: v, t: 0 });
+  shells.push({ x: pv.x + c * 32 * K, y: pv.y + s * 32 * K, vx: c * SHELL_V, vy: s * SHELL_V, o: v, t: 0 });
   if (!v.onG && v.grav > 0) {   // havada geri tepme: aşağı atınca yukarı taşır
     v.vx = Math.max(-420, Math.min(420, v.vx - c * RECOIL * 0.5));
     if (s > 0.15) { v.vy = Math.max(-700, Math.min(v.vy, 0) * 0.4 - RECOIL * s); v.jumping = true; v.susV -= 40; }
     else v.vy -= s * RECOIL * 0.35;
   }
-  for (let i = 0; i < 8; i++) parts.push({ x: pv.x + c * 35, y: pv.y + s * 35, vx: c * 140 + (rnd() - 0.5) * 120, vy: s * 140 + (rnd() - 0.5) * 120, l: 0.3, c: i % 2 ? '#FFE9A8' : '#C9C3D8', r: 3 + rnd() * 2 });
+  for (let i = 0; i < 8; i++) parts.push({ x: pv.x + c * 35 * K, y: pv.y + s * 35 * K, vx: c * 140 + (rnd() - 0.5) * 120, vy: s * 140 + (rnd() - 0.5) * 120, l: 0.3, c: i % 2 ? '#FFE9A8' : '#C9C3D8', r: 3 + rnd() * 2 });
   return true;
 }
 function pivot(v) { // taret noktası (dünya)
-  const g = v.grav; const lx = 0, ly = (v.ty || -48) + (v.sus || 0);
+  const g = v.grav; const lx = 0, ly = ((v.ty || -48) + (v.sus || 0)) * K;
   const c = Math.cos(v.ang), s = Math.sin(v.ang);
   const yy = ly * g;
   return { x: v.x + lx * c - yy * s, y: v.y + lx * s + yy * c };
@@ -528,7 +528,7 @@ function update(dt) {
     for (let k = 0; k < n && !hit; k++) {
       s.vy += SHELL_G * dt / n; s.x += s.vx * dt / n; s.y += s.vy * dt / n;
       if (S(s.x, s.y)) { hit = true; break; }
-      for (const v of trucks) { if (!v.alive || (v === s.o && s.t < 0.12)) continue; if (Math.hypot(v.x - s.x, v.y - v.grav * 22 - s.y) < 24) { hit = true; break; } }
+      for (const v of trucks) { if (!v.alive || (v === s.o && s.t < 0.12)) continue; if (Math.hypot(v.x - s.x, v.y - v.grav * 18 - s.y) < 21) { hit = true; break; } }
     }
     if (hit) { explode(s.x, s.y, s.o); shells.splice(i, 1); continue; }
     if (s.x < -100 || s.x > W + 100 || s.y > H + 100 || s.y > hazardY + 10) shells.splice(i, 1);
@@ -554,7 +554,8 @@ function update(dt) {
 
 // ---- çizim ----
 // ---- araç çizimi: tasarımlar arac.js içinde (ARAC), burada önceden çizilmiş katmanlar kullanılır ----
-const WX = 23, WY = -15;                                 // tekerlek merkezleri (çarpışma ile aynı)
+const WX = 23, WY = -15;
+const K = 0.8;                                            // araçların ekrandaki boyutu (1 = tasarım boyutu)                                 // tekerlek merkezleri (çarpışma ile aynı)
 function hexRGB(h) { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
 function mix(h, t, f) { const a = hexRGB(h), b = hexRGB(t); return 'rgb(' + a.map((c, i) => Math.round(c + (b[i] - c) * f)).join(',') + ')'; }
 function rr(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
@@ -565,8 +566,8 @@ function drawTruck(v) { // fizik konumunu bozmadan yumuşatılmış yükseklikte
 }
 function drawTruck0(v) {
   const g = v.grav, k = ARAC.katman(v.skin, v.col), WR = k.wr;
-  if (v.onG && g > 0) { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(v.x, v.y + 1, 40, 4, v.ang, 0, 7); ctx.fill(); }
-  ctx.save(); ctx.translate(v.x, v.y); ctx.rotate(v.ang); ctx.scale(1, g);
+  if (v.onG && g > 0) { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(v.x, v.y + 1, 32, 4, v.ang, 0, 7); ctx.fill(); }
+  ctx.save(); ctx.translate(v.x, v.y); ctx.rotate(v.ang); ctx.scale(K, g * K);
   if (Math.abs(v.vx) > 40 || !v.onG) { ctx.save(); ctx.translate(0, v.sus); ARAC.alev(ctx, k.d, v.col, time * 1.3 + v.i); ctx.restore(); }
   ctx.drawImage(k.body, k.BX, k.BY + v.sus, k.BW, k.BH);
   if (v.flash > 0) { ctx.globalAlpha = v.flash * 3; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(k.body, k.BX, k.BY + v.sus, k.BW, k.BH); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
@@ -578,9 +579,9 @@ function drawTruck0(v) {
   ctx.restore();
   // taret + namlu
   const pv = pivot(v);
-  ctx.save(); ctx.translate(pv.x, pv.y); ARAC.namlu(ctx, v.col, v.aim); ctx.restore();
+  ctx.save(); ctx.translate(pv.x, pv.y); ctx.scale(K, K); ARAC.namlu(ctx, v.col, v.aim); ctx.restore();
   // isim + can
-  const ly = g > 0 ? v.y - 80 : v.y + 76;
+  const ly = g > 0 ? v.y - 66 : v.y + 62;
   ctx.font = '800 11px "Exo 2", sans-serif'; ctx.textAlign = 'center';
   ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(12,9,22,0.75)'; ctx.strokeText(v.name, v.x, ly);
   ctx.fillStyle = v.bot ? '#FFFFFF' : '#FFC531'; ctx.fillText(v.name, v.x, ly);
