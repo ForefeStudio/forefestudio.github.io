@@ -3,10 +3,10 @@
 'use strict';
 const W = 2400, H = 720, SEA = 660;
 const VIEW_H = 430 / (parseFloat(new URLSearchParams(location.search).get('zoom')) || 1);               // ekranda görünen dünya yüksekliği
-const GRAV = 1500, SPEED = 180, ACCEL = 1300;
+const GRAV = 1150, SPEED = 180, ACCEL = 1300;
 const SHELL_V = 700, SHELL_G = 260, BLAST = 38;      // roket
-const AMMO = 3, RELOAD = 1.7, PUSH = 1150;            // şarjör, roket başına yükleme süresi, patlama itişi
-const JUMP_VX = 320, JUMP_VY = 800;                   // roketle zıplama (botların tahmini)
+const AMMO = 3, RELOAD = 1.7, PUSH = 1000;            // şarjör, roket başına yükleme süresi, patlama itişi
+const JUMP_VX = 280, JUMP_VY = 690;                   // roketle zıplama (botların tahmini)
 const NAMES = ['SEN', 'KUZGUN', 'GECE', 'BORA', 'TİLKİ', 'DUMAN', 'KIVILCIM', 'POYRAZ', 'KARTAL', 'YILDIZ'];
 const COLS = ['#FFC531', '#4FC3F7', '#FF6FA8', '#7CE07A', '#B48CF2', '#FF8A3D', '#5EEAD4', '#F87171', '#A3E635', '#E5E7EB'];
 const LEVELS = {
@@ -124,7 +124,7 @@ function carve(cx, cy, R) {
 function newTruck(i, sp) {
   return { i: i, name: NAMES[i], col: COLS[i], bot: i > 0, x: sp.x, y: sp.y - 2, vx: 0, vy: 0, grav: 1, onG: false, hp: 100, en: 1, alive: true,
     face: sp.x > W / 2 ? -1 : 1, aim: sp.x > W / 2 ? Math.PI + 0.5 : -0.5, ang: 0, wheel: 0, move: 0, cool: i ? 1 + rnd() * 2 : 0.3, blocked: 0, think: 0, kills: 0,
-    want: 0, jumpT: 0, flash: 0, ammo: AMMO, rl: 0, atk: 1 + rnd() * 2 };
+    want: 0, jumpT: 0, flash: 0, sus: 0, susV: 0, ammo: AMMO, rl: 0, atk: 1 + rnd() * 2 };
 }
 function footHit(x, y, g) { return S(x - 14, y) || S(x, y) || S(x + 14, y); }
 function headHit(x, y, g) { const hy = y - g * 44; return S(x - 14, hy) || S(x, hy) || S(x + 14, hy); }
@@ -159,13 +159,13 @@ function updTruck(v, dt) {
   if (v.onG && v.vy * g >= 0) { v.vy = 0; }
   else {
     v.vy += GRAV * g * dt;
-    if (v.vy * g > 900) v.vy = 900 * g;
-    if (v.vy * g < -900) v.vy = -900 * g;
+    if (v.vy * g > 800) v.vy = 800 * g;
+    if (v.vy * g < -800) v.vy = -800 * g;
     const ny = v.y + v.vy * dt;
     if (v.vy * g > 0) {
       const steps = Math.ceil(Math.abs(ny - v.y)) + 1; let y = v.y, landed = false;
       for (let k = 0; k < steps; k++) { if (footHit(v.x, y + g, g)) { landed = true; break; } y += g * Math.min(1, Math.abs(ny - y)); }
-      v.y = y; if (landed) { v.vy = 0; v.onG = true; v.jumping = false; }
+      v.y = y; if (landed) { land(v, Math.abs(v.vy)); v.vy = 0; v.onG = true; v.jumping = false; }
     } else {
       if (headHit(v.x, ny, g)) {
         if (g > 0 && v.en > 0.25 && v.jumping) {  // yapışkan tekerlek: tavana yapış
@@ -176,17 +176,31 @@ function updTruck(v, dt) {
     }
   }
   // inişte zemine yapış (yokuş aşağı)
-  if (!v.onG && Math.abs(v.vy) < 120) { for (let s = 1; s <= 8; s++) { if (footHit(v.x, v.y + g * s, g)) { v.y += g * (s - 1); v.onG = true; v.vy = 0; break; } } }
+  if (!v.onG && Math.abs(v.vy) < 120) { for (let s = 1; s <= 8; s++) { if (footHit(v.x, v.y + g * s, g)) { v.y += g * (s - 1); if (Math.abs(v.vy) > 60) land(v, Math.abs(v.vy)); v.onG = true; v.vy = 0; break; } } }
   // eğim
   const yl = groundAt(v.x - 16, v.y, g), yr = groundAt(v.x + 16, v.y, g);
   let ta = 0; if (yl != null && yr != null) ta = Math.atan2(yr - yl, 32) * g;
-  if (!v.onG) ta *= 0.5;
-  v.ang += (Math.max(-0.9, Math.min(0.9, ta)) - v.ang) * Math.min(1, dt * 12);
+  let rate = 12;
+  if (!v.onG) {   // havada: burun gidiş yönüne göre kalkar/iner
+    const dir = Math.abs(v.vx) > 20 ? Math.sign(v.vx) : v.face;
+    const air = g > 0 ? Math.atan2(v.vy, Math.abs(v.vx) + 260) * 0.55 * dir : 0;
+    const near = yl != null && yr != null;   // yere yaklaşınca zemine hizalan
+    ta = near ? ta : air; rate = near ? 10 : 3.5;
+  }
+  v.ang += (Math.max(-0.9, Math.min(0.9, ta)) - v.ang) * Math.min(1, dt * rate);
+  // süspansiyon yayı
+  v.susV += (-260 * v.sus - 16 * v.susV) * dt; v.sus += v.susV * dt;
+  if (v.sus > 7) { v.sus = 7; v.susV = Math.min(0, v.susV); } else if (v.sus < -4) { v.sus = -4; v.susV = Math.max(0, v.susV); }
   // tehlike
   if (v.y - g * 20 > hazardY + 6 || v.y > H + 60) kill(v, null, 'hz');
   v.cool -= dt; v.flash = Math.max(0, v.flash - dt);
 }
 function addFeedOnce() {}
+function land(v, sp) { // iniş: yaylar sıkışır, toz kalkar
+  v.susV += Math.min(sp, 800) * 0.09;
+  if (sp > 280) { const n = Math.min(14, Math.round(sp / 60)), dc = LV === 'gok' || LV === 'yesil' ? 'rgba(160,130,100,0.6)' : 'rgba(150,140,160,0.6)';
+    for (let i = 0; i < n; i++) { const sd = i % 2 ? 1 : -1; parts.push({ x: v.x + sd * (20 + rnd() * 10), y: v.y - v.grav * 2, vx: sd * (40 + rnd() * 90), vy: -v.grav * (10 + rnd() * 40), l: 0.35 + rnd() * 0.3, c: dc, r: 2.5 + rnd() * 2.5, smoke: 1 }); } }
+}
 
 function fire(v) {
   if (v.cool > 0 || v.ammo <= 0 || !v.alive) return false;
@@ -198,7 +212,7 @@ function fire(v) {
   return true;
 }
 function pivot(v) { // taret noktası (dünya)
-  const g = v.grav; const lx = -21 * v.face, ly = -48;
+  const g = v.grav; const lx = -21 * v.face, ly = -48 + (v.sus || 0);
   const c = Math.cos(v.ang), s = Math.sin(v.ang);
   const yy = ly * g;
   return { x: v.x + lx * c - yy * s, y: v.y + lx * s + yy * c };
@@ -220,7 +234,8 @@ function explode(x, y, owner) {
       if (owner && owner !== v) { v.lastBy = owner; v.lastT = time; } else if (owner === v) v.selfT = time;
       const imp = PUSH * Math.sqrt(f) * (v === owner ? 1 : 0.55);   // rakibin roketi daha az iter
       v.vx = Math.max(-420, Math.min(420, v.vx + nx * imp));
-      v.vy = Math.max(-820, Math.min(820, v.vy + ny * imp));
+      v.vy = Math.max(-700, Math.min(700, v.vy + ny * imp));
+      v.susV -= 60 * Math.sqrt(f);   // kalkışta yaylar açılır
       v.onG = false;
       if (ny * v.grav < 0) v.jumping = true;                          // havaya kalktı: tavana çarparsa yapışır
       if (v.grav < 0 && ny > 0.3) { v.grav = 1; v.jumping = false; }  // tavandayken aşağı itildi: kopar
@@ -353,7 +368,7 @@ function playerInput() {
   if (moveTouch) { const mx = moveTouch.x; m = Math.abs(mx) < 0.2 ? 0 : Math.sign(mx) * Math.min(1, (Math.abs(mx) - 0.2) / 0.6); }
   v.move = m;
   if (mouse && !touchUI) { const wx = mouse.x / scale + camX, wy = mouse.y / scale + camY; const pv = pivot(v); v.aim = Math.atan2(wy - pv.y, wx - pv.x); }
-  if (m !== 0) v.face = m > 0 ? 1 : -1; else if (Math.abs(v.vx) < 30) v.face = Math.cos(v.aim) >= 0 ? 1 : -1;
+  if (m !== 0) v.face = m > 0 ? 1 : -1; else if (Math.abs(v.vx) > 30) v.face = Math.sign(v.vx);
 }
 
 // ---- oyun akışı ----
@@ -389,7 +404,9 @@ function update(dt) {
   if (time > 20) hazardY = Math.max(260, hazardY - dt * 5);
   if (state === 'play' || state === 'end') {
     if (state === 'play') playerInput();
-    trucks.forEach((v) => { if (!v.alive) return; if (v.bot) botThink(v, dt); updTruck(v, dt); });
+    trucks.forEach((v) => { if (v.alive && v.bot) botThink(v, dt); });
+    const n = Math.ceil(dt / (1 / 120)), h = dt / n;
+    for (let k = 0; k < n; k++) trucks.forEach((v) => { if (v.alive) updTruck(v, h); });
   }
   // mermiler
   for (let i = shells.length - 1; i >= 0; i--) {
@@ -414,8 +431,9 @@ function update(dt) {
   // kamera
   const vw = SW / scale;
   let focus = trucks[0].alive ? trucks[0] : trucks.find((t) => t.alive) || trucks[0];
-  const tx = focus.x - vw / 2, ty = focus.y - VIEW_H * 0.6;
-  camX += (tx - camX) * Math.min(1, dt * 5); camY += (ty - camY) * Math.min(1, dt * 5);
+  const tx = focus.x + Math.max(-60, Math.min(60, focus.vx * 0.25)) - vw / 2, ty = focus.y - VIEW_H * 0.58;
+  camX += (tx - camX) * (1 - Math.exp(-dt * 5)); camY += (ty - camY) * (1 - Math.exp(-dt * 3));
+  camY = Math.max(focus.y - VIEW_H * 0.78, Math.min(focus.y - VIEW_H * 0.32, camY));   // araç hep ekranın ortasında kalsın
   if (vw >= W) camX = (W - vw) / 2; else camX = Math.max(0, Math.min(W - vw, camX));
   camY = Math.max(0, Math.min(H - VIEW_H, camY));
 }
@@ -536,8 +554,8 @@ function drawTruck(v) {
   // far ışığı
   const cone = ctx.createLinearGradient(46, 0, 140, 0); cone.addColorStop(0, 'rgba(255,233,168,0.28)'); cone.addColorStop(1, 'rgba(255,233,168,0)');
   ctx.fillStyle = cone; ctx.beginPath(); ctx.moveTo(46, -38); ctx.lineTo(140, -62); ctx.lineTo(140, -14); ctx.closePath(); ctx.fill();
-  ctx.drawImage(sp.body, BX, BY, BW, BH);
-  if (v.flash > 0) { ctx.globalAlpha = v.flash * 3; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(sp.body, BX, BY, BW, BH); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
+  ctx.drawImage(sp.body, BX, BY + v.sus, BW, BH);
+  if (v.flash > 0) { ctx.globalAlpha = v.flash * 3; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(sp.body, BX, BY + v.sus, BW, BH); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
   [-WX, WX].forEach((wx) => {
     if (g < 0) { ctx.save(); ctx.shadowColor = '#5EEAD4'; ctx.shadowBlur = 10; ctx.strokeStyle = 'rgba(94,234,212,0.9)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(wx, WY, WR + 2.5, 0, 7); ctx.stroke(); ctx.restore(); }
     ctx.save(); ctx.translate(wx, WY); ctx.rotate(v.wheel * v.face); ctx.drawImage(sp.wheel, -WR - 2, -WR - 2, (WR + 2) * 2, (WR + 2) * 2); ctx.restore();
