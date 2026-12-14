@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Nokta Kapmaca · Petek</title>
+<meta name="claude:search" content="Nokta Kapmaca oyununun bal peteği (altıgen) defterli deneme sürümü: 2 ile 5 kişi ya da bilgisayara karşı sırayla altıgenlerin köşelerine nokta koyup rakiplerin noktalarını çevreleyerek ele geçirme oyunu. Çevrilen alanlara bayrak, kule ve kale çizimleri çıkar.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  /*
+    VOICE: playful schoolkid doodle, a game played in the back of a math notebook
+    IDEA: a spiral-bound honeycomb notebook page; everything is drawn with ballpoint pens
+    PICTURE: the board itself; captured land gets hatched and a doodled castle grows in it
+    COLOUR and TYPE: paper cream, grid blue, five pen inks; Caveat handwriting throughout
+    LAYOUT: thin header of players, board fills the page, tools along the bottom
+  */
+  :root{
+    --paper:#fbf8ee; --paper-edge:#efe9d6; --grid:#bcd4ea; --margin:#e79a9a;
+    --pencil:#5b5b5b; --desk:#3b4a5c;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;min-width:0}
+  [hidden]{display:none!important}
+  html,body{margin:0;height:100%}
+  body{
+    font-family:'Caveat',cursive;
+    background:radial-gradient(1200px 600px at 20% 0%, #4d5f74 0%, transparent 60%), var(--desk);
+    color:#2b2b2b;display:flex;justify-content:center;align-items:stretch;
+    padding:14px;overflow:hidden;
+  }
+  .notebook{
+    position:relative;width:100%;max-width:1400px;display:flex;flex-direction:column;
+    background:var(--paper);border-radius:6px 6px 10px 10px;
+    box-shadow:0 1px 0 var(--paper-edge),0 3px 0 #e4ddc6,0 5px 0 #d8d0b6,0 18px 40px rgba(0,0,0,.45);
+    overflow:hidden;
+  }
+  .spiral{
+    height:26px;flex:none;position:relative;border-bottom:1px dashed #d9d1b8;
+    background:radial-gradient(circle at 50% 70%, #2f3a47 0 5px, transparent 6px) 0 0/34px 26px repeat-x, linear-gradient(#e9e3cf,#f7f3e6);
+  }
+  .spiral::after{
+    content:"";position:absolute;left:0;right:0;top:-6px;height:22px;
+    background:radial-gradient(ellipse 4px 11px at 50% 50%, #9aa3ad 0 3px, #6b737c 4px, transparent 5px) 0 0/34px 22px repeat-x;
+  }
+  header{flex:none;display:flex;align-items:center;gap:12px;padding:6px 18px 2px 56px;position:relative}
+  .margin-line{position:absolute;top:0;bottom:0;left:40px;width:2px;background:var(--margin);opacity:.8;pointer-events:none;z-index:2}
+  h1{margin:0;font-size:34px;font-weight:700;letter-spacing:.5px;white-space:nowrap;transform:rotate(-2deg)}
+  h1 span{color:#c8262b}
+  .players{margin-left:auto;display:flex;gap:6px;flex-wrap:nowrap}
+  .player{
+    display:flex;align-items:center;gap:7px;padding:2px 10px 0;
+    font-size:23px;line-height:1.1;position:relative;transition:transform .2s;color:var(--c);
+  }
+  .player .dot{width:13px;height:13px;border-radius:50%;flex:none;background:var(--c)}
+  .player .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+  .player .score{font-size:29px;font-weight:700;min-width:20px;text-align:right}
+  .player.active{transform:scale(1.08)}
+  .player svg{position:absolute;left:4px;right:4px;bottom:-6px;height:10px;width:calc(100% - 8px);opacity:0;transition:opacity .2s}
+  .player.active svg{opacity:1}
+  .board-wrap{flex:1;position:relative;min-height:0}
+  #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+  footer{flex:none;display:flex;gap:10px;align-items:center;padding:6px 12px 12px 52px}
+  .timer{font-size:28px;font-weight:700;white-space:nowrap;display:flex;align-items:center;gap:4px;color:#333}
+  .timer svg{width:22px;height:22px}
+  .timer.low{color:#c8262b;animation:pulse 1s infinite}
+  @keyframes pulse{50%{transform:scale(1.12)}}
+  .turn-note{font-size:22px;color:var(--pencil);white-space:nowrap}
+  .turn-note b{font-weight:700}
+  .tools{margin-left:auto;display:flex;gap:10px}
+  button{
+    font-family:inherit;font-size:22px;font-weight:700;min-height:40px;
+    padding:2px 16px 4px;border-radius:14px 10px 16px 9px;
+    border:2px solid #444;background:transparent;color:#333;cursor:pointer;transition:transform .1s, background .15s;
+  }
+  button:hover{background:rgba(0,0,0,.05)}
+  button:active{transform:translateY(1px) rotate(-1deg)}
+  button:disabled{opacity:.35;cursor:default}
+  button:focus-visible,input:focus-visible{outline:2px dashed #1f4fbf;outline-offset:2px}
+
+  /* sticky-note dialogs */
+  .overlay{position:fixed;inset:0;background:rgba(20,26,34,.45);display:none;align-items:center;justify-content:center;z-index:10;padding:16px;overflow:auto}
+  .overlay.show{display:flex}
+  .note{
+    background:#fff6a8;max-width:440px;width:100%;margin:auto;
+    padding:22px 24px 20px;font-size:22px;line-height:1.25;
+    box-shadow:0 12px 30px rgba(0,0,0,.35);transform:rotate(-1deg);position:relative;
+  }
+  .note::before{content:"";position:absolute;top:-12px;left:50%;width:110px;height:26px;margin-left:-55px;background:rgba(255,255,255,.55);transform:rotate(3deg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+  .note h2{margin:0 0 8px;font-size:34px}
+  .note h3{margin:12px 0 4px;font-size:24px}
+  .note ul{margin:6px 0 12px;padding-left:20px}
+  .note li{margin:4px 0}
+  .note .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:14px}
+  .seg{display:flex;gap:6px;flex-wrap:wrap}
+  .seg button{font-size:20px;padding:1px 12px 3px;min-height:38px}
+  .seg button.sel{background:#333;color:#fff6a8}
+  .names{display:grid;gap:6px}
+  .names label{display:flex;align-items:center;gap:8px}
+  .names .dot{width:14px;height:14px;border-radius:50%;flex:none}
+  .names .botname{flex:1;font-size:22px;border-bottom:2px dashed rgba(0,0,0,.2);padding:0 6px}
+  .names input{
+    flex:1;font:inherit;font-size:22px;padding:0 6px;background:transparent;
+    border:0;border-bottom:2px solid rgba(0,0,0,.35);color:inherit;
+  }
+  .rank{list-style:none;padding:0;margin:8px 0}
+  .rank li{display:flex;justify-content:space-between;font-size:26px;border-bottom:1px dashed rgba(0,0,0,.2);padding:2px 0}
+  .result{font-size:40px;text-align:center;margin:0}
+
+  /* main menu: a fresh notebook page */
+  .menu{position:fixed;inset:0;z-index:9;display:none;padding:14px;justify-content:center;
+    background:radial-gradient(1200px 600px at 20% 0%, #4d5f74 0%, transparent 60%), var(--desk)}
+  .menu.show{display:flex}
+  .menu-page{
+    position:relative;width:100%;max-width:1400px;display:flex;flex-direction:column;border-radius:6px 6px 10px 10px;overflow:hidden;
+    box-shadow:0 1px 0 var(--paper-edge),0 3px 0 #e4ddc6,0 5px 0 #d8d0b6,0 18px 40px rgba(0,0,0,.45);
+    background:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='28' height='48.497'><path d='M0.00 -16.17 L14.00 -8.08 L14.00 8.08 L0.00 16.17 L-14.00 8.08 L-14.00 -8.08Z M28.00 -16.17 L42.00 -8.08 L42.00 8.08 L28.00 16.17 L14.00 8.08 L14.00 -8.08Z M14.00 8.08 L28.00 16.17 L28.00 32.33 L14.00 40.41 L-0.00 32.33 L0.00 16.17Z M0.00 32.33 L14.00 40.41 L14.00 56.58 L0.00 64.66 L-14.00 56.58 L-14.00 40.41Z M28.00 32.33 L42.00 40.41 L42.00 56.58 L28.00 64.66 L14.00 56.58 L14.00 40.41Z' fill='none' stroke='%23bcd4ea' stroke-width='1'/></svg>") 0 0/28px 48.497px, var(--paper);
+  }
+  .menu-body{flex:1;overflow:auto;display:flex;justify-content:center;padding:8px 18px 24px 58px}
+  .menu-col{width:100%;max-width:520px;display:flex;flex-direction:column;margin:auto 0}
+  .hero,.opts{display:flex;flex-direction:column}
+  #menuArt{width:100%;height:clamp(170px,28vh,240px);display:block}
+  @media (min-width:900px){
+    .menu-col{max-width:1040px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px 56px;align-items:center}
+    #menuArt{height:clamp(260px,46vh,420px)}
+    .opts{padding-top:12px}
+  }
+  .menu h1.big{font-size:clamp(46px,9vw,64px);line-height:1;margin:2px 0 0;transform:rotate(-2deg);display:block;text-align:center}
+  .menu .sub{text-align:center;font-size:22px;color:var(--pencil);margin:6px 0 14px}
+  .menu h3{font-size:24px;margin:6px 0 6px;color:var(--pencil);font-weight:500}
+  .modes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .mode{font-size:22px;padding:2px 14px 4px;border:2px solid #333;border-radius:14px 10px 16px 9px;background:#333;color:var(--paper)}
+  .mode.soon{background:transparent;color:#888;border:2px dashed #aaa;cursor:default}
+  .mlist{display:flex;flex-direction:column;gap:2px}
+  .mitem{
+    display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:4px 10px;text-align:left;
+    border:0;border-radius:8px;background:transparent;padding:8px 8px;min-height:56px;width:100%;
+  }
+  .mitem:hover{background:rgba(31,79,191,.06)}
+  .mitem .ic{font-size:30px;line-height:1;color:var(--ic,#1f4fbf);text-align:center}
+  .mitem .tt{font-size:31px;line-height:1}
+  .mitem .ds{grid-column:2;font-size:19px;font-weight:500;color:var(--pencil);line-height:1.1}
+  .mitem.soon .tt{color:#777}
+  .stamp{grid-row:1 / span 2;grid-column:3;font-size:18px;color:#c8262b;border:2px solid #c8262b;border-radius:6px;padding:0 8px 2px;transform:rotate(-8deg);opacity:.85}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) rotate(-1deg);background:#fff6a8;padding:10px 18px;font-size:22px;
+    box-shadow:0 8px 20px rgba(0,0,0,.3);z-index:20;max-width:90vw;text-align:center;display:none}
+  .toast.show{display:block}
+  .setup-hint{font-size:19px;color:var(--pencil);margin-top:10px}
+
+  @media (max-width:620px){
+    .menu{padding:4px}
+    .menu-body{padding:4px 12px 18px 28px}
+    #menuArt{height:clamp(130px,21vh,190px)}
+    .menu .sub{margin:2px 0 8px}
+    .mitem{min-height:48px;padding:5px 6px}
+    .mitem .tt{font-size:28px}
+    body{padding:4px}
+    .spiral{height:16px;background-size:28px 16px,auto}
+    .spiral::after{top:-8px;height:16px;background-size:28px 16px}
+    .margin-line{left:16px}
+    header{padding:2px 6px 0 22px;gap:4px}
+    h1{display:none}
+    .players{margin-left:0;width:100%;gap:0}
+    .player{flex:1 1 0;font-size:19px;padding:0 4px;gap:4px;justify-content:center}
+    .player .dot{width:10px;height:10px}
+    .player .nm{max-width:none}
+    .player .score{font-size:24px;min-width:14px}
+    .player.active{transform:none}
+    .player svg{bottom:-4px}
+    .many .player .nm{display:none}
+    .turn-note{display:none}
+    footer{padding:2px 6px 8px 22px;gap:6px}
+    .tools{gap:6px}
+    .timer{font-size:24px}
+    button{font-size:19px;padding:1px 10px 3px}
+  }
+  @media (prefers-reduced-motion:reduce){ .timer.low{animation:none} }
+</style>
+</head>
+<body>
+<div class="notebook">
+  <div class="spiral"></div>
+  <div class="margin-line"></div>
+  <header>
+    <h1>Nokta <span>Kapmaca</span> <small style="font-size:24px;color:#d9731a">petek</small></h1>
+    <div class="players" id="players"></div>
+  </header>
+  <div class="board-wrap" id="wrap"><canvas id="cv"></canvas></div>
+  <footer>
+    <div class="timer" id="timer" hidden>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg>
+      <span id="timerText">0:00</span>
+    </div>
+    <div class="turn-note" id="turnNote"></div>
+    <div class="tools">
+      <button id="btnNew">Yeni oyun</button>
+      <button id="btnMenu">Menü</button>
+    </div>
+  </footer>
+</div>
+
+<div class="menu" id="menu" role="dialog" aria-label="Ana menü">
+  <div class="menu-page">
+    <div class="spiral"></div>
+    <div class="margin-line"></div>
+    <div class="menu-body"><div class="menu-col">
+      <div class="hero">
+        <canvas id="menuArt" aria-hidden="true"></canvas>
+        <h1 class="big">Nokta <span>Kapmaca</span></h1>
+        <p class="sub">Bal peteği defterde nokta çevirme (deneme)</p>
+      </div>
+      <div class="opts">
+      <div class="mlist">
+        <button class="mitem" id="mContinue" hidden><span class="ic">↺</span><span class="tt">Devam et</span><span class="ds">Yarım kalan oyuna dön</span></button>
+        <button class="mitem" id="mLocal"><span class="ic">✎</span><span class="tt">Aynı cihazda oyna</span><span class="ds">Tek ekranda 2–5 kişi, sırayla</span></button>
+        <button class="mitem" id="mBot" style="--ic:#c8262b"><span class="ic">♜</span><span class="tt">Bilgisayara karşı oyna</span><span class="ds">Kolay, orta ya da zor rakiplere karşı</span></button>
+        <button class="mitem soon" data-soon="Online oyun yakında geliyor: oda kurup arkadaşlarını davet edebileceksin." style="--ic:#1b8a4c"><span class="ic">◎</span><span class="tt">Online oyna</span><span class="ds">Oda kur, arkadaşlarını davet et</span><span class="stamp">Yakında</span></button>
+        <button class="mitem soon" data-soon="Bluetooth ile oyun, uygulama sürümüyle birlikte gelecek." style="--ic:#7a3db8"><span class="ic">ᛒ</span><span class="tt">Bluetooth ile oyna</span><span class="ds">Yakındaki telefonlarla bağlan</span><span class="stamp">Yakında</span></button>
+        <button class="mitem" id="mRules" style="--ic:#d9731a"><span class="ic">?</span><span class="tt">Kurallar</span><span class="ds">Nasıl oynanır?</span></button>
+      </div>
+      </div>
+    </div></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<div class="overlay" id="ovRules">
+  <div class="note">
+    <h2>Nasıl oynanır?</h2>
+    <ul>
+      <li>2–5 oyuncu sırayla altıgenlerin köşelerine birer nokta koyar.</li>
+      <li>Kendi noktalarınla rakiplerin noktalarını <b>çevrele</b>: aynı altıgenin köşelerindeki noktalar birbirine bağlanır, böyle bir zincir yeter, çizgi kendiliğinden çizilir.</li>
+      <li>Çevrilen her rakip noktası <b>1 puan</b>. Alan büyüdükçe ortasına daha büyük bir yapı çizilir: bayrak, kule, kale, büyük kale.</li>
+      <li>Çevrilmiş alana artık nokta konamaz. Birinin boş "evine" nokta koyarsan hemen yakalanırsın!</li>
+      <li>Süre seçildiyse süre bitince, seçilmediyse tahta dolunca en çok puanı olan kazanır.</li>
+      <li>Telefonda: parmağını bas, çizgilerle nişan al, kaydırarak düzelt, bırakınca nokta konur. Tahtanın dışında bırakırsan iptal olur.</li>
+    </ul>
+    <div class="row"><button data-close>Anladım</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="ovNew">
+  <div class="note">
+    <h2 id="setupTitle">Yeni oyun</h2>
+    <h3 id="lblCount">Oyuncu sayısı</h3>
+    <div class="seg" id="segCount"></div>
+    <h3>İsimler</h3>
+    <div class="names" id="names"></div>
+    <div id="botBlock"><h3>Zorluk</h3><div class="seg" id="segLevel"></div></div>
+    <h3>Süre</h3>
+    <div class="seg" id="segTime"></div>
+    <div class="setup-hint" id="sizeHint"></div>
+    <div class="row"><button id="btnStart">Başla</button><button data-close>Vazgeç</button></div>
+  </div>
+</div>
+
+<div class="overlay" id="ovEnd">
+  <div class="note">
+    <h2 id="endTitle">Oyun bitti!</h2>
+    <p class="result" id="resultText"></p>
+    <ol class="rank" id="rank"></ol>
+    <div class="row"><button id="btnAgain">Tekrar oyna</button><button id="btnEndMenu">Ana menü</button><button data-close>Tahtaya bak</button></div>
+  </div>
+</div>
+
+<script>
+{
+  const INKS = [
+    {c:'#1f4fbf', n:'Mavi'}, {c:'#c8262b', n:'Kırmızı'}, {c:'#1b8a4c', n:'Yeşil'},
+    {c:'#7a3db8', n:'Mor'},  {c:'#d9731a', n:'Turuncu'}
+  ];
+  const TIMES = [[0,'Süresiz'],[1,'1 dk'],[3,'3 dk'],[5,'5 dk'],[10,'10 dk']];
+  const PAPER = '#fbf8ee';
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const $ = id => document.getElementById(id);
+  const cv = $('cv'), wrap = $('wrap');
+  let ctx = cv.getContext('2d');   // swapped briefly when drawing the menu picture
+
+  // settings (remembered on this device when possible)
+  let cfg = {count:2, names:INKS.map(i => i.n), minutes:0, mode:'klasik', vsBot:false, level:2};
+  const LEVELS = [[1,'Kolay'],[2,'Orta'],[3,'Zor']];
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem('petekCfg') || '{}')); } catch (e) {}
+  const saveCfg = () => { try { localStorage.setItem('petekCfg', JSON.stringify(cfg)); } catch (e) {} };
+
+  let players, W, H, N, owner, dead, terr, regions, score, turn, last, moves, over;
+  let hover = -1, aiming = false, timeLeft = 0, cell = 20, offX = 0, offY = 0, cw = 0, ch = 0;
+
+  /* ---------- game state ---------- */
+  function newGame(){
+    players = Array.from({length:cfg.count}, (_, k) => {
+      const bot = cfg.vsBot && k > 0 ? cfg.level : 0;
+      const n = bot ? INKS[k].n : (cfg.names[k] || '').trim() || (cfg.vsBot ? 'Sen' : INKS[k].n);
+      return {c:INKS[k].c, n, bot};
+    });
+    clearTimeout(botTimer);
+    [W, H] = boardDims(cfg); N = W * H; buildNB();
+    owner = new Uint8Array(N); dead = new Uint8Array(N); terr = new Uint8Array(N);
+    regions = []; score = new Array(cfg.count + 1).fill(0); turn = 1; last = -1; moves = 0; over = false;
+    timeLeft = cfg.minutes * 60000;
+    renderPlayers(); layout(); updateUI(); maybeBot();
+  }
+
+  // Board size follows the game: more players and more time -> a bigger page.
+  function autoSize(c){
+    const byTime = {0:3, 1:-2, 3:0, 5:2, 10:4}[c.minutes] ?? 0;
+    return Math.max(8, Math.min(24, 11 + (c.count - 2) * 2 + byTime));
+  }
+  function boardDims(c){
+    const r = wrap.getBoundingClientRect(), aspect = r.width / Math.max(1, r.height);
+    // keep hexagon sides at least ~22px so dots stay easy to place on small screens
+    const n = Math.min(autoSize(c), Math.max(8, Math.floor(Math.min(r.width, r.height) / 22)));
+    let w, h;                       // n units on the short side: corners are S3 apart across, rows 1.5 apart
+    if (aspect >= 1){ h = Math.round((n - 1.5) / 1.5) + 1; w = Math.round(n * aspect / S3) + 1; }
+    else { w = Math.round(n / S3) + 1; h = Math.round((n / aspect - 1.5) / 1.5) + 1; }
+    return [Math.max(7, Math.min(w, 52)), Math.max(5, Math.min(h, 36))];
+  }
+
+  const canPlace = i => owner[i] === 0 && terr[i] === 0;
+
+  /* ---------- honeycomb corners ----------
+     Dots sit on the corners of pointy-top hexagons (edge length 1). Corner (x, y) lies on a zigzag
+     row y; it links to (x - 1, y), (x + 1, y) and, straight down or up, to (x, y + 1) when x + y is odd,
+     to (x, y - 1) when it is even. Two dots on corners of the same hexagon join up as a wall. */
+  const S3 = Math.sqrt(3) / 2;
+  const vX = (x, y) => x * S3, vY = (x, y) => y * 1.5 + ((x + y) & 1) * .5;
+  const lnk = (x, y) => [[x - 1, y], [x + 1, y], [x, y + (((x + y) & 1) ? 1 : -1)]];
+  // the hexagon whose upper-left corner is (x, y) (x + y odd): its six corners in order
+  const faceVerts = (x, y) => [[x,y],[x+1,y],[x+2,y],[x+2,y+1],[x+1,y+1],[x,y+1]];
+  function facesAt(x, y){
+    const out = [];
+    for (const dy of [0, -1]) for (let k = 0; k < 3; k++){ const fx = x - k, fy = y + dy; if ((fx + fy) & 1) out.push([fx, fy]); }
+    return out;
+  }
+  /* The parts of hexagons a claim covers. st(x, y) says 'R' (inside), 'W' (wall) or 'O' (outside).
+     A hexagon with no outside corner is covered whole; otherwise each run of wall/inside corners
+     between outside ones is cut off by a straight line between its two end walls. */
+  function claimShapes(cells, st){
+    const faces = new Map();
+    for (const [x, y] of cells) for (const f of facesAt(x, y)) faces.set(f[0] + ',' + f[1], f);
+    const polys = [];
+    for (const [fx, fy] of faces.values()){
+      const vs = faceVerts(fx, fy), c = vs.map(([a, b]) => st(a, b));
+      if (!c.includes('R')) continue;
+      const o = c.indexOf('O');
+      if (o < 0){ polys.push(vs); continue; }
+      let run = [], hasR = false;
+      for (let k = 1; k <= 6; k++){
+        const j = (o + k) % 6;
+        if (c[j] === 'O'){ if (run.length >= 3 && hasR) polys.push(run); run = []; hasR = false; }
+        else { run.push(vs[j]); if (c[j] === 'R') hasR = true; }
+      }
+    }
+    // outline: sides used once; drawn where both ends are walls
+    const count = new Map();
+    for (const pl of polys) pl.forEach((a, k) => {
+      const b = pl[(k + 1) % pl.length], ka = a.join(','), kb = b.join(','), key = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+      const e = count.get(key); e ? e.n++ : count.set(key, {n:1, a, b});
+    });
+    const rim = [], walls = [];
+    for (const e of count.values()) if (e.n === 1){ rim.push([e.a, e.b]); if (st(...e.a) === 'W' && st(...e.b) === 'W') walls.push([e.a, e.b]); }
+    return {polys, rim, walls};
+  }
+  let NB = null;                        // 3 links per corner, -1 off the board
+  function buildNB(){
+    NB = new Int32Array(N * 3).fill(-1);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) lnk(x, y).forEach(([nx, ny], d) => {
+      if (nx >= 0 && ny >= 0 && nx < W && ny < H) NB[(y * W + x) * 3 + d] = ny * W + nx;
+    });
+  }
+  const wx = i => vX(i % W, (i / W) | 0), wy = i => vY(i % W, (i / W) | 0);
+  const onEdge = i => { const x = i % W, y = (i / W) | 0; return x === 0 || y === 0 || x === W - 1 || y === H - 1; };
+  const STEP = 1.25;                    // "r steps away" means within r * STEP of distance
+  // every corner within r steps of i
+  function within(i, r, f){
+    const x = i % W, y = (i / W) | 0, R = r * STEP, px = wx(i), py = wy(i);
+    const rx = Math.ceil(R / S3), ry = Math.ceil(R / 1.5) + 1;
+    for (let ny = Math.max(0, y - ry); ny <= Math.min(H - 1, y + ry); ny++)
+      for (let nx = Math.max(0, x - rx); nx <= Math.min(W - 1, x + rx); nx++){
+        const j = ny * W + nx; if (Math.hypot(wx(j) - px, wy(j) - py) <= R + 1e-9) f(j);
+      }
+  }
+
+  function play(i){
+    if (over || !canPlace(i)) return;
+    moves++;
+    owner[i] = turn; last = i;
+    // mover captures first, then everyone else in turn order (catches steps into someone's "house")
+    const S = {owner, dead, terr, score};
+    for (let k = 0; k < players.length; k++){ const q = (turn - 1 + k) % players.length + 1; captureOn(S, q, true, seedsFor(i, turn, q)); }
+    turn = turn % players.length + 1;
+    if (!owner.some((_, j) => canPlace(j))) finish();
+    updateUI(); draw(); maybeBot();
+  }
+
+  // Runs captures for player p on board state S, starting only from the given seed points
+  // (a new enclosure must touch the newest dot). A fill that reaches the edge stops at once.
+  // With build=false it only scores: the computer uses that to look ahead.
+  let seenBuf = null, stackBuf, listBuf, stamp = 0;
+  function seedsFor(i, p, q){
+    if (q !== p) return [i];                            // others can only catch the new dot itself
+    // a newly shut area used to reach the edge through i, so it touches one of i's links
+    const out = [];
+    for (let d = 0; d < 3; d++){ const k = NB[i * 3 + d]; if (k >= 0) out.push(k); }
+    return out;
+  }
+  function captureOn(S, p, build, seeds){
+    const {owner, dead, terr, score} = S;
+    if (!seenBuf || seenBuf.length !== N){ seenBuf = new Uint32Array(N); stackBuf = new Int32Array(N); listBuf = new Int32Array(N); stamp = 0; }
+    // Each fill gets its own mark. Fills in one call are separate regions unless an earlier one
+    // stopped at the edge part-way, so touching any earlier fill's mark means this one is open too.
+    const base = stamp, seen = seenBuf, stack = stackBuf, list = listBuf;
+    const isWall = k => owner[k] === p && !dead[k];
+    for (const s0 of seeds){
+      if (seen[s0] > base || isWall(s0)) continue;
+      const mark = ++stamp;
+      let sp = 0, ln = 0, border = false, prey = false;
+      stack[sp++] = s0; seen[s0] = mark;
+      while (sp){
+        const j = stack[--sp]; list[ln++] = j;
+        const x = j % W, y = (j / W) | 0;
+        if (x === 0 || y === 0 || x === W - 1 || y === H - 1){ border = true; break; }
+        const o = owner[j]; if (o && o !== p && !dead[j]) prey = true;
+        for (let d = 0; d < 3; d++){
+          const k = NB[j * 3 + d];
+          if (seen[k] === mark || isWall(k)) continue;
+          if (seen[k] > base){ border = true; break; }       // joins a fill that already reached the edge
+          seen[k] = mark; stack[sp++] = k;
+        }
+        if (border) break;
+      }
+      if (border || !prey) continue;
+      const area = Array.from(list.subarray(0, ln));
+      for (const j of area){
+        if (owner[j] && owner[j] !== p && !dead[j]) { dead[j] = 1; score[p]++; }
+        terr[j] = p;
+      }
+      if (build) regions.push(buildRegion(p, area, isWall));
+    }
+  }
+
+  /* ---------- computer player ---------- */
+  let botTimer = null;
+  const paused = () => !!document.querySelector('.overlay.show, .menu.show');
+  function maybeBot(){
+    clearTimeout(botTimer);
+    if (over || !players[turn - 1].bot) return;
+    botTimer = setTimeout(() => {
+      if (paused()) return maybeBot();                 // wait while a menu or note is open
+      const i = botChoose(players[turn - 1].bot);
+      if (i >= 0) play(i);
+    }, 450 + Math.random() * 350);
+  }
+  function sim(B, i, p){
+    const S = {owner:B.owner.slice(), dead:B.dead.slice(), terr:B.terr.slice(), score:B.score.slice()};
+    S.owner[i] = p;
+    for (let k = 0; k < players.length; k++){ const q = (p - 1 + k) % players.length + 1; captureOn(S, q, false, seedsFor(i, p, q)); }
+    return S;
+  }
+  const free = (B, i) => B.owner[i] === 0 && B.terr[i] === 0;
+  // empty corners within r of any dot (where the action is)
+  function near(B, r, around){
+    const out = [];
+    if (around != null){ within(around, r, j => { if (free(B, j)) out.push(j); }); return out; }
+    const mark = new Uint8Array(N);
+    for (let i = 0; i < N; i++) if (B.owner[i]) within(i, r, j => { mark[j] = 1; });
+    for (let i = 0; i < N; i++) if (mark[i] && free(B, i)) out.push(i);
+    return out;
+  }
+  function posValue(B, i, p){
+    let mine = 0, theirs = 0;
+    within(i, 1.45, j => {                 // links and the other corners of its hexagons
+      if (j === i || !B.owner[j] || B.dead[j]) return;
+      B.owner[j] === p ? mine++ : theirs++;
+    });
+    let v = .7 * mine + 1.0 * theirs;
+    if (mine >= 5) v -= 1.5;
+    if (onEdge(i)) v -= .8;
+    return v;
+  }
+  /* How many more dots player q needs to wall in the dot at src: a minimum vertex cut between
+     that dot and "freedom" (the board edge, or the edge of a 7x7 window around it), counted up to 4.
+     Gappy walls like dot-space-dot show up here as "needs 1 more", long before they close. */
+  const CUT_D = 3, CUT_MAX = 4, CUT_N = 96;
+  const cutKind = new Uint8Array(CUT_N), cutExit = new Uint8Array(CUT_N), cutNode = new Int8Array(CUT_N),
+        cutEdge = new Int8Array(CUT_N * 3), cutAdj = new Int16Array(CUT_N * 3), cutCell = new Int32Array(CUT_N),
+        cutPrev = new Int16Array(CUT_N * 2), cutQ = new Int16Array(CUT_N * 2);
+  let cutLoc = null;
+  function cutSize(S, src, q){
+    if (onEdge(src)) return CUT_MAX;                    // dots on the edge can't be caught
+    if (!cutLoc || cutLoc.length !== N) cutLoc = new Int16Array(N).fill(-1);
+    let n = 0;
+    within(src, CUT_D, c => { cutLoc[c] = n; cutCell[n++] = c; });
+    let srcLi = 0; const R = (CUT_D - .8) * STEP, sx = wx(src), sy = wy(src);
+    for (let li = 0; li < n; li++){
+      const c = cutCell[li];
+      if (c === src) srcLi = li;
+      cutKind[li] = S.owner[c] === q && !S.dead[c] ? 0 : (S.owner[c] === 0 && S.terr[c] === 0 ? 1 : 2);
+      cutExit[li] = onEdge(c) || Math.hypot(wx(c) - sx, wy(c) - sy) > R ? 1 : 0;
+      for (let d = 0; d < 3; d++){ const g = NB[c * 3 + d]; cutAdj[li * 3 + d] = g >= 0 ? cutLoc[g] : -1; }
+    }
+    for (let li = 0; li < n; li++){ const c = cutCell[li]; for (let d = 0; d < 3; d++){ const v = cutAdj[li * 3 + d]; if (v < 0) cutExit[li] = 1; } cutLoc[c] = -1; }
+    cutKind[srcLi] = 2;
+    cutNode.fill(0); cutEdge.fill(0);
+    const back = (v, li) => { for (let e = 0; e < 3; e++) if (cutAdj[v * 3 + e] === li) return e; return -1; };
+    let flow = 0;
+    while (flow < CUT_MAX){
+      cutPrev.fill(-1);
+      const s0 = srcLi * 2 + 1; cutPrev[s0] = s0; let qh = 0, qt = 0; cutQ[qt++] = s0; let found = -1;
+      const push = (from, to) => { if (cutPrev[to] < 0){ cutPrev[to] = from; cutQ[qt++] = to; } };
+      while (qh < qt && found < 0){
+        const st = cutQ[qh++], li = st >> 1;
+        if ((st & 1) === 0){                                   // "in" side of a corner
+          if (cutKind[li] === 2 || cutNode[li] === 0) push(st, li * 2 + 1);
+          for (let d = 0; d < 3; d++){
+            const v = cutAdj[li * 3 + d]; if (v < 0) continue;
+            if (cutEdge[v * 3 + back(v, li)] > 0) push(st, v * 2 + 1);   // undo flow v -> li
+          }
+        } else {                                                // "out" side
+          if (cutExit[li] && li !== srcLi){ found = st; break; }
+          if (cutKind[li] === 2 || cutNode[li] > 0) push(st, li * 2);
+          for (let d = 0; d < 3; d++){
+            const v = cutAdj[li * 3 + d];
+            if (v >= 0 && cutKind[v]) push(st, v * 2);
+          }
+        }
+      }
+      if (found < 0) break;
+      flow++;
+      for (let cur = found; cur !== s0;){
+        const pv = cutPrev[cur], li = cur >> 1, pl = pv >> 1;
+        if (pl === li){ if (cutKind[li] === 1) cutNode[li] += (cur & 1) ? 1 : -1; }
+        else if (pv & 1) cutEdge[pl * 3 + back(pl, li)]++;     // out(pl) -> in(li): flow along pl -> li
+        else cutEdge[li * 3 + back(li, pl)]--;                 // in(pl) -> out(li): cancel flow li -> pl
+        cur = pv;
+      }
+    }
+    return flow;
+  }
+  const DANGER = [3, 1, .4, .12, 0];      // by dots still needed: 0 means already shut in
+  // Who is closing in on whom around the given spots, seen by player p:
+  // + for rival dots p is walling in, - for p's own dots being walled in.
+  function pressure(S, p, centers, memo){
+    let v = 0; const seen = new Set();
+    for (const c of centers) within(c, 3, d => {
+      if (seen.has(d) || !S.owner[d] || S.dead[d]) return; seen.add(d);
+      if (memo && memo.has(d)){ v += memo.get(d); return; }
+      // which players have walls next to this dot
+      const near = new Set();
+      within(d, 2, j => { if (S.owner[j] && !S.dead[j] && S.owner[j] !== S.owner[d]) near.add(S.owner[j]); });
+      let dv = 0;
+      if (S.owner[d] === p){ let worst = 0; for (const q of near) worst = Math.max(worst, DANGER[cutSize(S, d, q)]); dv = -8 * worst; }
+      else if (near.has(p)) dv = 6 * DANGER[cutSize(S, d, p)];
+      if (memo) memo.set(d, dv);
+      v += dv;
+    });
+    return v;
+  }
+  const gained = (S, B, q) => S.score[q] - B.score[q];
+  const othersGain = (S, B, q) => { let o = 0; for (let k = 1; k <= players.length; k++) if (k !== q) o += gained(S, B, k); return o; };
+  // One-move view for player p on board B: what playing i gains, blocks and threatens.
+  function rate(B, p, i, memo){
+    const S = sim(B, i, p);
+    let v = 10 * gained(S, B, p) - 12 * othersGain(S, B, p);
+    for (let q = 1; q <= players.length; q++) if (q !== p) v += 8 * gained(sim(B, i, q), B, q);   // take a spot a rival needs
+    v += pressure(S, p, [i]) - pressure(B, p, [i], memo);                                         // walls closing in, both ways
+    return {i, v: v + .3 * posValue(B, i, p), S};
+  }
+  function candidates(B){
+    let c = near(B, 2);
+    if (!c.length){
+      const mid = Math.floor(H / 2) * W + Math.floor(W / 2);
+      c = near(B, 2, mid);
+      if (!c.length) for (let i = 0; i < N; i++) if (free(B, i)) c.push(i);
+    }
+    return c;
+  }
+  function botChoose(level){
+    const p = turn, B = {owner, dead, terr, score};
+    const cands = candidates(B);
+    if (!cands.length) return -1;
+    if (level === 1){
+      if (Math.random() < .45) return cands[Math.floor(Math.random() * cands.length)];
+      return cands.map(i => { const S = sim(B, i, p); return {i, v: 10 * gained(S, B, p) - 12 * othersGain(S, B, p) + posValue(B, i, p) + Math.random() * 3}; })
+                  .sort((a, b) => b.v - a.v)[0].i;
+    }
+    const memoB = new Map();
+    const scored = cands.map(i => rate(B, p, i, memoB));
+    for (const c of scored) c.v += Math.random() * (level === 2 ? .5 : .1);
+    scored.sort((a, b) => b.v - a.v);
+    if (level === 2) return scored[0].i;
+    // Zor: look ahead. For our best moves, let the next player answer with their best replies,
+    // then see what we could take back; a move is worth its worst case.
+    const o = p % players.length + 1;
+    let best = scored[0], bestV = -Infinity;
+    for (const c of scored.slice(0, BOT_K)){
+      const memoC = new Map();
+      const replies = candidates(c.S).map(r => rate(c.S, o, r, memoC)).sort((a, b) => b.v - a.v).slice(0, BOT_M);
+      let worst = Infinity;
+      for (const r of replies){
+        const S2 = r.S;
+        let follow = 0;
+        for (const j of new Set([...near(S2, 2, r.i), ...near(S2, 2, c.i)])){
+          const g = gained(sim(S2, j, p), S2, p); if (g > follow) follow = g;
+        }
+        const leaf = 10 * (gained(S2, B, p) - othersGain(S2, B, p)) + 8 * follow
+                   + pressure(S2, p, [c.i, r.i]) - pressure(B, p, [c.i, r.i], memoB);
+        if (leaf < worst) worst = leaf;
+        if (worst <= bestV) break;                      // can't beat what we already have
+      }
+      const v = worst + .3 * posValue(B, c.i, p) + Math.random() * .1;
+      if (v > bestV){ bestV = v; best = c; }
+    }
+    return best.i;
+  }
+  const BOT_K = 10, BOT_M = 10;
+
+  // Captured region -> fill shapes, outline edges, and where/how big its castle is.
+  function buildRegion(p, list, wall){
+    const inR = new Set(list);
+    const st = (x, y) => {
+      if (x < 0 || y < 0 || x >= W || y >= H) return 'O';
+      const i = y * W + x; return inR.has(i) ? 'R' : wall(i) ? 'W' : 'O';
+    };
+    const {polys, rim, walls} = claimShapes(list.map(i => [i % W, (i / W) | 0]), st);
+    const toW = ([x, y]) => [vX(x, y), vY(x, y)];
+    const shapes = polys.map(pl => pl.map(toW));
+    let area = 0;
+    for (const sh of shapes) area += polyArea(sh);
+    return {p, shapes, edges:walls.map(e => e.map(toW)), set:inR, anchor:list[0],
+            buildings:placeBuildings(area, shapes, rim.map(e => e.map(toW)), inR),
+            born:performance.now(), seed:Math.random() * 1000};
+  }
+  const polyArea = sh => { let a = 0; sh.forEach((p, k) => { const q = sh[(k + 1) % sh.length]; a += p[0] * q[1] - q[0] * p[1]; }); return Math.abs(a) / 2; };
+
+  /* Where the doodles go: the main castle on the region's centre, then smaller towers and flags
+     in the biggest free spots left, as many as the area allows. Sizes are in cells. */
+  const HALF = {1:.5, 2:.56, 3:.64, 4:.74};          // half-extent of each drawing, in its own size units
+  const MIN_S = {1:.75, 2:1.1, 3:1.7, 4:2.5};       // smallest size at which a drawing still reads
+  function placeBuildings(area, shapes, rim, inR){
+    const segDist = (x, y, [a, b]) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)));
+      return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy);
+    };
+    const clear = (x, y) => { let m = 1e9; for (const e of rim) m = Math.min(m, segDist(x, y, e)); return m; };
+    const convexIn = (x, y, sh) => {
+      let pos = false, neg = false;
+      sh.forEach((a, k) => {
+        const b = sh[(k + 1) % sh.length], d = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+        if (d > 1e-9) pos = true; else if (d < -1e-9) neg = true;
+      });
+      return !(pos && neg);
+    };
+    const inside = (x, y) => shapes.some(sh => convexIn(x, y, sh));
+    // area-weighted centroid
+    let cx = 0, cy = 0, A = 0;
+    const mid = sh => [sh.reduce((s, p) => s + p[0], 0) / sh.length, sh.reduce((s, p) => s + p[1], 0) / sh.length];
+    for (const sh of shapes){ const a = polyArea(sh), [mx0, my0] = mid(sh); cx += a * mx0; cy += a * my0; A += a; }
+    cx /= A; cy /= A;
+    // candidate spots: the middle of each piece, halfway to its corners, and the region's own corners
+    const cand = [];
+    for (const sh of shapes){ const [mx0, my0] = mid(sh); cand.push([mx0, my0]); for (const q of sh) cand.push([(mx0 + q[0]) / 2, (my0 + q[1]) / 2]); }
+    for (const r of inR) cand.push([wx(r), wy(r)]);
+    for (const c of cand) c[2] = clear(c[0], c[1]);
+
+    const fit = (room, cap, tiers) => {
+      for (const t of tiers){ const s = Math.min(cap, room / HALF[t]); if (s >= MIN_S[t]) return {t, s}; }
+      return null;
+    };
+    // main castle: centre if there's room there, otherwise the roomiest spot nearest the centre
+    const pool = inside(cx, cy) ? [[cx, cy, clear(cx, cy)], ...cand] : cand;
+    let mx = cx, my = cy, room = 0, bestScore = -1e9;
+    for (const [x, y, c] of pool){
+      const sc = c - .3 * Math.hypot(x - cx, y - cy);
+      if (sc > bestScore){ bestScore = sc; mx = x; my = y; room = c; }
+    }
+    const byArea = area < 3 ? 1 : area < 9 ? 2 : area < 22 ? 3 : 4;
+    const cap = Math.min(.5 * Math.sqrt(area) + .7, 6);
+    const tiers = [4, 3, 2, 1].filter(t => t <= byArea);
+    const main = fit(room, cap, tiers) || {t:1, s:Math.max(.6, room / HALF[1])};
+    const out = [{x:mx, y:my, t:main.t, s:main.s, r:HALF[main.t] * main.s, delay:0}];
+    // extras, as many as the area allows
+    const want = area < 12 ? 0 : Math.min(10, Math.round((area - 6) / 11));
+    let seed = Math.round(area * 97 + cx * 13 + cy * 7);
+    const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+    for (let k = 0; k < want; k++){
+      let best = null, bestRoom = 0;
+      for (const [x, y, c] of cand){
+        let roomHere = c;
+        for (const b of out) roomHere = Math.min(roomHere, Math.hypot(x - b.x, y - b.y) - b.r - .12);
+        if (roomHere > bestRoom){ bestRoom = roomHere; best = [x, y]; }
+      }
+      if (!best) break;
+      const opts = rnd() < .35 ? [2, 1] : [3, 2, 1];
+      const f = fit(bestRoom, main.s * .62, opts);
+      if (!f) break;
+      out.push({x:best[0], y:best[1], t:f.t, s:f.s, r:HALF[f.t] * f.s, delay:140 * (k + 1)});
+    }
+    return out;
+  }
+
+  /* ---------- timer ---------- */
+  let lastTick = performance.now();
+  setInterval(() => {
+    const now = performance.now(), dt = now - lastTick; lastTick = now;
+    if (!cfg.minutes || over || document.querySelector('.overlay.show, .menu.show') || document.hidden) return;
+    timeLeft = Math.max(0, timeLeft - dt);
+    showTime();
+    if (timeLeft === 0){ finish(true); updateUI(); draw(); }
+  }, 200);
+  function showTime(){
+    const t = Math.ceil(timeLeft / 1000);
+    $('timerText').textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+    $('timer').classList.toggle('low', !!cfg.minutes && !over && t <= 10);
+  }
+  function finish(byTime){
+    over = true;
+    const g = owner;
+    setTimeout(() => { if (g === owner && over) showEnd(); }, 450);
+    $('endTitle').textContent = byTime ? 'Süre doldu!' : 'Oyun bitti!';
+  }
+
+  /* ---------- rendering ---------- */
+  function layout(){
+    const r = wrap.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cw = r.width; ch = r.height;
+    cv.width = Math.round(cw * dpr); cv.height = Math.round(ch * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!W) return;
+    const phone = cw < 600, padL = phone ? 24 : 52, pad = phone ? 6 : 14;
+    const bw = (W - 1) * S3, bh = (H - 1) * 1.5 + .5;
+    cell = Math.min((cw - padL - pad) / (bw + .9), (ch - 2 * pad) / (bh + .9));
+    offX = padL + ((cw - padL - pad) - bw * cell) / 2;
+    offY = pad + ((ch - 2 * pad) - bh * cell) / 2;
+    draw();
+  }
+  const P = (x, y) => [offX + x * cell, offY + y * cell];
+  const wob = seed => { let s = seed; return () => { s = (s * 9301 + 49297) % 233280; return s / 233280 - .5; }; };
+
+  /* doodled buildings, drawn in a unit box: x centred on 0, ground at y=0, up is negative */
+  function crenBlock(L, R, h, segs, md){
+    const T = -h, mw = (R - L) / segs;
+    ctx.moveTo(L, 0); ctx.lineTo(L, T - md);
+    for (let k = 0; k < segs; k++){
+      const xb = L + (k + 1) * mw;
+      if (k % 2 === 0){ ctx.lineTo(xb, T - md); if (k < segs - 1) ctx.lineTo(xb, T); }
+      else { ctx.lineTo(xb, T); ctx.lineTo(xb, T - md); }
+    }
+    ctx.lineTo(R, 0); ctx.closePath();
+  }
+  function ink(col, fill = PAPER){ ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = col; ctx.stroke(); }
+  function windowArch(x, y, w, h, col){
+    ctx.beginPath(); ctx.moveTo(x - w/2, y + h); ctx.lineTo(x - w/2, y + w/2); ctx.arc(x, y + w/2, w/2, Math.PI, 0); ctx.lineTo(x + w/2, y + h); ctx.closePath();
+    ctx.fillStyle = col; ctx.globalAlpha *= .85; ctx.fill(); ctx.globalAlpha /= .85;
+  }
+  function tower(x, w, h, col, roof){
+    ctx.beginPath();
+    if (roof){ ctx.rect(x - w/2, -h, w, h); } else crenBlock(x - w/2, x + w/2, h, 5, w * .16);
+    ink(col);
+    if (roof){
+      ctx.beginPath(); ctx.moveTo(x - w * .62, -h); ctx.lineTo(x, -h - w * 1.05); ctx.lineTo(x + w * .62, -h); ctx.closePath();
+      ctx.save(); ctx.globalAlpha *= .3; ctx.fillStyle = col; ctx.fill(); ctx.restore(); ctx.strokeStyle = col; ctx.stroke();
+    }
+    windowArch(x, -h * .78, w * .24, h * .2, col);
+    ctx.beginPath(); ctx.moveTo(x - w * .3, -h * .35); ctx.lineTo(x - w * .05, -h * .35); ctx.moveTo(x + w * .1, -h * .22); ctx.lineTo(x + w * .32, -h * .22);
+    ctx.save(); ctx.globalAlpha *= .45; ctx.stroke(); ctx.restore();
+    return roof ? -h - w * 1.05 : -h - w * .16;
+  }
+  function flag(x, top, h, col){
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, top - h); ctx.strokeStyle = col; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x, top - h); ctx.quadraticCurveTo(x + h * .3, top - h * 1.02, x + h * .62, top - h * .82);
+    ctx.quadraticCurveTo(x + h * .32, top - h * .74, x, top - h * .58); ctx.closePath();
+    ctx.fillStyle = col; ctx.fill();
+  }
+  function gate(x, w, h, col){
+    ctx.beginPath(); ctx.moveTo(x - w/2, 0); ctx.lineTo(x - w/2, -h + w/2); ctx.arc(x, -h + w/2, w/2, Math.PI, 0); ctx.lineTo(x + w/2, 0); ctx.closePath();
+    ctx.save(); ctx.globalAlpha *= .75; ctx.fillStyle = col; ctx.fill(); ctx.restore();
+    ctx.save(); ctx.clip(); ctx.strokeStyle = PAPER; ctx.globalAlpha *= .7; ctx.beginPath();
+    for (let k = -1; k <= 1; k++){ ctx.moveTo(x + k * w * .25, -h); ctx.lineTo(x + k * w * .25, 0); }
+    ctx.moveTo(x - w, -h * .45); ctx.lineTo(x + w, -h * .45); ctx.stroke(); ctx.restore();
+  }
+  function ground(w, col){
+    ctx.beginPath(); ctx.moveTo(-w, 0); ctx.quadraticCurveTo(0, .035, w, 0);
+    for (const gx of [-w * .8, -w * .55, w * .6, w * .85]){ ctx.moveTo(gx, 0); ctx.lineTo(gx - .03, -.06); ctx.moveTo(gx + .03, 0); ctx.lineTo(gx + .05, -.05); }
+    ctx.strokeStyle = col; ctx.stroke();
+  }
+  function castle(tier, col){
+    if (tier === 1){
+      ctx.beginPath(); ctx.ellipse(0, 0, .3, .08, 0, Math.PI, 0); ink(col);
+      flag(0, -.06, .8, col); return;
+    }
+    if (tier === 2){
+      ground(.42, col);
+      const top = tower(0, .4, .66, col, false); flag(0, top, .34, col); return;
+    }
+    if (tier === 3){
+      ground(.6, col);
+      ctx.beginPath(); crenBlock(-.4, .4, .34, 7, .06); ink(col);
+      tower(-.4, .24, .56, col, false); tower(.4, .24, .56, col, false);
+      const top = tower(0, .26, .7, col, false);      // central gate tower carries the flag
+      gate(0, .16, .22, col); flag(0, top, .3, col); return;
+    }
+    ground(.72, col);
+    ctx.beginPath(); crenBlock(-.5, .5, .34, 9, .055); ink(col);
+    tower(-.5, .24, .58, col, true); tower(.5, .24, .58, col, true);
+    const top = tower(0, .36, .82, col, false);
+    gate(0, .16, .24, col); flag(0, top, .34, col);
+  }
+
+  let animating = false;
+  function draw(){
+    ctx.clearRect(0, 0, cw, ch);
+    // honeycomb paper: every corner draws its side to the right and, on odd corners, the one down
+    ctx.strokeStyle = '#bcd4ea'; ctx.lineWidth = 1; ctx.beginPath();
+    const gx0 = -Math.ceil(offX / (cell * S3)) - 1, gx1 = Math.ceil((cw - offX) / (cell * S3)) + 1;
+    const gy0 = -Math.ceil(offY / (cell * 1.5)) - 1, gy1 = Math.ceil((ch - offY) / (cell * 1.5)) + 1;
+    for (let y = gy0; y <= gy1; y++) for (let x = gx0; x <= gx1; x++){
+      const [px, py] = P(vX(x, y), vY(x, y)), [qx, qy] = P(vX(x + 1, y), vY(x + 1, y));
+      ctx.moveTo(px, py); ctx.lineTo(qx, qy);
+      if ((x + y) & 1){ ctx.moveTo(px, py); ctx.lineTo(px, py + cell); }
+    }
+    ctx.stroke();
+    // pencil frame
+    ctx.save(); ctx.strokeStyle = 'rgba(80,80,80,.45)'; ctx.lineWidth = 1.4; ctx.setLineDash([6, 4]);
+    const m = cell * .4, [ax, ay] = P(0, 0), [bx, by] = P((W - 1) * S3, (H - 1) * 1.5 + .5);
+    ctx.strokeRect(ax - m, ay - m, bx - ax + 2 * m, by - ay + 2 * m); ctx.restore();
+
+    // captured land: hatch + hand-drawn outline
+    for (const rg of regions){
+      const col = players[rg.p - 1].c, path = new Path2D();
+      for (const sh of rg.shapes){ sh.forEach(([x, y], k) => { const [px, py] = P(x, y); k ? path.lineTo(px, py) : path.moveTo(px, py); }); path.closePath(); }
+      ctx.save(); ctx.clip(path);
+      ctx.fillStyle = col; ctx.globalAlpha = .07; ctx.fill(path);
+      ctx.globalAlpha = .3; ctx.strokeStyle = col; ctx.lineWidth = 1.1; ctx.beginPath();
+      const step = Math.max(5, cell * .28);
+      for (let d = -ch; d < cw + ch; d += step){ ctx.moveTo(d, 0); ctx.lineTo(d - ch, ch); }
+      ctx.stroke(); ctx.restore();
+      const r = wob(rg.seed), j = cell * .06;
+      ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, cell * .09); ctx.lineCap = 'round'; ctx.globalAlpha = .9; ctx.beginPath();
+      for (const [a, b] of rg.edges){
+        const [ax, ay] = P(a[0], a[1]), [bx, by] = P(b[0], b[1]);
+        ctx.moveTo(ax + r() * j, ay + r() * j);
+        ctx.quadraticCurveTo((ax + bx) / 2 + r() * j * 2, (ay + by) / 2 + r() * j * 2, bx + r() * j, by + r() * j);
+      }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+
+    const rad = Math.max(3, cell * .2);
+    const dot = (i, alive) => {
+      const [px, py] = P(wx(i), wy(i));
+      ctx.globalAlpha = alive ? 1 : .35; ctx.fillStyle = players[owner[i] - 1].c;
+      ctx.beginPath(); ctx.arc(px, py, alive ? rad : rad * .75, 0, Math.PI * 2); ctx.fill();
+      if (alive){ ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.beginPath(); ctx.arc(px - rad * .3, py - rad * .3, rad * .35, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    };
+    for (let i = 0; i < N; i++) if (owner[i] && dead[i]) dot(i, false);
+
+    // castles (skip regions swallowed by a later capture)
+    const now = performance.now(); animating = false;
+    const MID = {1:.45, 2:.53, 3:.52, 4:.6};   // ground-to-visual-centre, so drawings sit centred on their spot
+    regions.forEach((rg, k) => {
+      for (let m2 = k + 1; m2 < regions.length; m2++) if (regions[m2].set.has(rg.anchor)) return;
+      for (const b of rg.buildings){
+        const t = reduceMotion ? 1 : Math.max(0, Math.min(1, (now - rg.born - b.delay) / 500));
+        if (t < 1) animating = true;
+        const e = t < 1 ? 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2) : 1; // ease-out, slight overshoot
+        const s = b.s * cell * e; if (s <= 0) continue;
+        const [px, py] = P(b.x, b.y);
+        ctx.save(); ctx.translate(px, py + s * MID[b.t]); ctx.scale(s, s);
+        ctx.lineWidth = 1.5 / s; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        castle(b.t, players[rg.p - 1].c);
+        ctx.restore();
+      }
+    });
+
+    for (let i = 0; i < N; i++) if (owner[i] && !dead[i]) dot(i, true);
+    if (last >= 0 && owner[last]){
+      const [px, py] = P(wx(last), wy(last));
+      ctx.strokeStyle = players[owner[last] - 1].c; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(px, py, rad * 1.75, 0, Math.PI * 2); ctx.stroke();
+    }
+    // aim: lines along the three side directions through the spot, its sides marked, a ghost dot
+    if (hover >= 0 && !over && canPlace(hover) && !players[turn - 1].bot){
+      const col = players[turn - 1].c, [px, py] = P(wx(hover), wy(hover)), L = Math.hypot(bx - ax, by - ay);
+      ctx.save(); ctx.strokeStyle = col; ctx.globalAlpha = aiming ? .45 : .2; ctx.lineWidth = aiming ? 2 : 1.5;
+      ctx.save(); ctx.beginPath(); ctx.rect(ax - m, ay - m, bx - ax + 2 * m, by - ay + 2 * m); ctx.clip(); ctx.beginPath();
+      for (const a of [30, 90, 150]){
+        const ux = Math.cos(a * Math.PI / 180), uy = Math.sin(a * Math.PI / 180);
+        ctx.moveTo(px - ux * L, py - uy * L); ctx.lineTo(px + ux * L, py + uy * L);
+      }
+      ctx.stroke(); ctx.restore();
+      ctx.globalAlpha = aiming ? .8 : .5; ctx.lineWidth = aiming ? 3 : 2.2; ctx.beginPath();
+      for (let d = 0; d < 3; d++){ const k = NB[hover * 3 + d]; if (k < 0) continue; const [qx, qy] = P(wx(k), wy(k)); ctx.moveTo(px, py); ctx.lineTo(px + (qx - px) * .45, py + (qy - py) * .45); }
+      ctx.stroke();
+      ctx.globalAlpha = aiming ? .6 : .35; ctx.fillStyle = col;
+      ctx.beginPath(); ctx.arc(px, py, rad * (aiming ? 1.25 : 1), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    }
+    if (animating) requestAnimationFrame(draw);
+  }
+
+  /* ---------- input ---------- */
+  function pick(e){
+    const r = cv.getBoundingClientRect();
+    const X = (e.clientX - r.left - offX) / cell, Y = (e.clientY - r.top - offY) / cell;
+    if (X < -.7 || Y < -.7 || X > (W - 1) * S3 + .7 || Y > (H - 1) * 1.5 + 1.2) return -1;
+    let best = -1, bd = 1e9; const x0 = Math.round(X / S3), y0 = Math.round((Y - .25) / 1.5);
+    for (let y = y0 - 1; y <= y0 + 1; y++) for (let x = x0 - 1; x <= x0 + 1; x++){
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const d = Math.hypot(vX(x, y) - X, vY(x, y) - Y);
+      if (d < bd){ bd = d; best = y * W + x; }
+    }
+    return best;
+  }
+  const setHover = h => { if (h !== hover){ hover = h; draw(); } };
+  cv.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') return;
+    aiming = true; try { cv.setPointerCapture(e.pointerId); } catch (_) {}
+    hover = -1; setHover(pick(e));
+  });
+  cv.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || aiming) setHover(pick(e)); });
+  cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') setHover(-1); });
+  cv.addEventListener('pointercancel', () => { aiming = false; setHover(-1); });
+  cv.addEventListener('pointerup', e => {
+    const i = pick(e), wasTouch = aiming; aiming = false;
+    if (wasTouch) hover = -1;
+    if (i >= 0 && !players[turn - 1].bot) play(i); else draw();
+  });
+
+  /* ---------- UI ---------- */
+  const SCRIB = '<svg viewBox="0 0 100 10" preserveAspectRatio="none"><path d="M2 6 Q 25 1 50 5 T 98 4" stroke="currentColor" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>';
+  function renderPlayers(){
+    const box = $('players'); box.innerHTML = ''; box.classList.toggle('many', players.length >= 4);
+    players.forEach((pl, k) => {
+      const d = document.createElement('div'); d.className = 'player'; d.style.setProperty('--c', pl.c);
+      d.innerHTML = `<span class="dot"></span><span class="nm"></span><span class="score">0</span>${SCRIB}`;
+      d.querySelector('.nm').textContent = pl.n; d.title = pl.n;
+      box.appendChild(d);
+    });
+  }
+  function updateUI(){
+    [...$('players').children].forEach((d, k) => {
+      d.querySelector('.score').textContent = score[k + 1];
+      d.classList.toggle('active', !over && turn === k + 1);
+    });
+    const tn = $('turnNote'); tn.textContent = '';
+    if (over) tn.textContent = 'Oyun bitti';
+    else {
+      const cur = players[turn - 1], b = document.createElement('b'); b.style.color = cur.c; b.textContent = cur.n;
+      if (cur.bot){ tn.append(b, ' düşünüyor…'); } else { tn.append('Sıra: ', b); }
+    }
+    $('timer').hidden = !cfg.minutes; showTime();
+  }
+  function showEnd(){
+    const order = players.map((pl, k) => ({...pl, s:score[k + 1]})).sort((a, b) => b.s - a.s);
+    const res = $('resultText'); res.textContent = '';
+    if (order.length > 1 && order[0].s === order[1].s) res.textContent = 'Berabere!';
+    else {
+      const sp = document.createElement('span'); sp.style.color = order[0].c;
+      sp.textContent = cfg.vsBot && !order[0].bot ? 'Kazandın!' : `${order[0].n} kazandı!`; res.append(sp);
+    }
+    const ol = $('rank'); ol.innerHTML = '';
+    order.forEach(o => { const li = document.createElement('li'); li.style.color = o.c; const a = document.createElement('span'), b = document.createElement('b'); a.textContent = o.n; b.textContent = o.s; li.append(a, b); ol.append(li); });
+    open('ovEnd');
+  }
+  const open = id => $(id).classList.add('show');
+  document.querySelectorAll('.overlay').forEach(o => {
+    o.addEventListener('click', e => {
+      if (e.target === o || e.target.hasAttribute('data-close')){ o.classList.remove('show'); if (o.onclose) o.onclose(); }
+    });
+  });
+
+  // new-game form
+  let draft;
+  function seg(el, opts, val, onPick){
+    el.innerHTML = '';
+    for (const [v, label] of opts){
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.classList.toggle('sel', v === val);
+      b.onclick = () => { onPick(v); [...el.children].forEach(x => x.classList.toggle('sel', x === b)); };
+      el.appendChild(b);
+    }
+  }
+  function renderNames(){
+    const box = $('names'); box.innerHTML = '';
+    for (let k = 0; k < draft.count; k++){
+      const l = document.createElement('label'); l.style.color = INKS[k].c;
+      const d = document.createElement('span'); d.className = 'dot'; d.style.background = INKS[k].c;
+      if (draft.vsBot && k > 0){
+        const t = document.createElement('span'); t.className = 'botname'; t.textContent = INKS[k].n + ' (bilgisayar)';
+        l.append(d, t); box.append(l); continue;
+      }
+      const inp = document.createElement('input'); inp.maxLength = 14; inp.value = draft.names[k] || ''; inp.placeholder = draft.vsBot ? 'Adın' : INKS[k].n; inp.id = 'name' + k;
+      inp.oninput = () => { draft.names[k] = inp.value; };
+      l.append(d, inp); box.append(l);
+    }
+  }
+  function openSetup(kind){
+    draft = JSON.parse(JSON.stringify(cfg));
+    if (kind) draft.vsBot = kind === 'bot';
+    $('setupTitle').textContent = draft.vsBot ? 'Bilgisayara karşı' : 'Yeni oyun';
+    $('lblCount').textContent = draft.vsBot ? 'Rakip sayısı' : 'Oyuncu sayısı';
+    $('botBlock').hidden = !draft.vsBot;
+    seg($('segCount'), [2,3,4,5].map(n => [n, draft.vsBot ? (n - 1) + ' rakip' : n + ' kişi']), draft.count, v => { draft.count = v; renderNames(); sizeHint(); });
+    seg($('segLevel'), LEVELS, draft.level, v => { draft.level = v; });
+    seg($('segTime'), TIMES, draft.minutes, v => { draft.minutes = v; sizeHint(); });
+    renderNames(); sizeHint(); open('ovNew');
+  }
+  function sizeHint(){
+    const [w, h] = boardDims(draft);
+    $('sizeHint').textContent = `Petek: ${w} × ${h} köşe (oyuncu sayısına ve süreye göre)`;
+  }
+  let setupFromMenu = false;
+  $('ovNew').onclose = () => { if (setupFromMenu) openMenu(); };
+  $('btnNew').onclick = () => { setupFromMenu = false; openSetup(); };
+  $('btnStart').onclick = () => { cfg = draft; saveCfg(); setupFromMenu = false; $('ovNew').classList.remove('show'); newGame(); };
+  $('btnAgain').onclick = () => { $('ovEnd').classList.remove('show'); newGame(); };
+  $('btnEndMenu').onclick = () => { $('ovEnd').classList.remove('show'); openMenu(); };
+
+  /* ---------- main menu ---------- */
+  const menu = $('menu');
+  function openMenu(){
+    $('mContinue').hidden = !(moves && !over);
+    menu.classList.add('show'); drawMenuArt();
+  }
+  const closeMenu = () => { menu.classList.remove('show'); $('toast').classList.remove('show'); };
+  $('btnMenu').onclick = openMenu;
+  $('mContinue').onclick = closeMenu;
+  $('mLocal').onclick = () => { closeMenu(); setupFromMenu = true; openSetup('local'); };
+  $('mBot').onclick = () => { closeMenu(); setupFromMenu = true; openSetup('bot'); };
+  $('mRules').onclick = () => open('ovRules');
+  let toastT;
+  document.querySelectorAll('[data-soon]').forEach(b => b.onclick = () => {
+    const t = $('toast'); t.textContent = b.dataset.soon; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2800);
+  });
+  // cover picture: a blue claim with a castle, a few rival dots around it
+  function drawMenuArt(){
+    const c = $('menuArt'), r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    if (!r.width) return;
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+    const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const u = Math.min(r.width / 14, r.height / 7.6), cx = Math.round(r.width / 2 / u) * u, cy = Math.round(r.height / 2 / u) * u;
+    // inside: corners near the middle; walls: their links; everything else is outside
+    const key = (x, y) => x + ',' + y, inside = new Set(), wallSet = new Set(), cells = [];
+    for (let y = -3; y <= 3; y++) for (let x = -7; x <= 7; x++){
+      const X = vX(x, y), Y = vY(x, y) - .25;
+      if ((X / 2.7) ** 2 + (Y / 1.9) ** 2 <= 1){ inside.add(key(x, y)); cells.push([x, y]); }
+    }
+    for (const [x, y] of cells) for (const [a, b] of lnk(x, y)) if (!inside.has(key(a, b))) wallSet.add(key(a, b));
+    const stA = (x, y) => inside.has(key(x, y)) ? 'R' : wallSet.has(key(x, y)) ? 'W' : 'O';
+    const {polys, walls} = claimShapes(cells, stA);
+    const pt = ([x, y]) => [cx + vX(x, y) * u, cy + (vY(x, y) - .25) * u + u * .2];
+    const path = new Path2D();
+    for (const pl of polys){ pl.forEach((q, k) => { const [x, y] = pt(q); k ? path.lineTo(x, y) : path.moveTo(x, y); }); path.closePath(); }
+    const blue = INKS[0].c, red = INKS[1].c, green = INKS[2].c;
+    g.save(); g.clip(path); g.fillStyle = blue; g.globalAlpha = .07; g.fill(path);
+    g.globalAlpha = .3; g.strokeStyle = blue; g.lineWidth = 1.1; g.beginPath();
+    for (let d = -r.height; d < r.width + r.height; d += 8){ g.moveTo(d, 0); g.lineTo(d - r.height, r.height); } g.stroke(); g.restore();
+    g.strokeStyle = blue; g.lineWidth = 2.6; g.lineCap = 'round'; g.globalAlpha = .9; g.beginPath();
+    for (const [a, b] of walls){ const [x1, y1] = pt(a), [x2, y2] = pt(b); g.moveTo(x1, y1); g.lineTo(x2, y2); }
+    g.stroke(); g.globalAlpha = 1;
+    const dotAt = ([x, y], col, a = 1, r = .2) => { g.globalAlpha = a; g.fillStyle = col; g.beginPath(); g.arc(x, y, u * r, 0, 7); g.fill(); g.globalAlpha = 1; };
+    // captured rival dots inside the claim, faded like on the board
+    [[-2,1,red],[2,-1,green],[-3,-1,red],[3,1,red]].forEach(([x, y, col]) => { if (inside.has(key(x, y))) dotAt(pt([x, y]), col, .38, .15); });
+    for (const k of wallSet) dotAt(pt(k.split(',').map(Number)), blue);
+    [[-6,-1],[-7,1],[-6,2],[6,-2],[7,0]].forEach(q => dotAt(pt(q), red));
+    [[6,2],[7,-3],[-7,-3]].forEach(q => dotAt(pt(q), green));
+    // castle last, so its flag stands in front of the wall (reuses the board's drawing code)
+    const keep = ctx; ctx = g;
+    // whole castle, flag included, sits inside the claim
+    const s = u * 2.4; g.save(); g.translate(cx, cy + u * 1.1); g.scale(s, s); g.lineWidth = 1.5 / s; g.lineCap = 'round';
+    castle(4, blue); g.restore(); ctx = keep;
+  }
+  window.addEventListener('resize', () => { if (menu.classList.contains('show')) drawMenuArt(); });
+  window.addEventListener('resize', layout);
+
+  window.__game = { play:(x, y) => play(y * W + x), get W(){return W}, get H(){return H}, get score(){return score}, get regions(){return regions},
+                    setup:c => { Object.assign(cfg, c); closeMenu(); document.querySelectorAll('.overlay.show').forEach(o => o.classList.remove('show')); newGame(); }, botChoose:l => botChoose(l), cut:(x, y, q) => cutSize({owner, dead, terr, score}, y * W + x, q), get turn(){return turn}, get over(){return over}, get timeLeft(){return timeLeft} };
+
+  newGame();
+  openMenu();
+}
+</script>
+</body>
+</html>
