@@ -174,7 +174,7 @@ function kaydet() { try { localStorage.setItem(KAYIT_KEY, JSON.stringify(kayit))
 
 // ---- araçlar ----
 function newTruck(i, sp) {
-  const v = { i: i, name: NAMES[i] || 'BOT' + i, col: i ? COLS[(i + kayit.renk) % COLS.length] : COLS[kayit.renk], skin: i ? Math.floor(rnd() * ARAC.D.length) : kayit.secili, bot: i > 0, x: sp.x, y: sp.y - 2, vx: 0, vy: 0, grav: 1, onG: false, hp: 100, alive: true,
+  const v = { i: i, name: NAMES[i] || 'BOT' + i, col: i ? COLS[(i + kayit.renk) % COLS.length] : COLS[kayit.renk], skin: i ? Math.floor(rnd() * ARAC.D.length) : kayit.secili, bot: i > 0, x: sp.x, y: sp.y - 2, vx: 0, vy: 0, grav: 1, onG: false, hp: 100, en: 1, alive: true,
     aim: sp.x > W / 2 ? Math.PI + 0.5 : -0.5, ang: 0, wheel: 0, move: 0, cool: i ? 1 + rnd() * 2 : 0.3, blocked: 0, think: 0, kills: 0,
     want: 0, jumpT: 0, flash: 0, sus: 0, susV: 0, ammo: AMMO, rl: 0, atk: 1 + rnd() * 2 };
   const k = ARAC.katman(v.skin, v.col); v.ty = k.ty;   // taret ortada, yüksekliği araç modeline göre
@@ -206,6 +206,9 @@ function updTruck(v, dt) {
     if (!ok) { v.vx = 0; v.blocked += dt; } else v.blocked = 0;
     v.wheel += v.vx * dt / 12;
   }
+  // tavanda: enerji azalır; yerde dolar
+  if (g < 0) { v.en -= dt / 6; if (v.en <= 0) { v.en = 0; v.grav = 1; v.vy = 60; v.y += 2; } }
+  else if (v.onG) v.en = Math.min(1, v.en + dt / 4);
   // dikey
   if (v.onG && v.vy * g >= 0) { v.vy = 0; }
   else {
@@ -218,8 +221,12 @@ function updTruck(v, dt) {
       for (let k = 0; k < steps; k++) { if (footHit(v.x, y + g, g)) { landed = true; break; } y += g * Math.min(1, Math.abs(ny - y)); }
       v.y = y; if (landed) { land(v, Math.abs(v.vy)); v.vy = 0; v.onG = true; v.jumping = false; }
     } else {
-      if (headHit(v.x, ny, g)) v.vy = 40;   // adanın altına çarptı: yapışmaz, geri düşer
-      else v.y = ny;
+      if (headHit(v.x, ny, g)) {
+        if (g > 0 && v.en > 0.25 && v.jumping) {  // yapışkan tekerlek: tavana yapış
+          let y = ny - 44; let k = 0; while (S(v.x, y) && k++ < 30) y++;
+          v.y = y; v.grav = -1; v.vy = 0; v.ang = 0; addFeedOnce(v);
+        } else v.vy = 0;
+      } else v.y = ny;
     }
   }
   // inişte zemine yapış (yokuş aşağı)
@@ -243,6 +250,7 @@ function updTruck(v, dt) {
   if (v.y - g * 20 > hazardY + 6 || v.y > H + 60) kill(v, null, 'hz');
   v.cool -= dt; v.flash = Math.max(0, v.flash - dt);
 }
+function addFeedOnce() {}
 function land(v, sp) { // iniş: yaylar sıkışır, toz kalkar
   v.susV += Math.min(sp, 800) * 0.09;
   if (sp > 280) { const n = Math.min(14, Math.round(sp / 60)), dc = LV === 'yesil' ? 'rgba(140,120,190,0.6)' : LV === 'gok' ? 'rgba(160,170,210,0.6)' : 'rgba(150,140,160,0.6)';
@@ -289,7 +297,8 @@ function explode(x, y, owner) {
       v.vy = Math.max(-700, Math.min(700, v.vy + ny * imp));
       v.susV -= 60 * Math.sqrt(f);   // kalkışta yaylar açılır
       v.onG = false;
-      if (ny * v.grav < 0) v.jumping = true;
+      if (ny * v.grav < 0) v.jumping = true;                          // havaya kalktı: tavana çarparsa yapışır
+      if (v.grav < 0 && ny > 0.3) { v.grav = 1; v.jumping = false; }  // tavandayken aşağı itildi: kopar
       if (v.hp <= 0) kill(v, owner, 'shot');
     }
   });
@@ -325,7 +334,7 @@ function safeJump(v, dir) { // zıplamayı önceden dene: güvenle iniyor mu?
   for (let k = 0; k < 75; k++) {
     vy += GRAV * dt * (vy > 0 ? FALL_G : 1); if (vy > FALL_MAX) vy = FALL_MAX; vx += Math.max(-260 * dt, Math.min(260 * dt, tv - vx)); x += vx * dt; y += vy * dt;
     if (x < 10 || x > W - 10 || y > hazardY - 15) return false;
-    if (vy < 0 && headHit(x, y, 1)) vy = 40;
+    if (vy < 0 && headHit(x, y, 1)) return v.en > 0.5;
     if (vy > 0 && footHit(x, y, 1)) return true;
     if (bodyHit(x, y - 6, 1)) vx = 0;
   }
@@ -363,6 +372,12 @@ function botThink(v, dt) {
       mv = alt === undefined ? 0 : alt;
       if (v.vy > 120 && v.ammo > 0 && v.cool <= 0 && !groundBelow(v.x + v.vx * 0.5, v.y)) { v.aim = Math.PI / 2 + mv * 0.45; fire(v); v.aimHold = 0.25; }
     }
+  } else if (v.grav < 0) {
+    // tavanda: aşağısı güvenli olan yere git, sonra bırak
+    const safe = groundBelow(v.x, v.y);
+    if ((v.en < 0.4 || rnd() < 0.004) && safe) { v.grav = 1; v.vy = 60; }
+    else if (v.en < 0.4 && !safe) { const d = [1, -1].find((k) => { for (let ax = 40; ax < 400; ax += 40) if (groundBelow(v.x + k * ax, v.y)) return true; return false; }); mv = d || mv; }
+    if (v.blocked > 0.3) { v.want = -v.want; v.blocked = 0; }
   }
   v.jumpT -= dt;
   v.move = mv;
@@ -383,17 +398,19 @@ function botThink(v, dt) {
 
 // ---- girdi ----
 const keys = {}; let mouse = null, aimTouch = null, touchUI = false;
-window.addEventListener('keydown', (e) => { keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (state === 'play' && (e.code === 'KeyF' || e.code === 'Space') && !e.repeat) fire(trucks[0]); });
+window.addEventListener('keydown', (e) => { keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (state === 'play' && (e.code === 'KeyF' || e.code === 'Space') && !e.repeat) fire(trucks[0]); if (state === 'play' && (e.code === 'KeyS' || e.code === 'ArrowDown')) drop(); });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 cv.addEventListener('mousemove', (e) => { mouse = { x: e.clientX, y: e.clientY }; });
 cv.addEventListener('mousedown', (e) => { if (state === 'play' && e.button === 0) { mouse = { x: e.clientX, y: e.clientY }; fire(trucks[0]); } });
-// sol: sürüş joystiği (yatay sür)
+function drop() { const v = trucks[0]; if (v && v.alive && v.grav < 0) { v.grav = 1; v.vy = 60; v.jumping = false; } }
+// sol: sürüş joystiği (yatay sür, tavandayken aşağı çek = bırak)
 const mstick = document.getElementById('mstick'), mknob = document.getElementById('mknob');
 let moveTouch = null;
 function moveM(e) {
   const r = mstick.getBoundingClientRect(); let x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
   const d = Math.hypot(x, y), m = 42; if (d > m) { x *= m / d; y *= m / d; }
   moveTouch = { x: x / m, y: y / m }; mknob.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+  if (moveTouch.y > 0.75 && Math.abs(moveTouch.x) < 0.5) drop();
 }
 mstick.addEventListener('pointerdown', (e) => { e.preventDefault(); touchUI = true; mstick.setPointerCapture(e.pointerId); moveM(e); });
 mstick.addEventListener('pointermove', (e) => { if (moveTouch) moveM(e); });
@@ -556,6 +573,7 @@ function drawTruck0(v) {
   ctx.drawImage(k.body, k.BX, k.BY + v.sus, k.BW, k.BH);
   if (v.flash > 0) { ctx.globalAlpha = v.flash * 3; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(k.body, k.BX, k.BY + v.sus, k.BW, k.BH); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
   [-WX, WX].forEach((wx) => {
+    if (g < 0) { ctx.save(); ctx.shadowColor = '#5EEAD4'; ctx.shadowBlur = 10; ctx.strokeStyle = 'rgba(94,234,212,0.9)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(wx, WY, WR + 2.5, 0, 7); ctx.stroke(); ctx.restore(); }
     ctx.save(); ctx.translate(wx, WY); ctx.rotate(v.wheel); ctx.drawImage(k.wheel, -WR - 3, -WR - 3, (WR + 3) * 2, (WR + 3) * 2); ctx.restore();
   });
   if (k.fair) ctx.drawImage(k.fair, k.BX, k.BY + v.sus * 0.5, k.BW, k.BH);
@@ -570,6 +588,7 @@ function drawTruck0(v) {
   ctx.fillStyle = v.bot ? '#FFFFFF' : '#FFC531'; ctx.fillText(v.name, v.x, ly);
   ctx.fillStyle = 'rgba(12,9,22,0.7)'; rr(ctx, v.x - 25, ly + 4, 50, 6, 3); ctx.fill();
   ctx.fillStyle = v.hp < 35 ? '#FF5A1F' : '#7CE07A'; rr(ctx, v.x - 24, ly + 5, Math.max(2, 48 * Math.max(0, v.hp) / 100), 4, 2); ctx.fill();
+  if (g < 0) { ctx.fillStyle = 'rgba(12,9,22,0.7)'; rr(ctx, v.x - 25, ly + 12, 50, 6, 3); ctx.fill(); ctx.fillStyle = '#5EEAD4'; rr(ctx, v.x - 24, ly + 13, Math.max(2, 48 * v.en), 4, 2); ctx.fill(); }
 }
 function drawRocket(s) {
   ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(s.vy, s.vx));
@@ -640,6 +659,7 @@ function hud() {
     const fd = $('feed'); fd.textContent = ''; feed.forEach((f) => { const d = document.createElement('div'); d.textContent = f.m; fd.appendChild(d); });
   }
   $('hpBar').style.width = Math.max(0, me.hp) + '%'; $('hpBar').style.background = me.hp < 35 ? '#FF5A1F' : '#7CE07A';
+  $('enBar').style.width = Math.round(me.en * 100) + '%';
   for (let k = 0; k < AMMO; k++) pips[k].style.height = (k < me.ammo ? 100 : k === me.ammo ? Math.round(me.rl / RELOAD * 100) : 0) + '%';
   const at = me.ammo > 0 ? String(me.ammo) : '…'; if (knob.textContent !== at) knob.textContent = at;
   knob.classList.toggle('empty', me.ammo === 0);
