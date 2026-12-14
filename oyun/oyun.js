@@ -1,13 +1,16 @@
-// Kamyon Arena: 10 araçlık yandan görünüşlü savaş. Oyuncu 1 araç, kalan 9 araç bot.
+// Kamyon Arena: 40 araçlık yandan görünüşlü savaş. Oyuncu 1 araç, kalan 39 araç bot.
 (function () {
 'use strict';
-const W = 2400, H = 720, SEA = 660;
+const SEG_W = 2400, SEG_H = 720, SEG_C = 2, SEG_R = 2;      // harita 2x2 parçadan oluşur
+const W = SEG_W * SEG_C, H = SEG_H * SEG_R, SEA = H - 60;
+const PLAYERS = 40, HZ_START = 25;
 const VIEW_H = 430 / (parseFloat(new URLSearchParams(location.search).get('zoom')) || 1);               // ekranda görünen dünya yüksekliği
 const GRAV = 1150, SPEED = 180, ACCEL = 1300;
 const SHELL_V = 700, SHELL_G = 260, BLAST = 38;      // roket
-const AMMO = 3, RELOAD = 1.7, PUSH = 1000;            // şarjör, roket başına yükleme süresi, patlama itişi
+const AMMO = 3, RELOAD = 1.7, PUSH = 1000, RECOIL = 440;            // şarjör, roket başına yükleme süresi, patlama itişi
 const JUMP_VX = 280, JUMP_VY = 690;                   // roketle zıplama (botların tahmini)
-const NAMES = ['SEN', 'KUZGUN', 'GECE', 'BORA', 'TİLKİ', 'DUMAN', 'KIVILCIM', 'POYRAZ', 'KARTAL', 'YILDIZ'];
+const NAMES = ['SEN', 'KUZGUN', 'GECE', 'BORA', 'TİLKİ', 'DUMAN', 'KIVILCIM', 'POYRAZ', 'KARTAL', 'YILDIZ', 'ŞİMŞEK', 'KAYA', 'FIRTINA', 'BULUT', 'DEMİR', 'ÇAKAL', 'PARS', 'ASLAN', 'KURT', 'ŞAHİN',
+  'DOĞAN', 'TOLGA', 'ALP', 'KORAY', 'ECE', 'DENİZ', 'ARDA', 'MERT', 'EMRE', 'CAN', 'ZEYNEP', 'ELİF', 'SELİN', 'BURAK', 'OZAN', 'KEREM', 'ATLAS', 'TURBO', 'ROKET', 'PİSTON'];
 const COLS = ['#FFC531', '#4FC3F7', '#FF6FA8', '#7CE07A', '#B48CF2', '#FF8A3D', '#5EEAD4', '#F87171', '#A3E635', '#E5E7EB'];
 const LEVELS = {
   volkan: { name: 'BÖLÜM 1 · VOLKAN', hz: 'LAV YÜKSELİYOR', sky: ['#140B1A', '#4A1A24', '#B8431F'], death: 'lava düştü' },
@@ -30,6 +33,7 @@ window.addEventListener('resize', resize); resize();
 // ---- dünya ----
 let LV = 'volkan', seed = 1, map = null;
 let bgCv, terrCv, tctx, solid;      // arka plan, adalar (çizim), katı ızgara
+const deathStats = {};
 let trucks = [], shells = [], parts = [], feed = [];
 let hazardY = SEA, time = 0, state = 'menu', kills = 0, camX = 0, camY = 0, endTimer = 0;
 const rnd = Math.random;
@@ -38,7 +42,9 @@ function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.h
 const P = (d) => new Path2D(d);
 
 function drawBackground() {
-  bgCv = mk(W, H); const b = bgCv.getContext('2d'); const L = LEVELS[LV];
+  bgCv = mk(SEG_W * SEG_C, SEG_H * SEG_R); const b = bgCv.getContext('2d'); const L = LEVELS[LV];
+  b.scale(SEG_C, SEG_R);   // tek parça ölçüsünde çizilip büyütülür
+  const W = SEG_W, H = SEG_H;
   const g = b.createLinearGradient(0, 0, 0, H); g.addColorStop(0, L.sky[0]); g.addColorStop(0.55, L.sky[1]); g.addColorStop(1, L.sky[2]);
   b.fillStyle = g; b.fillRect(0, 0, W, H);
   const ridge = (base, amp, col, a) => { b.globalAlpha = a; b.fillStyle = col; b.beginPath(); b.moveTo(-10, H); for (let x = -10; x < W + 120; x += 80 + rnd() * 60) b.lineTo(x, base - rnd() * amp); b.lineTo(W + 10, H); b.fill(); b.globalAlpha = 1; };
@@ -62,10 +68,22 @@ function drawBackground() {
 }
 function cloud(b, x, y, sc, col) { b.fillStyle = col; b.beginPath(); b.arc(x, y, 22 * sc, 0, 7); b.arc(x + 22 * sc, y - 10 * sc, 26 * sc, 0, 7); b.arc(x + 50 * sc, y, 20 * sc, 0, 7); b.fill(); b.beginPath(); b.ellipse(x + 25 * sc, y + 6 * sc, 46 * sc, 16 * sc, 0, 0, 7); b.fill(); }
 
+function eachIsl(c, fn) { map.segs.forEach((sg) => { c.save(); c.translate(sg.ox, sg.oy); sg.m.isl.forEach(fn); c.restore(); }); }
+function buildMap(seed) {
+  const segs = [], spots = [], trees = [];
+  for (let r = 0; r < SEG_R; r++) for (let c = 0; c < SEG_C; c++) {
+    const m = window.haritaUret(seed + (r * SEG_C + c) * 7919, LV), ox = c * SEG_W, oy = r * SEG_H;
+    segs.push({ ox: ox, oy: oy, m: m });
+    m.spots.forEach((p) => spots.push({ x: p.x + ox, y: p.y + oy }));
+    m.trees.forEach((t) => trees.push({ x: t.x + ox, y: t.y + oy, s: t.s }));
+  }
+  for (let i = spots.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = spots[i]; spots[i] = spots[j]; spots[j] = t; }
+  return { segs: segs, spots: spots, trees: trees };
+}
 function drawTerrain() {
   terrCv = mk(W, H); tctx = terrCv.getContext('2d');
   const t = tctx;
-  map.isl.forEach((I) => {
+  eachIsl(t, (I) => {
     const body = P(I.d);
     if (LV === 'volkan') {
       const g = t.createLinearGradient(0, I.top - 60, 0, I.top + I.depth); g.addColorStop(0, '#3D3346'); g.addColorStop(0.55, '#241C2C'); g.addColorStop(1, '#7A2E1A');
@@ -106,7 +124,7 @@ function drawTerrain() {
   });
   // katı ızgara: sadece ada gövdeleri (süsler katı değil)
   const m = mk(W, H), mc = m.getContext('2d'); mc.fillStyle = '#000';
-  map.isl.forEach((I) => mc.fill(P(I.d)));
+  eachIsl(mc, (I) => mc.fill(P(I.d)));
   const px = mc.getImageData(0, 0, W, H).data;
   solid = new Uint8Array(W * H);
   for (let i = 0, j = 3; i < solid.length; i++, j += 4) solid[i] = px[j] > 100 ? 1 : 0;
@@ -122,7 +140,7 @@ function carve(cx, cy, R) {
 
 // ---- araçlar ----
 function newTruck(i, sp) {
-  return { i: i, name: NAMES[i], col: COLS[i], bot: i > 0, x: sp.x, y: sp.y - 2, vx: 0, vy: 0, grav: 1, onG: false, hp: 100, en: 1, alive: true,
+  return { i: i, name: NAMES[i] || 'BOT' + i, col: COLS[i % COLS.length], bot: i > 0, x: sp.x, y: sp.y - 2, vx: 0, vy: 0, grav: 1, onG: false, hp: 100, en: 1, alive: true,
     face: sp.x > W / 2 ? -1 : 1, aim: sp.x > W / 2 ? Math.PI + 0.5 : -0.5, ang: 0, wheel: 0, move: 0, cool: i ? 1 + rnd() * 2 : 0.3, blocked: 0, think: 0, kills: 0,
     want: 0, jumpT: 0, flash: 0, sus: 0, susV: 0, ammo: AMMO, rl: 0, atk: 1 + rnd() * 2 };
 }
@@ -191,6 +209,7 @@ function updTruck(v, dt) {
   // süspansiyon yayı
   v.susV += (-260 * v.sus - 16 * v.susV) * dt; v.sus += v.susV * dt;
   if (v.sus > 7) { v.sus = 7; v.susV = Math.min(0, v.susV); } else if (v.sus < -4) { v.sus = -4; v.susV = Math.max(0, v.susV); }
+  if (v.y < 60 && v.vy < 0) v.vy *= 0.85;   // dünyanın tavanı
   // tehlike
   if (v.y - g * 20 > hazardY + 6 || v.y > H + 60) kill(v, null, 'hz');
   v.cool -= dt; v.flash = Math.max(0, v.flash - dt);
@@ -208,6 +227,11 @@ function fire(v) {
   const pv = pivot(v);
   const c = Math.cos(v.aim), s = Math.sin(v.aim);
   shells.push({ x: pv.x + c * 26, y: pv.y + s * 26, vx: c * SHELL_V, vy: s * SHELL_V, o: v, t: 0 });
+  if (!v.onG && v.grav > 0) {   // havada geri tepme: aşağı atınca yukarı taşır
+    v.vx = Math.max(-420, Math.min(420, v.vx - c * RECOIL * 0.5));
+    if (s > 0.15) { v.vy = Math.max(-700, Math.min(v.vy, 0) * 0.4 - RECOIL * s); v.jumping = true; v.susV -= 40; }
+    else v.vy -= s * RECOIL * 0.35;
+  }
   for (let i = 0; i < 8; i++) parts.push({ x: pv.x + c * 28, y: pv.y + s * 28, vx: c * 140 + (rnd() - 0.5) * 120, vy: s * 140 + (rnd() - 0.5) * 120, l: 0.3, c: i % 2 ? '#FFE9A8' : '#C9C3D8', r: 3 + rnd() * 2 });
   return true;
 }
@@ -228,7 +252,7 @@ function explode(x, y, owner) {
     const R = BLAST + 50;
     if (d < R) {
       const f = 1 - d / R;
-      if (d < BLAST + 26) { v.hp -= v === owner ? 4 : Math.round(12 + 30 * (1 - d / (BLAST + 26))); v.flash = 0.2; }
+      if (d < BLAST + 26) { v.hp -= v === owner ? 2 : Math.round(8 + 14 * (1 - d / (BLAST + 26))); v.flash = 0.2; }
       let nx = (cx - x) / (d || 1), ny = (cy - y) / (d || 1);
       if (ny * v.grav < 0.2) { ny -= v.grav * 0.6; const l = Math.hypot(nx, ny); nx /= l; ny /= l; }   // alttan gelen patlama yukarı fırlatır
       if (owner && owner !== v) { v.lastBy = owner; v.lastT = time; } else if (owner === v) v.selfT = time;
@@ -247,13 +271,20 @@ function kill(v, by, how) {
   if (!v.alive) return;  v.alive = false; v.hp = 0;
   for (let i = 0; i < 30; i++) { const a = rnd() * 7, sp = 60 + rnd() * 220; parts.push({ x: v.x, y: v.y - 20 * v.grav, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 100, l: 0.8 + rnd() * 0.6, c: i % 2 ? v.col : '#1B1630', r: 2 + rnd() * 3, g: 1 }); }
   let msg;
+  const self = (how === 'hz' && time - (v.selfT || -9) < 4) || by === v;
   if (how === 'hz' && v.lastBy && time - v.lastT < 4 && v.lastBy.alive) { by = v.lastBy; how = 'push'; }
   if (by && by !== v && (how === 'shot' || how === 'push')) { by.kills++; if (!by.bot) kills++; msg = how === 'push' ? by.name + ' → ' + v.name + ' (itildi)' : by.name + ' → ' + v.name; }
   else if (by === v) msg = v.name + ' kendini vurdu'; else msg = v.name + ' ' + LEVELS[LV].death;
+  deathStats[how + (self ? '-kendi' : '')] = (deathStats[how + (self ? '-kendi' : '')] || 0) + 1;
   feed.unshift({ t: 4, m: msg }); if (feed.length > 4) feed.pop();
 }
 
 // ---- botlar ----
+function clearLine(x0, y0, x1, y1) { // arada ada var mı? (botlar duvarın arkasındakine ateş etmesin)
+  const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / 10);
+  for (let k = 2; k < n - 1; k++) { const t = k / n; if (S(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)) return false; }
+  return true;
+}
 function groundBelow(x, y) { for (let yy = y + 4; yy < hazardY - 20; yy += 6) if (S(x, yy)) return true; return false; }
 function rocketJump(v, dir) { // altına, biraz arkasına roket at
   if (v.ammo <= 0 || v.cool > 0) return false;
@@ -301,7 +332,11 @@ function botThink(v, dt) {
     if (v.jumpT <= 0 && v.ammo >= 2 && rnd() < 0.003 && safeJump(v, mv) && rocketJump(v, mv)) { v.jumpT = 1.5; v.aimHold = 0.25; }
   } else if (v.grav > 0 && !v.onG) {
     // havada: altında zemin yoksa yön değiştir
-    if (!groundBelow(v.x + mv * 30, v.y)) { const alt = [-mv, 0, mv].find((d) => groundBelow(v.x + d * 60, v.y)); mv = alt === undefined ? 0 : alt; }
+    if (!groundBelow(v.x + mv * 30, v.y)) {
+      const alt = [mv, -mv, 1, -1].find((d) => { for (let ax = 60; ax <= 360; ax += 60) if (groundBelow(v.x + d * ax, v.y - 120)) return true; return false; });
+      mv = alt === undefined ? 0 : alt;
+      if (v.vy > 120 && v.ammo > 0 && v.cool <= 0 && !groundBelow(v.x + v.vx * 0.5, v.y)) { v.aim = Math.PI / 2 + mv * 0.45; fire(v); v.aimHold = 0.25; }
+    }
   } else if (v.grav < 0) {
     // tavanda: aşağısı güvenli olan yere git, sonra bırak
     const safe = groundBelow(v.x, v.y);
@@ -322,10 +357,10 @@ function botThink(v, dt) {
   let a;
   if (disc >= 0) { const th = Math.atan((vv * vv - Math.sqrt(disc)) / (gg * Math.abs(X || 1))); a = X >= 0 ? -th : Math.PI + th; }
   else a = X >= 0 ? -Math.PI / 4 : -3 * Math.PI / 4;
-  if (v.think > 0.85 || !v.err) v.err = (rnd() - 0.5) * 0.34; a += v.err;
+  if (v.think > 0.85 || !v.err) v.err = (rnd() - 0.5) * 0.5; a += v.err;
   let da = Math.atan2(Math.sin(a - v.aim), Math.cos(a - v.aim)); v.aim += da * Math.min(1, dt * 6);
   // bir roketi zıplamak için sakla
-  if (v.atk <= 0 && adx < 900 && bd > 110 && Math.abs(da) < 0.2 && (v.ammo >= 2 || rnd() < 0.3)) { if (fire(v)) v.atk = 1.2 + rnd() * 1.6; }
+  if (v.atk <= 0 && adx < 650 && clearLine(pv.x, pv.y, tgt.x, tgt.y - tgt.grav * 22) && bd > 110 && Math.abs(da) < 0.2 && (v.ammo >= 2 || rnd() < 0.3)) { if (fire(v)) v.atk = 3.2 + rnd() * 3; }
 }
 
 // ---- girdi ----
@@ -373,12 +408,12 @@ function playerInput() {
 
 // ---- oyun akışı ----
 const $ = (id) => document.getElementById(id);
-const UI = ['hud', 'feed', 'bars', 'ctlL', 'ctlR'];
+const UI = ['hud', 'feed', 'bars', 'ammo', 'ctlL', 'ctlR'];
 function start(lv) {
   LV = lv; seed = Math.floor(Math.random() * 999999);
-  map = window.haritaUret(seed, LV);
+  map = buildMap(seed);
   drawBackground(); drawTerrain();
-  trucks = map.spots.slice(0, 10).map((sp, i) => newTruck(i, sp));
+  trucks = map.spots.slice(0, PLAYERS).map((sp, i) => newTruck(i, sp));
   shells = []; parts = []; feed = []; hazardY = SEA; time = 0; kills = 0; endTimer = 0;
   state = 'play';
   $('menu').classList.add('hide'); $('end').classList.add('hide');
@@ -395,13 +430,13 @@ function endGame(win) {
   state = 'end';
   const left = trucks.filter((t) => t.alive).length;
   $('endTitle').textContent = win ? 'ZAFER!' : 'ELENDİN';
-  $('endText').textContent = win ? '10 araç arasında son ayakta kalan sensin. Leş: ' + kills + '.' : 'Sıralaman: ' + (left + 1) + '. / 10 · Leş: ' + kills + '.';
+  $('endText').textContent = win ? trucks.length + ' araç arasında son ayakta kalan sensin. Leş: ' + kills + '.' : 'Sıralaman: ' + (left + 1) + '. / ' + trucks.length + ' · Leş: ' + kills + '.';
   $('end').classList.remove('hide');
 }
 
 function update(dt) {
   time += dt;
-  if (time > 20) hazardY = Math.max(260, hazardY - dt * 5);
+  if (time > HZ_START) hazardY = Math.max(H * 0.3, hazardY - dt * 7);
   if (state === 'play' || state === 'end') {
     if (state === 'play') playerInput();
     trucks.forEach((v) => { if (v.alive && v.bot) botThink(v, dt); });
@@ -459,95 +494,43 @@ function bodyPath() {
   p.quadraticCurveTo(47, -24, 43, -24); p.lineTo(-40, -24); p.quadraticCurveTo(-43, -24, -43, -27); p.closePath();
   return p;
 }
-function makeBody(col) {
+const INK = '#1B1630';
+function makeBody(col) {   // sade, düz renkli çizim
   const c = mk(BW * SPR, BH * SPR).getContext('2d');
   c.scale(SPR, SPR); c.translate(-BX, -BY); c.lineJoin = 'round'; c.lineCap = 'round';
-  // şasi ve amortisörler
-  c.fillStyle = '#1E1A2B'; rr(c, -34, -26, 68, 6, 2); c.fill();
-  [-WX, WX].forEach((wx) => {
-    c.save(); c.translate(wx, WY); c.rotate(wx < 0 ? 0.35 : -0.35);
-    c.fillStyle = '#2B2638'; rr(c, -3, -16, 6, 16, 2); c.fill();
-    c.strokeStyle = mix(col, '#FFFFFF', 0.15); c.lineWidth = 1.6; c.beginPath();
-    for (let k = 0; k < 5; k++) { c.moveTo(-4.5, -15 + k * 3); c.lineTo(4.5, -13.5 + k * 3); } c.stroke();
-    c.fillStyle = '#9AA3B5'; c.fillRect(-1.2, -18, 2.4, 6);
-    c.restore();
-  });
+  // amortisörler
+  c.strokeStyle = INK; c.lineWidth = 5; c.beginPath(); c.moveTo(-WX, WY); c.lineTo(-WX + 6, -28); c.moveTo(WX, WY); c.lineTo(WX - 6, -28); c.stroke();
   // gövde
   const body = bodyPath();
-  c.save(); c.shadowColor = 'rgba(0,0,0,0.45)'; c.shadowBlur = 6; c.shadowOffsetY = 2;
-  const g = c.createLinearGradient(0, -58, 0, -24);
-  g.addColorStop(0, mix(col, '#FFFFFF', 0.45)); g.addColorStop(0.35, col); g.addColorStop(0.75, mix(col, '#000000', 0.3)); g.addColorStop(1, mix(col, '#000000', 0.55));
-  c.fillStyle = g; c.fill(body); c.restore();
+  c.fillStyle = col; c.fill(body);
   c.save(); c.clip(body);
-  // alt koyu bant (marşpiyel)
-  c.fillStyle = 'rgba(20,16,32,0.55)'; c.fillRect(-45, -29, 95, 6);
-  // yarış şeritleri
-  c.fillStyle = 'rgba(255,255,255,0.85)'; c.fillRect(-45, -36, 95, 2.2);
-  c.fillStyle = 'rgba(20,16,32,0.7)'; c.fillRect(-45, -33.2, 95, 1.2);
-  // kasa içi (arka)
-  c.fillStyle = mix(col, '#000000', 0.6); rr(c, -40, -42, 32, 3, 1); c.fill();
-  // parlak üst yansıma
-  const hl = c.createLinearGradient(0, -58, 0, -46); hl.addColorStop(0, 'rgba(255,255,255,0.35)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
-  c.fillStyle = hl; c.fillRect(-45, -60, 95, 14);
-  // kapı çizgileri ve kol
-  c.strokeStyle = 'rgba(10,8,20,0.45)'; c.lineWidth = 0.9; c.beginPath();
-  c.moveTo(-3, -42); c.lineTo(-3, -27); c.moveTo(24, -44); c.lineTo(25, -28); c.moveTo(-3, -27); c.lineTo(25, -28); c.stroke();
-  c.fillStyle = 'rgba(10,8,20,0.6)'; rr(c, 14, -40, 6, 1.6, 0.8); c.fill();
+  c.fillStyle = mix(col, '#000000', 0.28); c.fillRect(-45, -31, 95, 8);       // alt koyu bant
+  c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(-45, -60, 95, 5);       // üst parlaklık
   c.restore();
-  // camurluk kemerleri
-  [-WX, WX].forEach((wx) => {
-    c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(wx, WY, WR + 2.5, 0, 7); c.fill(); c.restore();
-    c.strokeStyle = '#14111E'; c.lineWidth = 4; c.beginPath(); c.arc(wx, WY, WR + 3.5, Math.PI * 1.08, Math.PI * 1.92); c.stroke();
-    c.strokeStyle = 'rgba(255,255,255,0.18)'; c.lineWidth = 1; c.beginPath(); c.arc(wx, WY, WR + 5.2, Math.PI * 1.15, Math.PI * 1.6); c.stroke();
-  });
-  // kabin camı
+  [-WX, WX].forEach((wx) => { c.save(); c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(wx, WY, WR + 2.5, 0, 7); c.fill(); c.restore(); });
+  c.strokeStyle = INK; c.lineWidth = 2.4; c.stroke(body);
+  [-WX, WX].forEach((wx) => { c.beginPath(); c.arc(wx, WY, WR + 2.5, Math.PI * 1.05, Math.PI * 1.95); c.stroke(); });
+  // cam
   const win = new Path2D('M0 -55 L14.5 -55 L22 -44 L0 -44 Z');
-  const wg = c.createLinearGradient(0, -55, 10, -44); wg.addColorStop(0, '#9CC7F0'); wg.addColorStop(0.45, '#2E4A78'); wg.addColorStop(1, '#141B33');
-  c.fillStyle = wg; c.fill(win);
-  c.save(); c.clip(win); c.fillStyle = 'rgba(255,255,255,0.45)'; c.beginPath(); c.moveTo(4, -56); c.lineTo(8, -56); c.lineTo(2, -43); c.lineTo(-2, -43); c.fill();
-  c.fillStyle = 'rgba(255,255,255,0.2)'; c.beginPath(); c.moveTo(10, -56); c.lineTo(11.5, -56); c.lineTo(5.5, -43); c.lineTo(4, -43); c.fill(); c.restore();
-  c.strokeStyle = '#14111E'; c.lineWidth = 1.2; c.stroke(win);
-  c.strokeStyle = mix(col, '#000000', 0.35); c.lineWidth = 1.6; c.beginPath(); c.moveTo(10.5, -55); c.lineTo(10.5, -44); c.stroke();
-  // tavan lambaları
-  [3, 7, 11].forEach((x) => { c.fillStyle = '#FFE9A8'; rr(c, x - 1.4, -60.5, 2.8, 2.2, 0.8); c.fill(); });
-  c.fillStyle = '#14111E'; rr(c, 1, -59, 13, 1.4, 0.6); c.fill();
-  // ön tampon, ızgara, far
-  c.fillStyle = '#1E1A2B'; rr(c, 41, -29, 9, 6, 2); c.fill();
-  c.fillStyle = 'rgba(255,255,255,0.25)'; c.fillRect(42, -28.5, 7, 1);
-  c.fillStyle = '#14111E'; rr(c, 43.5, -38, 3, 7, 1); c.fill();
-  c.save(); c.shadowColor = '#FFE9A8'; c.shadowBlur = 6; c.fillStyle = '#FFF6D6'; rr(c, 44.5, -39.5, 2.8, 4, 1); c.fill(); c.restore();
-  // arka tampon ve stop lambası
-  c.fillStyle = '#1E1A2B'; rr(c, -46, -29, 6, 6, 2); c.fill();
-  c.save(); c.shadowColor = '#FF3B3B'; c.shadowBlur = 5; c.fillStyle = '#FF4D4D'; rr(c, -44.5, -40, 2.2, 5, 1); c.fill(); c.restore();
-  // dış çizgi
-  c.strokeStyle = 'rgba(12,9,22,0.9)'; c.lineWidth = 1.4; c.stroke(body);
-  c.save(); c.clip(body); c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 1; c.translate(0, 1.1); c.beginPath();
-  c.moveTo(-42, -41); c.lineTo(-7, -41); c.moveTo(-2.5, -56.5); c.lineTo(15, -56.5); c.moveTo(28, -43); c.lineTo(42, -40); c.stroke(); c.restore();
+  c.fillStyle = '#BFE6FF'; c.fill(win); c.lineWidth = 2; c.stroke(win);
+  c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.moveTo(4, -54); c.lineTo(7, -54); c.lineTo(3, -45); c.lineTo(0.5, -45); c.fill();
+  // far ve stop
+  c.fillStyle = '#FFE9A8'; c.beginPath(); c.arc(45, -36, 2.4, 0, 7); c.fill();
+  c.fillStyle = '#FF4D4D'; c.fillRect(-43, -39, 2.5, 4);
   // taret kaidesi
-  const tg = c.createLinearGradient(0, -50, 0, -40); tg.addColorStop(0, '#5A5470'); tg.addColorStop(1, '#1A1626');
-  c.fillStyle = tg; c.beginPath(); c.moveTo(-31, -41); c.lineTo(-29, -46); c.lineTo(-13, -46); c.lineTo(-11, -41); c.closePath(); c.fill();
-  c.strokeStyle = '#0E0B16'; c.lineWidth = 1; c.stroke();
+  c.fillStyle = INK; c.beginPath(); c.moveTo(-31, -41); c.lineTo(-28, -46); c.lineTo(-14, -46); c.lineTo(-11, -41); c.closePath(); c.fill();
   return c.canvas;
 }
 function makeWheel(col) {
   const R = WR, S2 = SPR * 2, size = (R + 2) * 2;
   const c = mk(size * S2, size * S2).getContext('2d'); c.scale(S2, S2); c.translate(R + 2, R + 2);
-  // tırtıllar
-  c.fillStyle = '#100E18';
-  for (let k = 0; k < 14; k++) { c.save(); c.rotate(k * Math.PI * 2 / 14); rr(c, -2.2, -R - 1.4, 4.4, 4, 1.2); c.fill(); c.restore(); }
-  const tg = c.createRadialGradient(-3, -4, 2, 0, 0, R);
-  tg.addColorStop(0, '#3B3550'); tg.addColorStop(0.7, '#1E1A2B'); tg.addColorStop(1, '#0C0A12');
-  c.fillStyle = tg; c.beginPath(); c.arc(0, 0, R - 0.5, 0, 7); c.fill();
-  c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = 1; c.beginPath(); c.arc(0, 0, R - 3.5, 0, 7); c.stroke();
-  // jant
-  const rg = c.createRadialGradient(-2, -2, 1, 0, 0, 8.5);
-  rg.addColorStop(0, '#FFFFFF'); rg.addColorStop(0.5, '#C9CFDB'); rg.addColorStop(1, '#6B7385');
-  c.fillStyle = rg; c.beginPath(); c.arc(0, 0, 8.5, 0, 7); c.fill();
-  c.fillStyle = '#2A2536';
-  for (let k = 0; k < 5; k++) { c.save(); c.rotate(k * Math.PI * 2 / 5 + 0.6); c.beginPath(); c.moveTo(2.6, -1.6); c.lineTo(7, -3.2); c.lineTo(7, 3.2); c.lineTo(2.6, 1.6); c.closePath(); c.fill(); c.restore(); }
-  c.strokeStyle = '#4A5163'; c.lineWidth = 1; c.beginPath(); c.arc(0, 0, 8.5, 0, 7); c.stroke();
-  c.fillStyle = col; c.beginPath(); c.arc(0, 0, 2.8, 0, 7); c.fill();
-  c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.arc(-0.8, -0.8, 0.9, 0, 7); c.fill();
+  c.fillStyle = INK;
+  for (let k = 0; k < 10; k++) { c.save(); c.rotate(k * Math.PI / 5); c.fillRect(-2.2, -R - 1.2, 4.4, 3.5); c.restore(); }
+  c.beginPath(); c.arc(0, 0, R - 0.5, 0, 7); c.fill();
+  c.fillStyle = '#3A3450'; c.beginPath(); c.arc(0, 0, R - 4, 0, 7); c.fill();
+  c.fillStyle = '#D5DAE3'; c.beginPath(); c.arc(0, 0, 7.5, 0, 7); c.fill();
+  c.strokeStyle = INK; c.lineWidth = 2; c.beginPath(); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2; c.moveTo(Math.cos(a) * 3, Math.sin(a) * 3); c.lineTo(Math.cos(a) * 7.5, Math.sin(a) * 7.5); } c.stroke();
+  c.fillStyle = col; c.beginPath(); c.arc(0, 0, 3, 0, 7); c.fill();
   return c.canvas;
 }
 function truckSprites(col) { return sprites[col] || (sprites[col] = { body: makeBody(col), wheel: makeWheel(col) }); }
@@ -559,9 +542,6 @@ function drawTruck0(v) {
   const g = v.grav, sp = truckSprites(v.col);
   if (v.onG && g > 0) { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.beginPath(); ctx.ellipse(v.x, v.y + 1, 40, 4, v.ang, 0, 7); ctx.fill(); }
   ctx.save(); ctx.translate(v.x, v.y); ctx.rotate(v.ang); ctx.scale(v.face, g);
-  // far ışığı
-  const cone = ctx.createLinearGradient(46, 0, 140, 0); cone.addColorStop(0, 'rgba(255,233,168,0.28)'); cone.addColorStop(1, 'rgba(255,233,168,0)');
-  ctx.fillStyle = cone; ctx.beginPath(); ctx.moveTo(46, -38); ctx.lineTo(140, -62); ctx.lineTo(140, -14); ctx.closePath(); ctx.fill();
   ctx.drawImage(sp.body, BX, BY + v.sus, BW, BH);
   if (v.flash > 0) { ctx.globalAlpha = v.flash * 3; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(sp.body, BX, BY + v.sus, BW, BH); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
   [-WX, WX].forEach((wx) => {
@@ -572,16 +552,11 @@ function drawTruck0(v) {
   // taret + namlu
   const pv = pivot(v), ca = Math.cos(v.aim), sa = Math.sin(v.aim);
   ctx.save(); ctx.translate(pv.x, pv.y); ctx.rotate(v.aim);
-  const bg = ctx.createLinearGradient(0, -3, 0, 3); bg.addColorStop(0, '#B8BFCC'); bg.addColorStop(0.45, '#5B6273'); bg.addColorStop(1, '#22202E');
-  ctx.fillStyle = bg; rr(ctx, 0, -2.6, 27, 5.2, 1.5); ctx.fill();
-  ctx.fillStyle = '#1A1626'; rr(ctx, 23, -3.6, 6, 7.2, 1.5); ctx.fill();
-  ctx.fillStyle = v.col; ctx.fillRect(12, -2.6, 2.5, 5.2);
+  ctx.fillStyle = INK; rr(ctx, -1, -4, 31, 8, 2.5); ctx.fill();
+  ctx.fillStyle = '#C9CFDB'; rr(ctx, 1, -2, 23, 4, 1.5); ctx.fill();
   ctx.restore();
-  const dg = ctx.createRadialGradient(pv.x - 2, pv.y - 3, 1, pv.x, pv.y, 8);
-  dg.addColorStop(0, '#8A84A3'); dg.addColorStop(0.6, '#2E2940'); dg.addColorStop(1, '#14111E');
-  ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(pv.x, pv.y, 7.5, 0, 7); ctx.fill();
-  ctx.strokeStyle = '#0E0B16'; ctx.lineWidth = 1; ctx.stroke();
-  ctx.fillStyle = v.col; ctx.beginPath(); ctx.arc(pv.x, pv.y, 2, 0, 7); ctx.fill();
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(pv.x, pv.y, 8, 0, 7); ctx.fill();
+  ctx.fillStyle = v.col; ctx.beginPath(); ctx.arc(pv.x, pv.y, 5.5, 0, 7); ctx.fill();
   // isim + can
   const ly = g > 0 ? v.y - 80 : v.y + 76;
   ctx.font = '800 11px "Exo 2", sans-serif'; ctx.textAlign = 'center';
@@ -593,33 +568,31 @@ function drawTruck0(v) {
 }
 function drawRocket(s) {
   ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(s.vy, s.vx));
-  const fl = 7 + rnd() * 6;
-  const fg = ctx.createLinearGradient(-8 - fl, 0, -6, 0); fg.addColorStop(0, 'rgba(255,90,31,0)'); fg.addColorStop(0.5, '#FF8A3D'); fg.addColorStop(1, '#FFF1C2');
-  ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(-6, -2.6); ctx.lineTo(-8 - fl, 0); ctx.lineTo(-6, 2.6); ctx.fill();
-  ctx.fillStyle = '#3A3450'; ctx.beginPath(); ctx.moveTo(-7, -2); ctx.lineTo(-10, -5.5); ctx.lineTo(-3, -2); ctx.moveTo(-7, 2); ctx.lineTo(-10, 5.5); ctx.lineTo(-3, 2); ctx.fill();
-  const bg = ctx.createLinearGradient(0, -2.6, 0, 2.6); bg.addColorStop(0, '#FFFFFF'); bg.addColorStop(0.5, '#C9CFDB'); bg.addColorStop(1, '#6B7385');
-  ctx.fillStyle = bg; rr(ctx, -7, -2.6, 13, 5.2, 2); ctx.fill();
-  ctx.fillStyle = s.o.col; ctx.fillRect(-2, -2.6, 2.2, 5.2);
-  ctx.fillStyle = '#E5484D'; ctx.beginPath(); ctx.moveTo(5, -2.6); ctx.quadraticCurveTo(10, -1.5, 11, 0); ctx.quadraticCurveTo(10, 1.5, 5, 2.6); ctx.fill();
+  ctx.fillStyle = '#FF8A3D'; ctx.beginPath(); ctx.moveTo(-6, -2.5); ctx.lineTo(-13 - rnd() * 5, 0); ctx.lineTo(-6, 2.5); ctx.fill();
+  ctx.fillStyle = INK; rr(ctx, -8, -3.6, 17, 7.2, 3); ctx.fill();
+  ctx.fillStyle = '#F2F4F8'; rr(ctx, -6.5, -2.2, 11, 4.4, 2); ctx.fill();
+  ctx.fillStyle = s.o.col; ctx.fillRect(-1.5, -2.2, 2.5, 4.4);
+  ctx.fillStyle = '#E5484D'; ctx.beginPath(); ctx.arc(5, 0, 2.2, 0, 7); ctx.fill();
   ctx.restore();
 }
 function drawHazard() {
   const y = hazardY, t = time;
   if (LV === 'gok') {
-    for (let x = -40 + ((t * 10) % 70); x < W + 60; x += 70) cloud(ctx, x - 70, y + 8 + Math.sin(x * 0.05) * 6, 1.6, 'rgba(255,255,255,0.95)');
-    for (let x = -20 - ((t * 6) % 90); x < W + 60; x += 90) cloud(ctx, x, y - 8 + Math.cos(x * 0.04) * 5, 1.3, 'rgba(246,198,208,0.9)');
+    for (let x = Math.floor(Math.max(0, camX - 140) / 70) * 70 - 40 + ((t * 10) % 70); x < Math.min(W, camX + SW / scale + 140); x += 70) cloud(ctx, x - 70, y + 8 + Math.sin(x * 0.05) * 6, 1.6, 'rgba(255,255,255,0.95)');
+    for (let x = Math.floor(Math.max(0, camX - 140) / 90) * 90 - 20 - ((t * 6) % 90); x < Math.min(W, camX + SW / scale + 140); x += 90) cloud(ctx, x, y - 8 + Math.cos(x * 0.04) * 5, 1.3, 'rgba(246,198,208,0.9)');
     ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, y + 30, W, H + 200 - y);
     return;
   }
-  ctx.beginPath(); ctx.moveTo(0, H + 200);
-  for (let x = 0; x <= W; x += 20) ctx.lineTo(x, y + Math.sin(x * 0.02 + t * 2) * 5 + Math.sin(x * 0.007 - t) * 4);
-  ctx.lineTo(W, H + 200); ctx.closePath();
+  const x0 = Math.max(0, Math.floor(camX / 20) * 20 - 20), x1 = Math.min(W, camX + SW / scale + 40);
+  ctx.beginPath(); ctx.moveTo(x0, H + 200);
+  for (let x = x0; x <= x1; x += 20) ctx.lineTo(x, y + Math.sin(x * 0.02 + t * 2) * 5 + Math.sin(x * 0.007 - t) * 4);
+  ctx.lineTo(x1, H + 200); ctx.closePath();
   const g = ctx.createLinearGradient(0, y - 10, 0, y + 80);
-  if (LV === 'volkan') { g.addColorStop(0, '#FFD27A'); g.addColorStop(0.25, '#FF5A1F'); g.addColorStop(1, '#9E1B0C'); ctx.shadowColor = '#FF5A1F'; ctx.shadowBlur = 30; }
+  if (LV === 'volkan') { g.addColorStop(0, '#FFD27A'); g.addColorStop(0.25, '#FF5A1F'); g.addColorStop(1, '#9E1B0C'); }
   else { g.addColorStop(0, '#6FC0EE'); g.addColorStop(1, '#1E3F7A'); }
-  ctx.fillStyle = g; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.fillStyle = g; ctx.fill();
   ctx.strokeStyle = LV === 'volkan' ? '#FFF1C2' : '#D8F3FF'; ctx.lineWidth = 2.5;
-  ctx.beginPath(); for (let x = 0; x <= W; x += 20) { const yy = y + Math.sin(x * 0.02 + t * 2) * 5 + Math.sin(x * 0.007 - t) * 4; x ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke();
+  ctx.beginPath(); for (let x = x0; x <= x1; x += 20) { const yy = y + Math.sin(x * 0.02 + t * 2) * 5 + Math.sin(x * 0.007 - t) * 4; x > x0 ? ctx.lineTo(x, yy) : ctx.moveTo(x, yy); } ctx.stroke();
 }
 function drawAimPreview(v) {
   const pv = pivot(v); let x = pv.x + Math.cos(v.aim) * 30, y = pv.y + Math.sin(v.aim) * 30, vx = Math.cos(v.aim) * SHELL_V, vy = Math.sin(v.aim) * SHELL_V;
@@ -650,7 +623,7 @@ const pips = [0, 1, 2].map((k) => document.getElementById('am' + k));
 function hud() {
   if (state === 'menu' || !trucks.length) return;
   const left = trucks.filter((t) => t.alive).length, me = trucks[0];
-  const rem = Math.max(0, Math.ceil(20 - time));
+  const rem = Math.max(0, Math.ceil(HZ_START - time));
   const hzText = rem > 0 ? LEVELS[LV].hz + ' <b>0:' + String(rem).padStart(2, '0') + '</b>' : LEVELS[LV].hz + ' <b>!</b>';
   const key = left + '|' + hzText + '|' + kills + '|' + feed.map((f) => f.m).join(',');
   if (key !== lastHud) {
@@ -660,7 +633,7 @@ function hud() {
   }
   $('hpBar').style.width = Math.max(0, me.hp) + '%'; $('hpBar').style.background = me.hp < 35 ? '#FF5A1F' : '#7CE07A';
   $('enBar').style.width = Math.round(me.en * 100) + '%';
-  for (let k = 0; k < AMMO; k++) pips[k].style.width = (k < me.ammo ? 100 : k === me.ammo ? Math.round(me.rl / RELOAD * 100) : 0) + '%';
+  for (let k = 0; k < AMMO; k++) pips[k].style.height = (k < me.ammo ? 100 : k === me.ammo ? Math.round(me.rl / RELOAD * 100) : 0) + '%';
   const at = me.ammo > 0 ? String(me.ammo) : '…'; if (knob.textContent !== at) knob.textContent = at;
   knob.classList.toggle('empty', me.ammo === 0);
 }
@@ -673,7 +646,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
-window.__oyun = { get trucks() { return trucks; }, get state() { return state; }, rocketJump: rocketJump };
+window.__oyun = { get trucks() { return trucks; }, get state() { return state; }, rocketJump: rocketJump, deathStats: deathStats };
 // menünün arkasında örnek bir harita göster
 start('volkan'); state = 'menu'; UI.forEach((id) => $(id).classList.add('hide')); $('menu').classList.remove('hide');
 trucks.forEach((t) => (t.bot = true));
