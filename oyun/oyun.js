@@ -180,6 +180,11 @@ function newTruck(i, sp) {
   const k = ARAC.katman(v.skin, v.col); v.ty = k.ty;   // taret ortada, yüksekliği araç modeline göre
   return v;
 }
+// tavandan ayrıl: gövde olduğu yerde kalır, sadece temas noktası tekerleklerin altına geçer (adanın içine/üstüne geçmez)
+function unstick(v, vy) {
+  let y = v.y + 44; for (let k = 0; k < 20 && bodyHit(v.x, y, 1); k++) y++;
+  v.grav = 1; v.y = y; if (v.ry !== undefined) v.ry += 44; v.vy = vy; v.jumping = false; v.onG = false;
+}
 function footHit(x, y, g) { return S(x - 14, y) || S(x, y) || S(x + 14, y); }
 function headHit(x, y, g) { const hy = y - g * 44; return S(x - 14, hy) || S(x, hy) || S(x + 14, hy); }
 function bodyHit(x, y, g) {
@@ -191,7 +196,12 @@ function groundAt(x, y, g) { for (let s = -12; s <= 18; s++) { if (S(x, y + g * 
 
 function updTruck(v, dt) {
   const g = v.grav;
-  if (bodyHit(v.x, v.y - g, g)) { let k = 0; while (bodyHit(v.x, v.y - g, g) && k++ < 40) v.y -= g; }
+  if (bodyHit(v.x, v.y - g, g)) {
+    for (let k = 1; k <= 40; k++) {
+      if (!bodyHit(v.x, v.y - g * (k + 1), g)) { v.y -= g * k; break; }
+      if (!bodyHit(v.x, v.y + g * k - g, g) && !footHit(v.x, v.y + g * k - g, g)) { v.y += g * k; break; }
+    }
+  }
   if (v.ammo < AMMO) { v.rl += dt * (v.onG ? 1 : AIR_RELOAD); if (v.rl >= RELOAD) { v.rl = 0; v.ammo++; } } else v.rl = 0;
   v.onG = !!footHit(v.x, v.y + g, g);
   // yatay
@@ -220,14 +230,18 @@ function updTruck(v, dt) {
     } else {
       if (headHit(v.x, ny, g)) {
         if (g > 0 && v.jumping) {  // yapışkan tekerlek: tavana yapış (süre sınırı yok)
-          let y = ny - 44; let k = 0; while (S(v.x, y) && k++ < 30) y++;
-          v.y = y; v.grav = -1; v.vy = 0; v.ang = 0; addFeedOnce(v);
+          // adanın alt yüzeyini aşağıdan yukarı tara: araç her zaman adanın altında kalır, üstüne geçmez
+          let y = null;
+          for (const ox of [-14, 0, 14]) { for (let yy = Math.round(v.y); yy > v.y - 60; yy--) if (S(v.x + ox, yy)) { if (y === null || yy + 1 > y) y = yy + 1; break; } }
+          if (y !== null && !bodyHit(v.x, y, -1)) { v.y = y; v.grav = -1; v.vy = 0; v.ang = 0; v.onG = true; } else v.vy = 0;
         } else v.vy = 0;
       } else v.y = ny;
     }
   }
   // inişte zemine yapış (yokuş aşağı)
   if (!v.onG && Math.abs(v.vy) < 120) { for (let s = 1; s <= 8; s++) { if (footHit(v.x, v.y + g * s, g)) { v.y += g * (s - 1); if (Math.abs(v.vy) > 60) land(v, Math.abs(v.vy)); v.onG = true; v.vy = 0; break; } } }
+  // tavanda tutunacak yer kalmadıysa (adanın kenarı) bırak ve aşağı düş; yukarı savrulmaz
+  if (v.grav < 0 && !v.onG) unstick(v, 20);
   // eğim
   const yl = groundAt(v.x - 22, v.y, g), yr = groundAt(v.x + 22, v.y, g);
   let ta = 0; if (yl != null && yr != null) ta = Math.atan2(yr - yl, 44) * g;
@@ -295,7 +309,7 @@ function explode(x, y, owner) {
       v.susV -= 60 * Math.sqrt(f);   // kalkışta yaylar açılır
       v.onG = false;
       if (ny * v.grav < 0) v.jumping = true;                          // havaya kalktı: tavana çarparsa yapışır
-      if (v.grav < 0 && ny > 0.3) { v.grav = 1; v.jumping = false; }  // tavandayken aşağı itildi: kopar
+      if (v.grav < 0 && ny > 0.3) { const vy = v.vy; unstick(v, vy); }  // tavandayken aşağı itildi: kopar
       if (v.hp <= 0) kill(v, owner, 'shot');
     }
   });
@@ -372,7 +386,7 @@ function botThink(v, dt) {
   } else if (v.grav < 0) {
     // tavanda: aşağısı güvenli olan yere git, sonra bırak
     const safe = groundBelow(v.x, v.y);
-    if (rnd() < 0.004 && safe) { v.grav = 1; v.vy = 60; }
+    if (rnd() < 0.004 && safe) unstick(v, 60);
     if (v.blocked > 0.3) { v.want = -v.want; v.blocked = 0; }
   }
   v.jumpT -= dt;
@@ -398,7 +412,7 @@ window.addEventListener('keydown', (e) => { keys[e.code] = true; if (['Space', '
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 cv.addEventListener('mousemove', (e) => { mouse = { x: e.clientX, y: e.clientY }; });
 cv.addEventListener('mousedown', (e) => { if (state === 'play' && e.button === 0) { mouse = { x: e.clientX, y: e.clientY }; fire(trucks[0]); } });
-function drop() { const v = trucks[0]; if (v && v.alive && v.grav < 0) { v.grav = 1; v.vy = 60; v.jumping = false; } }
+function drop() { const v = trucks[0]; if (v && v.alive && v.grav < 0) unstick(v, 60); }
 // sol: sürüş joystiği (yatay sür, tavandayken aşağı çek = bırak)
 const mstick = document.getElementById('mstick'), mknob = document.getElementById('mknob');
 let moveTouch = null;
@@ -569,7 +583,6 @@ function drawTruck0(v) {
   ctx.drawImage(k.body, k.BX, k.BY + v.sus, k.BW, k.BH);
   if (v.flash > 0) { ctx.globalAlpha = v.flash * 3; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(k.body, k.BX, k.BY + v.sus, k.BW, k.BH); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; }
   [-WX, WX].forEach((wx) => {
-    if (g < 0) { ctx.save(); ctx.shadowColor = '#5EEAD4'; ctx.shadowBlur = 10; ctx.strokeStyle = 'rgba(94,234,212,0.9)'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(wx, WY, WR + 2.5, 0, 7); ctx.stroke(); ctx.restore(); }
     ctx.save(); ctx.translate(wx, WY); ctx.rotate(v.wheel); ctx.drawImage(k.wheel, -WR - 3, -WR - 3, (WR + 3) * 2, (WR + 3) * 2); ctx.restore();
   });
   if (k.fair) ctx.drawImage(k.fair, k.BX, k.BY + v.sus * 0.5, k.BW, k.BH);
