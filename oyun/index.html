@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#1B1630">
 <title>Kamyon Arena</title>
-<meta name="claude:search" content="Yandan görünüşlü, 10 araçlık bir canavar kamyon savaş oyunu: sen bir kamyonu sürersin, diğer dokuzu bottur. Havada süzülen tepeli adalar arasında zıplar, adaların altına tekerlekle yapışır, ateş ederek adaları kırarsın. Volkan, yeşil adalar ve gökyüzü bölümleri; alttan lav, su ya da bulutlar yükselir. Battle royale tarzı bir topçu oyunu.">
+<meta name="claude:search" content="Yandan görünüşlü, 10 araçlık bir canavar kamyon savaş oyunu: sen bir kamyonu sürersin, diğer dokuzu bottur. Havada süzülen tepeli adalar arasında aracının altına roket atarak zıplar, adaların altına tekerlekle yapışır, roketlerle adaları kırarsın; roketler sınırlıdır ve yeniden yüklenir. Volkan, yeşil adalar ve gökyüzü bölümleri; alttan lav, su ya da bulutlar yükselir. Battle royale tarzı bir topçu oyunu.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;800&display=swap">
 <style>
@@ -18,20 +18,23 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 .pill b{color:#FFD27A}
 .feed{position:fixed;right:calc(14px + env(safe-area-inset-right));top:calc(50px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
 .feed div{padding:3px 10px;background:rgba(20,16,40,.7);border-radius:6px;font-size:12px;font-weight:800}
-.bars{position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:220px;padding:8px 12px;background:rgba(20,16,40,.7);border:1px solid rgba(255,255,255,.25);border-radius:12px;display:flex;flex-direction:column;gap:5px;pointer-events:none}
+.bars{position:fixed;left:calc(16px + env(safe-area-inset-left));top:calc(56px + env(safe-area-inset-top));width:170px;opacity:.92;padding:8px 12px;background:rgba(20,16,40,.7);border:1px solid rgba(255,255,255,.25);border-radius:12px;display:flex;flex-direction:column;gap:5px;pointer-events:none}
 .bar{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;letter-spacing:1px}
 .bar span{width:52px}
 .bar i{flex:1;height:8px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden;display:block}
 .bar i em{display:block;height:100%;width:100%;background:#7CE07A;border-radius:4px}
 .bar.en i em{background:#5EEAD4}
+.bar.am i em{background:#FF8A3D}
 .ctl{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:flex-end}
 .ctl.l{left:calc(16px + env(safe-area-inset-left))}
 .ctl.r{right:calc(16px + env(safe-area-inset-right))}
 .btn{width:64px;height:64px;border-radius:50%;background:rgba(20,16,40,.7);border:1.5px solid rgba(255,255,255,.5);color:#fff;font:800 12px 'Exo 2',sans-serif;letter-spacing:1px;display:flex;align-items:center;justify-content:center;touch-action:none}
 .btn.on{background:rgba(255,255,255,.25)}
 .stick{position:relative;width:118px;height:118px;border-radius:50%;background:rgba(20,16,40,.45);border:1.5px solid rgba(255,255,255,.5);touch-action:none}
+.knob.mk{background:#E5E7EB}.knob.empty{background:#6B6480;color:#fff}
+.pips{display:flex;gap:4px;flex:1}.pips i{flex:1}
 .knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:#FFC531;color:#1B1630;font:800 11px 'Exo 2',sans-serif;display:flex;align-items:center;justify-content:center;letter-spacing:1px;pointer-events:none}
-.stick small{position:absolute;left:0;right:0;bottom:-18px;text-align:center;font-size:10px;font-weight:800;letter-spacing:1px;opacity:.85}
+.stick small{position:absolute;left:0;right:0;top:-17px;text-align:center;font-size:10px;font-weight:800;letter-spacing:1px;opacity:.85}
 .screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(14,10,28,.82);overflow:auto}
 .panel{width:min(760px,100%);display:flex;flex-direction:column;gap:14px;align-items:center;text-align:center}
 .panel h1{margin:0;font-size:clamp(30px,6vw,52px);letter-spacing:2px;color:#FFC531;text-shadow:0 4px 0 #1B1630}
@@ -64,26 +67,25 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 <div class="bars hide" id="bars">
 <div class="bar"><span>CAN</span><i><em id="hpBar"></em></i></div>
 <div class="bar en"><span>YAPIŞ</span><i><em id="enBar"></em></i></div>
+<div class="bar am"><span>ROKET</span><b class="pips"><i><em id="am0"></em></i><i><em id="am1"></em></i><i><em id="am2"></em></i></b></div>
 </div>
 <div class="ctl l hide" id="ctlL">
-<button type="button" class="btn" id="bL" aria-label="Sola git"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-<button type="button" class="btn" id="bR" aria-label="Sağa git"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+<div class="stick" id="mstick" role="button" aria-label="Sür: sağa ya da sola it"><div class="knob mk" id="mknob"><svg width="26" height="14" viewBox="0 0 26 14" fill="none" stroke="#1B1630" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2L2 7l5 5M19 2l5 5-5 5"/></svg></div><small>SÜR</small></div>
 </div>
 <div class="ctl r hide" id="ctlR">
-<button type="button" class="btn" id="bJ">ZIPLA</button>
-<div class="stick" id="stick" role="button" aria-label="Nişan al, bırakınca ateş et"><div class="knob" id="knob">ATEŞ</div><small>NİŞAN AL · BIRAK</small></div>
+<div class="stick" id="stick" role="button" aria-label="Nişan al, bırakınca roket at"><div class="knob" id="knob">3</div><small>NİŞAN AL · BIRAK</small></div>
 </div>
 
 <div class="screen" id="menu">
 <div class="panel">
 <h1>KAMYON ARENA</h1>
-<p>10 araçlık savaş. Sen bir kamyonu sürersin, diğer 9'u bot. Adaları vurup kır, rakipleri düşür, son ayakta kalan sen ol. Lav (ya da su) gittikçe yükselir. Zıplayıp bir adanın altına çarparsan tekerleklerin yapışır.</p>
+<p>10 araçlık savaş. Sen bir kamyonu sürersin, diğer 9'u bot. Adaları vurup kır, rakipleri düşür, son ayakta kalan sen ol. Lav (ya da su) gittikçe yükselir. Zıplamak için aracının altına roket at; bir adanın altına çarparsan tekerleklerin yapışır. 3 roketin var, her biri kendiliğinden yeniden yüklenir.</p>
 <div class="levels">
 <button type="button" class="lvl" data-lv="volkan"><div style="background:linear-gradient(#140B1A,#4A1A24 55%,#FF5A1F)"></div><span>BÖLÜM 1 · VOLKAN<small>Altta lav</small></span></button>
 <button type="button" class="lvl" data-lv="yesil"><div style="background:linear-gradient(#2B2D5C,#C2587A 55%,#4FA3D9)"></div><span>BÖLÜM 2 · YEŞİL ADALAR<small>Altta su</small></span></button>
 <button type="button" class="lvl" data-lv="gok"><div style="background:linear-gradient(#3A5BA8,#E58FA6 55%,#FFFFFF)"></div><span>BÖLÜM 3 · GÖKYÜZÜ<small>Altta boşluk</small></span></button>
 </div>
-<p class="keys">Klavye: A / D ya da ← → sür · W, ↑ ya da Boşluk zıpla · fareyle nişan al, tıklayınca ateş. Telefonda ekrandaki tuşlar.</p>
+<p class="keys">Klavye: A / D ya da ← → sür · fareyle nişan al, tıklayınca roket · tavandan inmek için S. Telefonda solda sürüş, sağda nişan joystiği.</p>
 </div>
 </div>
 

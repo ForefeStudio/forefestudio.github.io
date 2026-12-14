@@ -3,8 +3,10 @@
 'use strict';
 const W = 2400, H = 720, SEA = 660;
 const VIEW_H = 430 / (parseFloat(new URLSearchParams(location.search).get('zoom')) || 1);               // ekranda görünen dünya yüksekliği
-const GRAV = 1500, SPEED = 190, ACCEL = 900, JUMP = 600;
-const SHELL_V = 640, SHELL_G = 720, BLAST = 36;
+const GRAV = 1500, SPEED = 180, ACCEL = 1300;
+const SHELL_V = 700, SHELL_G = 260, BLAST = 38;      // roket
+const AMMO = 3, RELOAD = 1.7, PUSH = 1150;            // şarjör, roket başına yükleme süresi, patlama itişi
+const JUMP_VX = 320, JUMP_VY = 800;                   // roketle zıplama (botların tahmini)
 const NAMES = ['SEN', 'KUZGUN', 'GECE', 'BORA', 'TİLKİ', 'DUMAN', 'KIVILCIM', 'POYRAZ', 'KARTAL', 'YILDIZ'];
 const COLS = ['#FFC531', '#4FC3F7', '#FF6FA8', '#7CE07A', '#B48CF2', '#FF8A3D', '#5EEAD4', '#F87171', '#A3E635', '#E5E7EB'];
 const LEVELS = {
@@ -121,8 +123,8 @@ function carve(cx, cy, R) {
 // ---- araçlar ----
 function newTruck(i, sp) {
   return { i: i, name: NAMES[i], col: COLS[i], bot: i > 0, x: sp.x, y: sp.y - 2, vx: 0, vy: 0, grav: 1, onG: false, hp: 100, en: 1, alive: true,
-    face: sp.x > W / 2 ? -1 : 1, aim: sp.x > W / 2 ? Math.PI + 0.5 : -0.5, ang: 0, wheel: 0, move: 0, cool: 1 + rnd() * 2, blocked: 0, think: 0, kills: 0,
-    want: 0, jumpT: 0, flash: 0 };
+    face: sp.x > W / 2 ? -1 : 1, aim: sp.x > W / 2 ? Math.PI + 0.5 : -0.5, ang: 0, wheel: 0, move: 0, cool: i ? 1 + rnd() * 2 : 0.3, blocked: 0, think: 0, kills: 0,
+    want: 0, jumpT: 0, flash: 0, ammo: AMMO, rl: 0, atk: 1 + rnd() * 2 };
 }
 function footHit(x, y, g) { return S(x - 14, y) || S(x, y) || S(x + 14, y); }
 function headHit(x, y, g) { const hy = y - g * 44; return S(x - 14, hy) || S(x, hy) || S(x + 14, hy); }
@@ -135,15 +137,18 @@ function groundAt(x, y, g) { for (let s = -12; s <= 18; s++) { if (S(x, y + g * 
 
 function updTruck(v, dt) {
   const g = v.grav;
+  if (bodyHit(v.x, v.y - g, g)) { let k = 0; while (bodyHit(v.x, v.y - g, g) && k++ < 40) v.y -= g; }
+  if (v.ammo < AMMO) { v.rl += dt; if (v.rl >= RELOAD) { v.rl = 0; v.ammo++; } } else v.rl = 0;
   v.onG = !!footHit(v.x, v.y + g, g);
   // yatay
   const target = v.move * SPEED;
-  const acc = v.onG ? ACCEL : ACCEL * 0.6;
+  const acc = v.onG ? ACCEL : 260;
   if (v.vx < target) v.vx = Math.min(target, v.vx + acc * dt); else if (v.vx > target) v.vx = Math.max(target, v.vx - acc * dt);
   if (Math.abs(v.vx) > 1) {
     const nx = Math.max(10, Math.min(W - 10, v.x + v.vx * dt));
+    const maxStep = v.onG ? Math.abs(nx - v.x) * 1.3 + 1 : 0;   // en fazla ~52° yokuş
     let ok = false;
-    for (let s = 0; s <= 12; s += 2) { const ty = v.y - g * s; if (!bodyHit(nx, ty, g)) { v.x = nx; v.y = ty; ok = true; break; } }
+    for (let s = 0; s <= maxStep + 0.01; s += 0.5) { const ty = v.y - g * s; if (!bodyHit(nx, ty, g)) { v.x = nx; v.y = ty; ok = true; break; } }
     if (!ok) { v.vx = 0; v.blocked += dt; } else v.blocked = 0;
     v.wheel += v.vx * dt / 12;
   }
@@ -155,14 +160,15 @@ function updTruck(v, dt) {
   else {
     v.vy += GRAV * g * dt;
     if (v.vy * g > 900) v.vy = 900 * g;
+    if (v.vy * g < -900) v.vy = -900 * g;
     const ny = v.y + v.vy * dt;
     if (v.vy * g > 0) {
       const steps = Math.ceil(Math.abs(ny - v.y)) + 1; let y = v.y, landed = false;
       for (let k = 0; k < steps; k++) { if (footHit(v.x, y + g, g)) { landed = true; break; } y += g * Math.min(1, Math.abs(ny - y)); }
-      v.y = y; if (landed) { v.vy = 0; v.onG = true; }
+      v.y = y; if (landed) { v.vy = 0; v.onG = true; v.jumping = false; }
     } else {
       if (headHit(v.x, ny, g)) {
-        if (g > 0 && v.en > 0.25) {  // yapışkan tekerlek: tavana yapış
+        if (g > 0 && v.en > 0.25 && v.jumping) {  // yapışkan tekerlek: tavana yapış
           let y = ny - 44; let k = 0; while (S(v.x, y) && k++ < 30) y++;
           v.y = y; v.grav = -1; v.vy = 0; v.ang = 0; addFeedOnce(v);
         } else v.vy = 0;
@@ -183,12 +189,13 @@ function updTruck(v, dt) {
 function addFeedOnce() {}
 
 function fire(v) {
-  if (v.cool > 0 || !v.alive) return;
-  v.cool = v.bot ? 2.2 + rnd() * 2.2 : 0.55;
+  if (v.cool > 0 || v.ammo <= 0 || !v.alive) return false;
+  v.ammo--; v.cool = 0.3;
   const pv = pivot(v);
   const c = Math.cos(v.aim), s = Math.sin(v.aim);
-  shells.push({ x: pv.x + c * 30, y: pv.y + s * 30, vx: c * SHELL_V, vy: s * SHELL_V, o: v, t: 0 });
-  for (let i = 0; i < 6; i++) parts.push({ x: pv.x + c * 32, y: pv.y + s * 32, vx: c * 120 + (rnd() - 0.5) * 80, vy: s * 120 + (rnd() - 0.5) * 80, l: 0.25, c: '#FFE9A8', r: 3 });
+  shells.push({ x: pv.x + c * 26, y: pv.y + s * 26, vx: c * SHELL_V, vy: s * SHELL_V, o: v, t: 0 });
+  for (let i = 0; i < 8; i++) parts.push({ x: pv.x + c * 28, y: pv.y + s * 28, vx: c * 140 + (rnd() - 0.5) * 120, vy: s * 140 + (rnd() - 0.5) * 120, l: 0.3, c: i % 2 ? '#FFE9A8' : '#C9C3D8', r: 3 + rnd() * 2 });
+  return true;
 }
 function pivot(v) { // taret noktası (dünya)
   const g = v.grav; const lx = -21 * v.face, ly = -48;
@@ -204,10 +211,19 @@ function explode(x, y, owner) {
   trucks.forEach((v) => {
     if (!v.alive) return;
     const cx = v.x, cy = v.y - v.grav * 22; const d = Math.hypot(cx - x, cy - y);
-    if (d < BLAST + 26) {
-      const dmg = Math.round(12 + 30 * (1 - d / (BLAST + 26)));
-      v.hp -= dmg; v.flash = 0.2;
-      const k = (1 - d / (BLAST + 26)) * 260; v.vx += (cx - x) / (d || 1) * k; v.vy += ((cy - y) / (d || 1)) * k - 150 * v.grav; v.onG = false;
+    const R = BLAST + 50;
+    if (d < R) {
+      const f = 1 - d / R;
+      if (d < BLAST + 26) { v.hp -= v === owner ? 4 : Math.round(12 + 30 * (1 - d / (BLAST + 26))); v.flash = 0.2; }
+      let nx = (cx - x) / (d || 1), ny = (cy - y) / (d || 1);
+      if (ny * v.grav < 0.2) { ny -= v.grav * 0.6; const l = Math.hypot(nx, ny); nx /= l; ny /= l; }   // alttan gelen patlama yukarı fırlatır
+      if (owner && owner !== v) { v.lastBy = owner; v.lastT = time; } else if (owner === v) v.selfT = time;
+      const imp = PUSH * Math.sqrt(f) * (v === owner ? 1 : 0.55);   // rakibin roketi daha az iter
+      v.vx = Math.max(-420, Math.min(420, v.vx + nx * imp));
+      v.vy = Math.max(-820, Math.min(820, v.vy + ny * imp));
+      v.onG = false;
+      if (ny * v.grav < 0) v.jumping = true;                          // havaya kalktı: tavana çarparsa yapışır
+      if (v.grav < 0 && ny > 0.3) { v.grav = 1; v.jumping = false; }  // tavandayken aşağı itildi: kopar
       if (v.hp <= 0) kill(v, owner, 'shot');
     }
   });
@@ -216,17 +232,26 @@ function kill(v, by, how) {
   if (!v.alive) return;  v.alive = false; v.hp = 0;
   for (let i = 0; i < 30; i++) { const a = rnd() * 7, sp = 60 + rnd() * 220; parts.push({ x: v.x, y: v.y - 20 * v.grav, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 100, l: 0.8 + rnd() * 0.6, c: i % 2 ? v.col : '#1B1630', r: 2 + rnd() * 3, g: 1 }); }
   let msg;
-  if (by && by !== v && how === 'shot') { by.kills++; if (!by.bot) kills++; msg = by.name + ' → ' + v.name; }
+  if (how === 'hz' && v.lastBy && time - v.lastT < 4 && v.lastBy.alive) { by = v.lastBy; how = 'push'; }
+  if (by && by !== v && (how === 'shot' || how === 'push')) { by.kills++; if (!by.bot) kills++; msg = how === 'push' ? by.name + ' → ' + v.name + ' (itildi)' : by.name + ' → ' + v.name; }
   else if (by === v) msg = v.name + ' kendini vurdu'; else msg = v.name + ' ' + LEVELS[LV].death;
   feed.unshift({ t: 4, m: msg }); if (feed.length > 4) feed.pop();
 }
 
 // ---- botlar ----
 function groundBelow(x, y) { for (let yy = y + 4; yy < hazardY - 20; yy += 6) if (S(x, yy)) return true; return false; }
+function rocketJump(v, dir) { // altına, biraz arkasına roket at
+  if (v.ammo <= 0 || v.cool > 0) return false;
+  if (dir) v.face = dir;
+  const pv = pivot(v), tx = v.x - dir * 16, ty = v.y + 4 * v.grav;   // aracın hemen arkasındaki zemin
+  v.aim = Math.atan2(ty - pv.y, tx - pv.x);
+  return fire(v);
+}
 function safeJump(v, dir) { // zıplamayı önceden dene: güvenle iniyor mu?
-  let x = v.x, y = v.y, vx = dir * SPEED, vy = -JUMP; const dt = 1 / 30;
+  if (v.ammo <= 0 || v.cool > 0) return false;
+  let x = v.x, y = v.y, vx = dir * JUMP_VX, vy = -JUMP_VY; const dt = 1 / 30, tv = dir * SPEED;
   for (let k = 0; k < 75; k++) {
-    vy += GRAV * dt; x += vx * dt; y += vy * dt;
+    vy += GRAV * dt; vx += Math.max(-260 * dt, Math.min(260 * dt, tv - vx)); x += vx * dt; y += vy * dt;
     if (x < 10 || x > W - 10 || y > hazardY - 15) return false;
     if (vy < 0 && headHit(x, y, 1)) return v.en > 0.5;
     if (vy > 0 && footHit(x, y, 1)) return true;
@@ -253,12 +278,12 @@ function botThink(v, dt) {
       const fx = v.x + mv * 34; let ground = false;
       for (let s = -20; s < 60; s += 4) if (S(fx, v.y + s)) { ground = true; break; }
       if (!ground) {
-        if (v.jumpT <= 0 && (Math.sign(dx) === mv || hazardY - v.y < 120) && safeJump(v, mv)) { v.vy = -JUMP; v.jumpT = 1.2; }
+        if (v.jumpT <= 0 && (Math.sign(dx) === mv || hazardY - v.y < 120) && safeJump(v, mv) && rocketJump(v, mv)) { v.jumpT = 1.2; v.aimHold = 0.25; }
         else { mv = 0; v.want = 0; }
       }
     }
-    if (v.blocked > 0.3 && v.jumpT <= 0) { v.blocked = 0; if (safeJump(v, mv)) { v.vy = -JUMP; v.jumpT = 1; } else v.want = -v.want; }
-    if (v.jumpT <= 0 && rnd() < 0.004 && safeJump(v, mv)) { v.vy = -JUMP; v.jumpT = 1.5; }
+    if (v.blocked > 0.3 && v.jumpT <= 0) { v.blocked = 0; if (safeJump(v, mv) && rocketJump(v, mv)) { v.jumpT = 1; v.aimHold = 0.25; } else v.want = -v.want; }
+    if (v.jumpT <= 0 && v.ammo >= 2 && rnd() < 0.003 && safeJump(v, mv) && rocketJump(v, mv)) { v.jumpT = 1.5; v.aimHold = 0.25; }
   } else if (v.grav > 0 && !v.onG) {
     // havada: altında zemin yoksa yön değiştir
     if (!groundBelow(v.x + mv * 30, v.y)) { const alt = [-mv, 0, mv].find((d) => groundBelow(v.x + d * 60, v.y)); mv = alt === undefined ? 0 : alt; }
@@ -271,6 +296,10 @@ function botThink(v, dt) {
   }
   v.jumpT -= dt;
   v.move = mv;
+  if (Math.abs(v.vx) > 30) v.face = Math.sign(v.vx);
+  v.aimHold = Math.max(0, (v.aimHold || 0) - dt); v.atk -= dt;
+  if (v.aimHold > 0) return;
+  if (Math.abs(v.vx) <= 30) v.face = Math.cos(v.aim) >= 0 ? 1 : -1;
   // nişan: balistik açı + hata payı
   const pv = pivot(v); const tx = tgt.x + tgt.vx * 0.35, ty = tgt.y - tgt.grav * 22;
   const X = tx - pv.x, Y = -(ty - pv.y), vv = SHELL_V, gg = SHELL_G;
@@ -279,30 +308,31 @@ function botThink(v, dt) {
   if (disc >= 0) { const th = Math.atan((vv * vv - Math.sqrt(disc)) / (gg * Math.abs(X || 1))); a = X >= 0 ? -th : Math.PI + th; }
   else a = X >= 0 ? -Math.PI / 4 : -3 * Math.PI / 4;
   if (v.think > 0.85 || !v.err) v.err = (rnd() - 0.5) * 0.34; a += v.err;
-  v.aim += (a - v.aim) * Math.min(1, dt * 6); v.face = Math.cos(v.aim) >= 0 ? 1 : -1;
-  if (adx < 900 && bd > 110 && Math.abs(a - v.aim) < 0.2) fire(v);
+  let da = Math.atan2(Math.sin(a - v.aim), Math.cos(a - v.aim)); v.aim += da * Math.min(1, dt * 6);
+  // bir roketi zıplamak için sakla
+  if (v.atk <= 0 && adx < 900 && bd > 110 && Math.abs(da) < 0.2 && (v.ammo >= 2 || rnd() < 0.3)) { if (fire(v)) v.atk = 1.2 + rnd() * 1.6; }
 }
 
 // ---- girdi ----
 const keys = {}; let mouse = null, aimTouch = null, touchUI = false;
-window.addEventListener('keydown', (e) => { keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (state === 'play' && ['Space', 'KeyW', 'ArrowUp'].includes(e.code) && !e.repeat) jump(); if (state === 'play' && (e.code === 'KeyF' || e.code === 'Enter')) fire(trucks[0]); });
+window.addEventListener('keydown', (e) => { keys[e.code] = true; if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (state === 'play' && (e.code === 'KeyF' || e.code === 'Space') && !e.repeat) fire(trucks[0]); if (state === 'play' && (e.code === 'KeyS' || e.code === 'ArrowDown')) drop(); });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 cv.addEventListener('mousemove', (e) => { mouse = { x: e.clientX, y: e.clientY }; });
 cv.addEventListener('mousedown', (e) => { if (state === 'play' && e.button === 0) { mouse = { x: e.clientX, y: e.clientY }; fire(trucks[0]); } });
-function jump() {
-  const v = trucks[0]; if (!v || !v.alive) return;
-  if (v.grav < 0) { v.grav = 1; v.vy = 80; return; }
-  if (v.onG) { v.vy = -JUMP; v.onG = false; }
+function drop() { const v = trucks[0]; if (v && v.alive && v.grav < 0) { v.grav = 1; v.vy = 60; v.jumping = false; } }
+// sol: sürüş joystiği (yatay sür, tavandayken aşağı çek = bırak)
+const mstick = document.getElementById('mstick'), mknob = document.getElementById('mknob');
+let moveTouch = null;
+function moveM(e) {
+  const r = mstick.getBoundingClientRect(); let x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
+  const d = Math.hypot(x, y), m = 42; if (d > m) { x *= m / d; y *= m / d; }
+  moveTouch = { x: x / m, y: y / m }; mknob.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+  if (moveTouch.y > 0.75 && Math.abs(moveTouch.x) < 0.5) drop();
 }
-function hold(el, on, off) {
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); touchUI = true; el.setPointerCapture(e.pointerId); el.classList.add('on'); on(); });
-  const up = () => { el.classList.remove('on'); off && off(); };
-  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-}
-const btn = { L: false, R: false };
-hold(document.getElementById('bL'), () => { btn.L = true; }, () => { btn.L = false; });
-hold(document.getElementById('bR'), () => { btn.R = true; }, () => { btn.R = false; });
-hold(document.getElementById('bJ'), jump);
+mstick.addEventListener('pointerdown', (e) => { e.preventDefault(); touchUI = true; mstick.setPointerCapture(e.pointerId); moveM(e); });
+mstick.addEventListener('pointermove', (e) => { if (moveTouch) moveM(e); });
+const relM = () => { moveTouch = null; mknob.style.transform = ''; };
+mstick.addEventListener('pointerup', relM); mstick.addEventListener('pointercancel', relM);
 const stick = document.getElementById('stick'), knob = document.getElementById('knob');
 stick.addEventListener('pointerdown', (e) => { e.preventDefault(); touchUI = true; stick.setPointerCapture(e.pointerId); aimTouch = { x: 0, y: 0 }; moveStick(e); });
 stick.addEventListener('pointermove', (e) => { if (aimTouch) moveStick(e); });
@@ -318,12 +348,12 @@ function moveStick(e) {
 function playerInput() {
   const v = trucks[0]; if (!v.alive) return;
   let m = 0;
-  if (keys.KeyA || keys.ArrowLeft || btn.L) m -= 1;
-  if (keys.KeyD || keys.ArrowRight || btn.R) m += 1;
+  if (keys.KeyA || keys.ArrowLeft) m -= 1;
+  if (keys.KeyD || keys.ArrowRight) m += 1;
+  if (moveTouch) { const mx = moveTouch.x; m = Math.abs(mx) < 0.2 ? 0 : Math.sign(mx) * Math.min(1, (Math.abs(mx) - 0.2) / 0.6); }
   v.move = m;
   if (mouse && !touchUI) { const wx = mouse.x / scale + camX, wy = mouse.y / scale + camY; const pv = pivot(v); v.aim = Math.atan2(wy - pv.y, wx - pv.x); }
-  if (keys.ArrowUp && !keys.KeyW && false) jump();
-  v.face = Math.cos(v.aim) >= 0 ? 1 : -1;
+  if (m !== 0) v.face = m > 0 ? 1 : -1; else if (Math.abs(v.vx) < 30) v.face = Math.cos(v.aim) >= 0 ? 1 : -1;
 }
 
 // ---- oyun akışı ----
@@ -364,11 +394,12 @@ function update(dt) {
   // mermiler
   for (let i = shells.length - 1; i >= 0; i--) {
     const s = shells[i]; s.t += dt; let hit = false;
+    if (rnd() < 0.9) parts.push({ x: s.x - s.vx * 0.02, y: s.y - s.vy * 0.02, vx: (rnd() - 0.5) * 20, vy: -10 - rnd() * 15, l: 0.5 + rnd() * 0.3, c: 'rgba(210,204,224,0.55)', r: 2.5 + rnd() * 2, smoke: 1 });
     const n = Math.ceil(Math.hypot(s.vx, s.vy) * dt / 4);
     for (let k = 0; k < n && !hit; k++) {
       s.vy += SHELL_G * dt / n; s.x += s.vx * dt / n; s.y += s.vy * dt / n;
       if (S(s.x, s.y)) { hit = true; break; }
-      for (const v of trucks) { if (!v.alive || (v === s.o && s.t < 0.15)) continue; if (Math.hypot(v.x - s.x, v.y - v.grav * 22 - s.y) < 24) { hit = true; break; } }
+      for (const v of trucks) { if (!v.alive || (v === s.o && s.t < 0.12)) continue; if (Math.hypot(v.x - s.x, v.y - v.grav * 22 - s.y) < 24) { hit = true; break; } }
     }
     if (hit) { explode(s.x, s.y, s.o); shells.splice(i, 1); continue; }
     if (s.x < -100 || s.x > W + 100 || s.y > H + 100 || s.y > hazardY + 10) shells.splice(i, 1);
@@ -534,6 +565,18 @@ function drawTruck(v) {
   ctx.fillStyle = v.hp < 35 ? '#FF5A1F' : '#7CE07A'; rr(ctx, v.x - 24, ly + 5, Math.max(2, 48 * Math.max(0, v.hp) / 100), 4, 2); ctx.fill();
   if (g < 0) { ctx.fillStyle = 'rgba(12,9,22,0.7)'; rr(ctx, v.x - 25, ly + 12, 50, 6, 3); ctx.fill(); ctx.fillStyle = '#5EEAD4'; rr(ctx, v.x - 24, ly + 13, Math.max(2, 48 * v.en), 4, 2); ctx.fill(); }
 }
+function drawRocket(s) {
+  ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(Math.atan2(s.vy, s.vx));
+  const fl = 7 + rnd() * 6;
+  const fg = ctx.createLinearGradient(-8 - fl, 0, -6, 0); fg.addColorStop(0, 'rgba(255,90,31,0)'); fg.addColorStop(0.5, '#FF8A3D'); fg.addColorStop(1, '#FFF1C2');
+  ctx.fillStyle = fg; ctx.beginPath(); ctx.moveTo(-6, -2.6); ctx.lineTo(-8 - fl, 0); ctx.lineTo(-6, 2.6); ctx.fill();
+  ctx.fillStyle = '#3A3450'; ctx.beginPath(); ctx.moveTo(-7, -2); ctx.lineTo(-10, -5.5); ctx.lineTo(-3, -2); ctx.moveTo(-7, 2); ctx.lineTo(-10, 5.5); ctx.lineTo(-3, 2); ctx.fill();
+  const bg = ctx.createLinearGradient(0, -2.6, 0, 2.6); bg.addColorStop(0, '#FFFFFF'); bg.addColorStop(0.5, '#C9CFDB'); bg.addColorStop(1, '#6B7385');
+  ctx.fillStyle = bg; rr(ctx, -7, -2.6, 13, 5.2, 2); ctx.fill();
+  ctx.fillStyle = s.o.col; ctx.fillRect(-2, -2.6, 2.2, 5.2);
+  ctx.fillStyle = '#E5484D'; ctx.beginPath(); ctx.moveTo(5, -2.6); ctx.quadraticCurveTo(10, -1.5, 11, 0); ctx.quadraticCurveTo(10, 1.5, 5, 2.6); ctx.fill();
+  ctx.restore();
+}
 function drawHazard() {
   const y = hazardY, t = time;
   if (LV === 'gok') {
@@ -568,12 +611,13 @@ function render() {
   if (state === 'play' && me.alive && (aimTouch || (mouse && !touchUI))) drawAimPreview(me);
   trucks.forEach((v) => v.alive && drawTruck(v));
   ctx.fillStyle = '#1B1630';
-  shells.forEach((s) => { ctx.fillStyle = '#FFE9A8'; ctx.beginPath(); ctx.arc(s.x, s.y, 4.5, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,233,168,0.3)'; ctx.beginPath(); ctx.arc(s.x - s.vx * 0.02, s.y - s.vy * 0.02, 3.5, 0, 7); ctx.fill(); });
-  parts.forEach((p) => { ctx.globalAlpha = Math.min(1, p.l * 3); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.boom ? p.r * (1.4 - p.l * 2) : p.r, 0, 7); ctx.fill(); });
+  shells.forEach(drawRocket);
+  parts.forEach((p) => { ctx.globalAlpha = Math.min(1, p.l * 3); ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.boom ? p.r * (1.4 - p.l * 2) : p.smoke ? p.r * (1.8 - p.l) : p.r, 0, 7); ctx.fill(); });
   ctx.globalAlpha = 1;
   drawHazard();
 }
 let lastHud = '';
+const pips = [0, 1, 2].map((k) => document.getElementById('am' + k));
 function hud() {
   if (state === 'menu' || !trucks.length) return;
   const left = trucks.filter((t) => t.alive).length, me = trucks[0];
@@ -587,6 +631,9 @@ function hud() {
   }
   $('hpBar').style.width = Math.max(0, me.hp) + '%'; $('hpBar').style.background = me.hp < 35 ? '#FF5A1F' : '#7CE07A';
   $('enBar').style.width = Math.round(me.en * 100) + '%';
+  for (let k = 0; k < AMMO; k++) pips[k].style.width = (k < me.ammo ? 100 : k === me.ammo ? Math.round(me.rl / RELOAD * 100) : 0) + '%';
+  const at = me.ammo > 0 ? String(me.ammo) : '…'; if (knob.textContent !== at) knob.textContent = at;
+  knob.classList.toggle('empty', me.ammo === 0);
 }
 
 let last = performance.now();
@@ -597,6 +644,7 @@ function loop(now) {
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+window.__oyun = { get trucks() { return trucks; }, get state() { return state; }, rocketJump: rocketJump };
 // menünün arkasında örnek bir harita göster
 start('volkan'); state = 'menu'; UI.forEach((id) => $(id).classList.add('hide')); $('menu').classList.remove('hide');
 trucks.forEach((t) => (t.bot = true));
