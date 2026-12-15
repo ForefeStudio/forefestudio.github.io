@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1B1630">
+<title>Uzay Arena</title>
+<meta name="claude:search" content="Uzayda geçen, yandan görünüşlü, 40 araçlık bir uzay gezgini savaş oyunu: sen tekerlekli bir uzay aracını sürersin, diğer 39'u bottur. Uzayda süzülen tepeli göktaşları arasında aracının altına roket atarak zıplar, adaların altına tekerlekle yapışır, roketlerle adaları kırarsın; roketler sınırlıdır ve yeniden yüklenir. Lav gezegeni, asit gezegeni ve göktaşı kuşağı bölümleri; alttan lav, asit ya da kara sis yükselir. Battle royale tarzı bir topçu oyunu.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Exo+2:wght@600;800&display=swap">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#1B1630;color:#fff;font-family:'Exo 2',system-ui,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:flex-start;padding:calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));pointer-events:none;gap:8px}
+.pill{padding:6px 14px;background:rgba(20,16,40,.7);border:1px solid rgba(255,255,255,.25);border-radius:999px;font-weight:800;font-size:14px;letter-spacing:1px;white-space:nowrap}
+.pill.hz{border-color:#FF5A1F}
+.pill b{color:#FFD27A}
+.feed{position:fixed;right:calc(14px + env(safe-area-inset-right));top:calc(50px + env(safe-area-inset-top));display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
+.feed div{padding:3px 10px;background:rgba(20,16,40,.7);border-radius:6px;font-size:12px;font-weight:800}
+.bars{position:fixed;left:calc(16px + env(safe-area-inset-left));top:calc(56px + env(safe-area-inset-top));width:170px;opacity:.92;padding:8px 12px;background:rgba(20,16,40,.7);border:1px solid rgba(255,255,255,.25);border-radius:12px;display:flex;flex-direction:column;gap:5px;pointer-events:none}
+.bar{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:800;letter-spacing:1px}
+.bar span{width:52px}
+.bar i{flex:1;height:8px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden;display:block}
+.bar i em{display:block;height:100%;width:100%;background:#7CE07A;border-radius:4px}
+.bar.am i em{background:#FF8A3D}
+.ctl{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:flex-end}
+.ctl.l{left:calc(16px + env(safe-area-inset-left))}
+.ctl.r{right:calc(16px + env(safe-area-inset-right))}
+.btn{width:64px;height:64px;border-radius:50%;background:rgba(20,16,40,.7);border:1.5px solid rgba(255,255,255,.5);color:#fff;font:800 12px 'Exo 2',sans-serif;letter-spacing:1px;display:flex;align-items:center;justify-content:center;touch-action:none}
+.btn.on{background:rgba(255,255,255,.25)}
+.stick{position:relative;width:118px;height:118px;border-radius:50%;background:rgba(20,16,40,.45);border:1.5px solid rgba(255,255,255,.5);touch-action:none}
+.knob.mk{background:#E5E7EB}.knob.empty{background:#6B6480;color:#fff}
+.ammo{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;pointer-events:none}
+.ammo i{position:relative;width:46px;height:46px;border-radius:12px;background:rgba(20,16,40,.75);border:1.5px solid rgba(255,255,255,.35);overflow:hidden;display:block}
+.ammo em{position:absolute;left:0;right:0;bottom:0;height:0;background:#FF8A3D}
+.ammo svg{position:absolute;inset:7px}
+.knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:#FFC531;color:#1B1630;font:800 11px 'Exo 2',sans-serif;display:flex;align-items:center;justify-content:center;letter-spacing:1px;pointer-events:none}
+.stick small{position:absolute;left:0;right:0;top:-17px;text-align:center;font-size:10px;font-weight:800;letter-spacing:1px;opacity:.85}
+.screen{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(14,10,28,.82);overflow:auto}
+.panel{width:min(760px,100%);display:flex;flex-direction:column;gap:14px;align-items:center;text-align:center}
+.panel h1{margin:0;font-size:clamp(30px,6vw,52px);letter-spacing:2px;color:#FFC531;text-shadow:0 4px 0 #1B1630}
+.panel p{margin:0;font-size:14px;font-weight:600;line-height:1.5;max-width:560px;opacity:.95}
+.levels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;width:100%}
+.lvl{border:2px solid rgba(255,255,255,.35);border-radius:16px;padding:0;overflow:hidden;cursor:pointer;color:#fff;font:800 15px 'Exo 2',sans-serif;letter-spacing:1px;background:#1B1630;text-align:left}
+.lvl div{height:84px}
+.lvl span{display:block;padding:10px 12px}
+.lvl small{display:block;font-size:11px;font-weight:600;opacity:.85;letter-spacing:0;margin-top:2px}
+.lvl:hover,.lvl:focus-visible{border-color:#FFC531;outline:none}
+.big{height:52px;padding:0 28px;border:0;border-radius:999px;background:#FFC531;color:#1B1630;font:800 17px 'Exo 2',sans-serif;letter-spacing:1px;cursor:pointer}
+.ghost{height:52px;padding:0 24px;border:1.5px solid rgba(255,255,255,.6);border-radius:999px;background:transparent;color:#fff;font:800 15px 'Exo 2',sans-serif;letter-spacing:1px;cursor:pointer}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.keys{font-size:12px;opacity:.8}
+.hide{display:none!important}
+.coin{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px 0 8px;border-radius:999px;background:rgba(20,16,40,.8);border:1.5px solid rgba(255,255,255,.3);font-weight:800;font-size:18px}
+.ci{width:28px;height:28px}
+.gain{color:#FFC531;font-weight:800!important;font-size:18px!important}
+.panel.wide{width:min(1180px,100%);align-self:flex-start}
+.shophead{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center;width:100%}
+.shophead h1{margin-right:auto}
+.sw{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.25);cursor:pointer;padding:0}
+.sw[aria-pressed=true]{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.3)}
+.msg{min-height:1.5em;color:#FF8A8A}
+.shopgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;width:100%}
+.sc{background:#120E2A;border:1.5px solid rgba(255,255,255,.14);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;text-align:left}
+.sc canvas{width:100%;height:auto;aspect-ratio:360/200;display:block;background:linear-gradient(#0B0824,#1A1040)}
+.sc b{padding:8px 10px 0;font-size:15px}.sc b i{font-style:normal;color:#FFC531;margin-right:5px}
+.sc small{padding:0 10px;font-size:12px;opacity:.75;flex:1}
+.buy{margin:8px 10px 10px;height:40px;border:0;border-radius:10px;background:#FFC531;color:#1B1630;font:800 14px 'Exo 2',sans-serif;cursor:pointer}
+.buy.own{background:#5EEAD4}.buy.on{background:transparent;color:#5EEAD4;border:2px solid #5EEAD4}.buy.no{background:#3A3450;color:#B7B0CC}
+button:focus-visible{outline:3px solid #FFC531;outline-offset:2px}
+#rotate{z-index:50;flex-direction:column;gap:10px;font-weight:800}
+@media (orientation:landscape){#rotate{display:none!important}}
+@media (max-width:620px){.levels{grid-template-columns:1fr}.lvl div{height:50px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div class="hud hide" id="hud">
+<div class="pill" id="left">10 KALDI</div>
+<div class="pill hz" id="hz">LAV YÜKSELİYOR <b>0:30</b></div>
+<div class="pill" id="kills">LEŞ 0</div>
+</div>
+<div class="feed hide" id="feed"></div>
+<div class="bars hide" id="bars">
+<div class="bar"><span>CAN</span><i><em id="hpBar"></em></i></div>
+</div>
+<div class="ammo hide" id="ammo"><i><em id="am0"></em><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M12 2c3 2.5 4 6 4 9v6H8v-6c0-3 1-6.5 4-9z" fill="#F2F4F8" stroke="#1B1630" stroke-width="1.6"/><path d="M8 13l-3 4v2h3M16 13l3 4v2h-3" fill="#E5484D" stroke="#1B1630" stroke-width="1.4" stroke-linejoin="round"/><path d="M10 17l2 5 2-5" fill="#FF8A3D"/></g></svg></i><i><em id="am1"></em><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M12 2c3 2.5 4 6 4 9v6H8v-6c0-3 1-6.5 4-9z" fill="#F2F4F8" stroke="#1B1630" stroke-width="1.6"/><path d="M8 13l-3 4v2h3M16 13l3 4v2h-3" fill="#E5484D" stroke="#1B1630" stroke-width="1.4" stroke-linejoin="round"/><path d="M10 17l2 5 2-5" fill="#FF8A3D"/></g></svg></i><i><em id="am2"></em><svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(-45 12 12)"><path d="M12 2c3 2.5 4 6 4 9v6H8v-6c0-3 1-6.5 4-9z" fill="#F2F4F8" stroke="#1B1630" stroke-width="1.6"/><path d="M8 13l-3 4v2h3M16 13l3 4v2h-3" fill="#E5484D" stroke="#1B1630" stroke-width="1.4" stroke-linejoin="round"/><path d="M10 17l2 5 2-5" fill="#FF8A3D"/></g></svg></i></div>
+<div class="ctl l hide" id="ctlL">
+<div class="stick" id="mstick" role="button" aria-label="Sür: sağa ya da sola it"><div class="knob mk" id="mknob"><svg width="26" height="14" viewBox="0 0 26 14" fill="none" stroke="#1B1630" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2L2 7l5 5M19 2l5 5-5 5"/></svg></div><small>SÜR</small></div>
+</div>
+<div class="ctl r hide" id="ctlR">
+<div class="stick" id="stick" role="button" aria-label="Nişan al, bırakınca roket at"><div class="knob" id="knob">3</div><small>NİŞAN AL · BIRAK</small></div>
+</div>
+
+<div class="screen" id="menu">
+<div class="panel">
+<h1>UZAY ARENA</h1>
+<div class="row"><span class="coin"><svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FFC531" stroke="#1B1630" stroke-width="2"/><circle cx="12" cy="12" r="6" fill="none" stroke="#C98A0A" stroke-width="2"/></svg><b class="coinv">0</b></span><button type="button" class="big" id="openShop">MAĞAZA · ARAÇLAR</button></div>
+<p>Uzayda 40 araçlık savaş. Sen bir uzay gezginini sürersin, diğer 39'u bot. Göktaşlarını vurup kır, rakipleri düşür, son ayakta kalan sen ol. Alttan lav, asit ya da kara sis gittikçe yükselir. Zıplamak için aracının altına roket at, havadayken aşağı attığın roket de seni yukarı taşır; bir göktaşının altına çarparsan tekerleklerin yapışır ve istediğin kadar altında gezebilirsin. 3 roketin var, her biri kendiliğinden yeniden yüklenir. Maçlarda altın kazan, mağazadan yeni uzay gezginleri al.</p>
+<div class="levels">
+<button type="button" class="lvl" data-lv="volkan"><div style="background:radial-gradient(circle at 75% 35%,#FF9A5A 0 14px,transparent 15px),linear-gradient(#07051A,#230B26 55%,#FF5A1F)"></div><span>BÖLÜM 1 · LAV GEZEGENİ<small>Altta lav</small></span></button>
+<button type="button" class="lvl" data-lv="yesil"><div style="background:radial-gradient(circle at 25% 35%,#9CFFD0 0 14px,transparent 15px),linear-gradient(#04081A,#0F1E36 55%,#58E04A)"></div><span>BÖLÜM 2 · ASİT GEZEGENİ<small>Altta asit denizi</small></span></button>
+<button type="button" class="lvl" data-lv="gok"><div style="background:radial-gradient(circle at 70% 40%,#8FB6FF 0 12px,transparent 13px),linear-gradient(#02020A,#0B0824 55%,#5A2AA8)"></div><span>BÖLÜM 3 · GÖKTAŞI KUŞAĞI<small>Altta uzay boşluğu</small></span></button>
+</div>
+<p class="keys">Klavye: A / D ya da ← → sür · fareyle nişan al, tıklayınca roket · tavandan inmek için S. Telefonda solda sürüş (tavandan inmek için aşağı çek), sağda nişan joystiği.</p>
+</div>
+</div>
+
+<div class="screen hide" id="end">
+<div class="panel">
+<h1 id="endTitle">ZAFER!</h1>
+<p id="endText"></p>
+<p class="gain" id="endGain"></p>
+<div class="row">
+<button type="button" class="big" id="again">TEKRAR OYNA</button>
+<button type="button" class="ghost" id="endShop">MAĞAZA</button>
+<button type="button" class="ghost" id="toMenu">BÖLÜM SEÇ</button>
+</div>
+</div>
+</div>
+
+<div class="screen hide" id="shop">
+<div class="panel wide">
+<div class="shophead"><h1>MAĞAZA</h1><span class="coin"><svg class="ci" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#FFC531" stroke="#1B1630" stroke-width="2"/><circle cx="12" cy="12" r="6" fill="none" stroke="#C98A0A" stroke-width="2"/></svg><b class="coinv">0</b></span><button type="button" class="ghost" id="shopBack">GERİ</button></div>
+<p>Uzay gezgini görünümleri. Altını maçlarda kazanırsın: her leş, ilk 10'a girmek ve kazanmak altın getirir. Rengi aşağıdan seç.</p>
+<div class="row" id="swatches"></div>
+<p class="msg" id="shopMsg" role="status"></p>
+<div class="shopgrid" id="shopGrid"></div>
+</div>
+</div>
+
+<div class="screen" id="rotate"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#FFC531" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M3 12a9 9 0 0 1 9-9M21 12a9 9 0 0 1-9 9"/></svg>Telefonu yan çevir</div>
+
+<script src="harita.js"></script>
+<script src="arac.js"></script>
+<script src="oyun.js"></script>
+</body>
+</html>
