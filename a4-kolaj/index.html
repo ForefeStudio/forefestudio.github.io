@@ -47,6 +47,14 @@ label.f{display:grid;gap:6px;font-weight:600;font-size:14px}
 .sheet.land{width:min(100%,860px)}
 .sheet canvas{display:block;width:100%;height:auto}
 .cap{font-size:13px;color:var(--mute);margin-top:-18px}
+.sheet canvas{cursor:pointer;touch-action:manipulation}
+#selbar{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(calc(100% - 24px),560px);background:var(--panel);color:var(--ink);border:2px solid var(--acc);border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:grid;gap:8px;z-index:5}
+#selbar[hidden]{display:none}
+#selbar .top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;font-weight:600}
+#selbar .top button{min-height:36px;padding:0 10px}
+#selbar .btns{display:grid;grid-template-columns:1fr 1fr auto;gap:8px}
+#selbar .big{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+#pages{padding-bottom:140px}
 .busy{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;place-items:center;z-index:9}
 .busy div{background:var(--panel);color:var(--ink);padding:20px 26px;border-radius:12px;font-weight:600}
 @media(prefers-reduced-motion:no-preference){button{transition:background .15s}}
@@ -85,10 +93,16 @@ label.f{display:grid;gap:6px;font-weight:600;font-size:14px}
     </div>
     <button id="pdf" class="primary" hidden>PDF olarak indir (A4, 300 dpi)</button>
     <p id="msg" role="status"></p>
+    <p class="note"><b>Boyut değiştirmek için:</b> A4 üzerindeki bir resme dokunun, alttan çıkan <b>Büyüt / Küçült</b> düğmelerini kullanın.</p>
     <p class="note">Resimler hiçbir yere yüklenmez, sadece bu sayfada işlenir.</p>
   </aside>
   <section id="pages" aria-label="A4 önizleme"></section>
 </main>
+<div id="selbar" hidden role="region" aria-label="Seçili resmin boyutu">
+  <div class="top"><span id="selInfo"></span><button id="selClose" aria-label="Seçimi kapat">Bitti</button></div>
+  <p id="selMsg" class="note" hidden></p>
+  <div class="btns"><button id="smaller">− Küçült</button><button id="bigger" class="big">+ Büyüt</button><button id="selReset">Eşitle</button></div>
+</div>
 <div class="busy" id="busy"><div id="busyT">Hazırlanıyor…</div></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -123,7 +137,7 @@ function sampleItems() {
     g.beginPath(); g.moveTo(0, c.height); g.lineTo(c.width*.4, c.height*.55); g.lineTo(c.width*.75, c.height); g.fill();
     g.fillStyle = '#fff'; g.font = `600 ${Math.round(c.height*.09)}px Archivo, sans-serif`;
     g.fillText(ar.toFixed(2).replace('.', ',') + ' oran', c.height*.06, c.height*.14);
-    return {ar: c.width / c.height, prev: c, url: null, thumb: c.toDataURL('image/jpeg', .7)};
+    return {ar: c.width / c.height, w: 1, prev: c, url: null, thumb: c.toDataURL('image/jpeg', .7)};
   });
 }
 
@@ -148,7 +162,7 @@ async function addFiles(files) {
       const t = document.createElement('canvas'); const ts = 120 / Math.max(c.width, c.height);
       t.width = Math.round(c.width * ts); t.height = Math.round(c.height * ts);
       t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
-      items.push({ar, prev: c, url, thumb: t.toDataURL('image/jpeg', .7)});
+      items.push({ar, w: 1, prev: c, url, thumb: t.toDataURL('image/jpeg', .7)});
     } catch (e) { URL.revokeObjectURL(url); bad++; }
   }
   unbusy();
@@ -170,11 +184,16 @@ function fracs(n, f, out) {
   else { const ia = 1 / a, ib = 1 / b; fracs(n.a, f * ia / (ia + ib), out); fracs(n.b, f * ib / (ia + ib), out); }
   return out;
 }
+function leafIds(t) { return nodes(t).filter(n => n.i !== undefined).map(n => n.i); }
+// Puan: sayfa oranına uyum (en önemli) + her resmin alanının istenen boyuta yakınlığı.
+// İstenen boyut: resmin ağırlığı (w) / sayfadaki ağırlıkların toplamı. Büyüt/Küçült w'yi değiştirir.
 function score(tree, T) {
   const err = Math.abs(Math.log(arOf(tree) / T));
-  const fr = fracs(tree, 1, []);
-  const bal = Math.log(Math.max(...fr) / Math.min(...fr));
-  return err * 40 + bal * 0.25;
+  const fr = fracs(tree, 1, []), ids = leafIds(tree);
+  const sum = ids.reduce((a, i) => a + items[i].w, 0);
+  let tot = 0, mx = 0;
+  ids.forEach((i, k) => { const d = Math.abs(Math.log(fr[k] / (items[i].w / sum))); tot += d; mx = Math.max(mx, d); });
+  return err * 40 + (tot / ids.length) * 0.6 + mx * 0.3;
 }
 function build(idx, T) {
   if (idx.length === 1) return {i: idx[0]};
@@ -202,12 +221,13 @@ function mutate(tree) {
   return t;
 }
 function shuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
-function solve(idx, T) {
+function solve(idx, T, seed) {
   if (idx.length === 1) return {i: idx[0]};
   let best = null, bs = Infinity;
   const restarts = 60, steps = 120 + idx.length * 20;
   for (let r = 0; r < restarts; r++) {
-    let cur = build(shuffle(idx), T), cs = score(cur, T);
+    // seed: mevcut düzen; boyut değişince düzen mümkün olduğunca benzer kalsın diye ilk denemeler ondan başlar
+    let cur = seed && r < 20 ? clone(seed) : build(shuffle(idx), T), cs = score(cur, T);
     for (let s = 0; s < steps; s++) {
       const m = mutate(cur), ms = score(m, T);
       if (ms <= cs) { cur = m; cs = ms; }
@@ -237,6 +257,7 @@ function drawCover(g, src, iw, ih, r, W, H) {
 function pageSize() { return land ? [A4[1], A4[0]] : A4; }
 
 function relayout() {
+  sel = null;
   renderThumbs();
   const n = items.length;
   const [pw, ph] = pageSize(), T = pw / ph;
@@ -274,12 +295,61 @@ function drawPreviews() {
     const cssW = Math.min(box.clientWidth || 600, land ? 860 : 620), dpr = Math.min(2, devicePixelRatio || 1);
     c.width = Math.round(cssW * dpr); c.height = Math.round(cssW * dpr / T);
     const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
-    for (const r of place(L.tree, 0, 0, 1, 1, [])) { const it = items[r.i]; drawCover(g, it.prev, it.prev.width, it.prev.height, r, c.width, c.height); }
+    L.rects = place(L.tree, 0, 0, 1, 1, []);
+    for (const r of L.rects) { const it = items[r.i]; drawCover(g, it.prev, it.prev.width, it.prev.height, r, c.width, c.height); }
+    if (sel && sel.p === p) {
+      const r = L.rects.find(r => r.i === sel.i);
+      if (r) {
+        const lw = Math.max(3, c.width / 150);
+        g.fillStyle = 'rgba(0,0,0,.35)';
+        for (const o of L.rects) if (o !== r) g.fillRect(Math.round(o.x * c.width), Math.round(o.y * c.height), Math.round((o.x + o.w) * c.width) - Math.round(o.x * c.width), Math.round((o.y + o.h) * c.height) - Math.round(o.y * c.height));
+        g.strokeStyle = '#e5482b'; g.lineWidth = lw;
+        g.strokeRect(r.x * c.width + lw / 2, r.y * c.height + lw / 2, r.w * c.width - lw, r.h * c.height - lw);
+      }
+    }
+    c.setAttribute('aria-label', `Sayfa ${p + 1}. Boyutunu değiştirmek için bir resme dokunun.`);
+    c.onclick = e => {
+      const b = c.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height;
+      const r = L.rects.find(r => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+      if (!r) return;
+      sel = sel && sel.p === p && sel.i === r.i ? null : {p, i: r.i};
+      drawPreviews();
+    };
     const cap = document.createElement('p'); cap.className = 'cap';
     const mc = maxCrop(L.tree, T), cnt = nodes(L.tree).filter(n => n.i !== undefined).length;
     cap.textContent = `Sayfa ${p + 1} / ${layouts.length} · ${cnt} resim · ` + (mc < 0.05 ? 'kırpma yok' : `en fazla %${mc.toFixed(mc < 1 ? 2 : 1).replace('.', ',')} kenar payı kırpıldı`);
     box.appendChild(cap);
   });
+  updateSelbar();
+}
+
+// ---------- resim boyutunu değiştirme ----------
+let sel = null; // {p: sayfa, i: resim}
+function updateSelbar() {
+  const bar = $('selbar');
+  if (!sel || !layouts[sel.p]) { bar.hidden = true; return; }
+  const L = layouts[sel.p], r = L.rects && L.rects.find(r => r.i === sel.i);
+  if (!r) { bar.hidden = true; return; }
+  bar.hidden = false;
+  $('selMsg').textContent = $('msg').textContent; $('selMsg').hidden = !$('msg').textContent;
+  $('selInfo').textContent = `Seçili resim · kapladığı alan: %${Math.round(r.w * r.h * 100)}`;
+}
+function resizeSel(f) {
+  if (!sel) return;
+  const it = items[sel.i], L = layouts[sel.p], T = pageSize()[0] / pageSize()[1];
+  const area = () => { const r = L.rects.find(r => r.i === sel.i); return r.w * r.h; };
+  const a0 = area(), w0 = it.w, tree0 = L.tree;
+  // Boşluksuz düzenler kademeli değiştiği için, gözle görülür bir değişim olana kadar ağırlığı adım adım artır/azalt.
+  for (let k = 0; k < 8; k++) {
+    it.w = Math.min(80, Math.max(0.01, it.w * f));
+    L.tree = solve(leafIds(L.tree), T, L.tree);
+    L.rects = place(L.tree, 0, 0, 1, 1, []);
+    const a1 = area();
+    if (f > 1 ? a1 >= a0 * 1.08 : a1 <= a0 / 1.08) { $('msg').textContent = ''; drawPreviews(); return; }
+  }
+  it.w = w0; L.tree = tree0;
+  $('msg').textContent = f > 1 ? 'Bu resim boşluk bırakmadan daha fazla büyütülemiyor.' : 'Bu resim boşluk bırakmadan daha fazla küçültülemiyor.';
+  drawPreviews();
 }
 
 function renderThumbs() {
@@ -384,6 +454,17 @@ $('por').onclick = () => { land = false; $('por').setAttribute('aria-pressed', '
 $('lan').onclick = () => { land = true; $('lan').setAttribute('aria-pressed', 'true'); $('por').setAttribute('aria-pressed', 'false'); relayout(); };
 $('per').onchange = relayout;
 $('again').onclick = relayout;
+$('bigger').onclick = () => resizeSel(1.6);
+$('smaller').onclick = () => resizeSel(1 / 1.6);
+$('selReset').onclick = () => {
+  if (!sel) return;
+  const L = layouts[sel.p], ids = leafIds(L.tree);
+  ids.forEach(i => items[i].w = 1);
+  L.tree = solve(ids, pageSize()[0] / pageSize()[1]);
+  $('msg').textContent = '';
+  drawPreviews();
+};
+$('selClose').onclick = () => { sel = null; $('msg').textContent = ''; drawPreviews(); };
 $('clear').onclick = () => { items.forEach(it => it.url && URL.revokeObjectURL(it.url)); items = []; isSample = false; $('sample').hidden = true; relayout(); };
 $('pdf').onclick = makePdf;
 let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(drawPreviews, 150); });
