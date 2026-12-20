@@ -1,0 +1,6 @@
+# Panelin gerçek verisi ve anahtarlar: herkese açık depoya girmemeli
+panel/play-stats.js
+panel/play-stats.js.tmp
+panel/oyunlar.json
+*servis-hesabi*.json
+*service-account*.json

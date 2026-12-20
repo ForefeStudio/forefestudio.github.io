@@ -132,6 +132,11 @@
 
   @media (max-width: 1100px) { .kpis { grid-template-columns: repeat(3, 1fr); } .grid2, .grid2b { grid-template-columns: 1fr; } }
   @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, 1fr); } .wrap { padding: 14px; } .kpi .value { font-size: 22px; } }
+  .kpi.off { opacity: .55; }
+  .kpi.off.hero { background: var(--surface); }
+  .empty { color: var(--ink-2); font-size: 13px; background: var(--surface-2); border-radius: 10px; padding: 18px; line-height: 1.55; }
+  .real .gicon { background: var(--accent); }
+  [hidden] { display: none !important; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
 </head>
@@ -158,7 +163,7 @@
     </div>
   </div>
 
-  <div class="demo">ℹ️ Bu bir tasarım taslağıdır: tüm rakamlar <b>örnek (simüle edilmiş) veridir</b>. Gerçek veriye bağlamak için en alttaki “Veri kaynakları” notuna bakın.</div>
+  <div class="demo" id="demoNote">ℹ️ Bu bir tasarım taslağıdır: tüm rakamlar <b>örnek (simüle edilmiş) veridir</b>. Gerçek veriye bağlamak için en alttaki “Veri kaynakları” notuna bakın.</div>
 
   <!-- KPI -->
   <section class="kpis" aria-label="Özet göstergeler">
@@ -221,19 +226,19 @@
       <div class="head"><h2>Oyunlar</h2><div class="spacer"></div><p id="gamesRange">Bugün</p></div>
       <div class="scroll">
         <table>
-          <thead><tr><th>Oyun</th><th>Toplam indirme</th><th>Yüklü cihaz</th><th>Açan</th><th>Tıklama</th><th>Kazanç</th></tr></thead>
+          <thead><tr id="gamesHead"><th>Oyun</th><th>Toplam indirme</th><th>Yüklü cihaz</th><th>Açan</th><th>Tıklama</th><th>Kazanç</th></tr></thead>
           <tbody id="gamesBody"></tbody>
         </table>
       </div>
     </div>
     <div class="card">
-      <div class="head"><h2>Canlı akış</h2><div class="spacer"></div><button class="linkbtn" id="clearFeed" type="button">Temizle</button></div>
+      <div class="head"><h2 id="feedTitle">Canlı akış</h2><div class="spacer"></div><button class="linkbtn" id="clearFeed" type="button">Temizle</button></div>
       <ul class="feed" id="feed" aria-live="polite"></ul>
     </div>
   </section>
 
   <!-- Reklam detay tablosu -->
-  <section class="card">
+  <section class="card" id="unitsSection">
     <div class="head"><h2>Reklam birimi detayı</h2><div class="spacer"></div><p>AdMob reklam birimleri</p></div>
     <div class="scroll">
       <table>
@@ -244,12 +249,14 @@
   </section>
 
   <footer>
-    <b>Veri kaynakları (bağlantı için):</b> İndirme / yüklü cihaz / kaldırma → <code>Google Play Console</code> (istatistik raporları ve Play Developer Reporting API; genelde günlük, birkaç saat gecikmeli) ·
+    <b>Veri kaynakları (bağlantı için):</b> İndirme / aktif cihaz / kaldırma → <code>Google Play Console</code> (Cloud Storage istatistik raporları, <code>play_stats.py</code> ile; günlük, 1–2 gün gecikmeli) ·
     Bugün açan & şu an oyunda → <code>Firebase Analytics</code> (Realtime ~son 30 dk) ·
     Gösterim, tıklama, hangi reklam birimi, kazanç (₺) → <code>AdMob API</code> (Network Report, reklam birimi kırılımı, para birimi TRY).
   </footer>
 </div>
 
+<!-- Gerçek veri: play_stats.py bu dosyayı üretir. Yoksa panel örnek veriyle açılır. -->
+<script src="play-stats.js" onerror="this.remove()"></script>
 <script>
 (() => {
   // ------- Örnek veri -------
@@ -399,34 +406,42 @@
 
   // ------- Trend grafiği (SVG çizgi + alan, artı imleç ipucu) -------
   function renderTrend() {
+    drawLine(series(), {
+      fmt: v => fmt(state.metric, v),
+      axis: v => state.metric === "revenue" ? tl0.format(v) : compact(v),
+      name: metricName(), hourly: state.range === "today"
+    });
+  }
+  function drawLine(data, o) {
     const box = el("trend");
     const tip = el("trendTip");
     box.querySelectorAll("svg").forEach(s => s.remove());
-    const data = series();
     const W = box.clientWidth || 700, H = 280, L = 52, R = 12, T = 12, B = 28;
     const vals = data.filter(d => d.v != null).map(d => d.v);
+    const lo = Math.min(0, ...vals);
     const max = Math.max(1, ...vals) * 1.12;
-    const step = niceStep(max / 4);
+    const step = niceStep((max - lo * 1.12) / 4);
     const top = Math.ceil(max / step) * step;
+    const bot = lo < 0 ? -Math.ceil(-lo * 1.12 / step) * step : 0;
     const x = i => L + (W - L - R) * (data.length === 1 ? 0.5 : i / (data.length - 1));
-    const y = v => T + (H - T - B) * (1 - v / top);
+    const y = v => T + (H - T - B) * (1 - (v - bot) / (top - bot));
     const NS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("height", H);
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", el("trendTitle").textContent + " – " + metricName());
+    svg.setAttribute("aria-label", el("trendTitle").textContent + " – " + o.name);
     const mk = (tag, attrs, parent = svg) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n; };
 
-    for (let v = 0; v <= top + 1e-9; v += step) {
+    for (let v = bot; v <= top + 1e-9; v += step) {
       mk("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: v === 0 ? css("--axis") : css("--grid"), "stroke-width": 1 });
       const t = mk("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" });
-      t.textContent = state.metric === "revenue" ? tl0.format(v) : compact(v);
+      t.textContent = o.axis(v);
     }
     const every = data.length > 20 ? Math.ceil(data.length / 8) : 1;
     data.forEach((d, i) => {
       if (i % every && i !== data.length - 1) return;
       const t = mk("text", { x: x(i), y: H - 8, "text-anchor": "middle" });
-      t.textContent = state.range === "today" ? d.label.slice(0, 2) : d.label.replace(" (bugün)", "");
+      t.textContent = o.hourly ? d.label.slice(0, 2) : d.label.replace(/ \(.*\)$/, "");
     });
 
     const pts = data.map((d, i) => d.v == null ? null : [x(i), y(d.v)]).filter(Boolean);
@@ -453,8 +468,8 @@
       cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("opacity", 1);
       dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(d.v)); dot.setAttribute("opacity", 1);
       tip.replaceChildren();
-      const s = document.createElement("strong"); s.textContent = fmt(state.metric, d.v);
-      const sp = document.createElement("span"); sp.textContent = metricName() + " · " + d.label;
+      const s = document.createElement("strong"); s.textContent = o.fmt(d.v);
+      const sp = document.createElement("span"); sp.textContent = o.name + " · " + d.label;
       tip.append(s, sp);
       const scale = box.clientWidth / W;
       let left = x(i) * scale + 12;
@@ -588,37 +603,191 @@
     if (full || state.range === "today" || true) renderTrend();
   }
 
-  // ------- Kontroller -------
-  GAMES.forEach(g => { const o = document.createElement("option"); o.value = g.id; o.textContent = g.name; el("gameSel").appendChild(o); });
-  el("gameSel").addEventListener("change", e => { state.game = e.target.value; renderAll(); });
-  el("rangeSeg").addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    state.range = b.dataset.range;
-    el("rangeSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
-    el("trendTitle").textContent = state.range === "today" ? "Bugün saatlik" : `Son ${state.range} gün (günlük)`;
-    renderAll();
-  });
-  el("metricSeg").addEventListener("click", e => {
-    const b = e.target.closest("button"); if (!b) return;
-    state.metric = b.dataset.m;
-    el("metricSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
-    renderTrend();
-  });
-  el("pauseBtn").addEventListener("click", () => {
-    state.paused = !state.paused;
-    el("pauseBtn").textContent = state.paused ? "▶ Devam" : "⏸ Duraklat";
-    el("live").classList.toggle("paused", state.paused);
-    el("liveTxt").textContent = state.paused ? "DURAKLATILDI" : "CANLI";
-  });
-  el("clearFeed").addEventListener("click", () => feed.replaceChildren());
-  const setTheme = t => { document.documentElement.dataset.theme = t; el("themeBtn").textContent = t === "dark" ? "☀️" : "🌙"; renderTrend(); };
-  el("themeBtn").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
-  if (matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.dataset.theme = "dark", el("themeBtn").textContent = "☀️";
-  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(renderTrend, 120); });
+  // ------- Gerçek veri modu: Play Console (play-stats.js) -------
+  function realMode(S) {
+    const DAY = 864e5;
+    const parseD = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+    const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    const dLabel = (d, long) => d.toLocaleDateString("tr-TR", long ? { day: "numeric", month: "long", year: "numeric" } : { day: "numeric", month: "short" });
+    const apps = S.apps.map(a => {
+      const map = {}; a.days.forEach(d => map[d.date] = d);
+      const last = k => { for (let i = a.days.length - 1; i >= 0; i--) if (a.days[i][k] != null) return a.days[i][k]; return null; };
+      return { id: a.package, name: a.name || a.package, pkg: a.package, map,
+        lastDate: a.days.length ? a.days[a.days.length - 1].date : null,
+        total: last("totalUserInstalls"), active: last("activeDeviceInstalls") };
+    }).sort((a, b) => (b.active || 0) - (a.active || 0));
+    const lastDate = apps.map(a => a.lastDate).filter(Boolean).sort().pop();
+    const lastD = parseD(lastDate);
+    const rs = { game: "all", range: "7", metric: "installs" };
+    const pick = (d, a, b) => d ? (d[a] ?? d[b] ?? 0) : 0;
+    const M = {
+      installs: { name: "İndirme", get: d => pick(d, "dailyUserInstalls", "dailyDeviceInstalls") },
+      uninstalls: { name: "Kaldırma", get: d => pick(d, "dailyUserUninstalls", "dailyDeviceUninstalls") },
+      net: { name: "Net (indirme − kaldırma)", get: d => M.installs.get(d) - M.uninstalls.get(d) },
+      active: { name: "Aktif cihaz", get: d => d ? (d.activeDeviceInstalls ?? 0) : 0 },
+    };
+    const sel = () => rs.game === "all" ? apps : apps.filter(a => a.id === rs.game);
+    const dates = (n, offset = 0) => Array.from({ length: n }, (_, i) => iso(new Date(lastD.getTime() - (n - 1 - i + offset) * DAY)));
+    const sum = (list, ds, m) => list.reduce((t, a) => t + ds.reduce((u, d) => u + M[m].get(a.map[d]), 0), 0);
+    const sumN = (list, k) => list.some(a => a[k] != null) ? list.reduce((t, a) => t + (a[k] || 0), 0) : null;
+    const show = v => v == null ? "—" : nf.format(v);
 
-  renderAll();
-  for (let i = 0; i < 6; i++) tick();
-  setInterval(tick, 2500);
+    // Sayfayı Play Console moduna çevir
+    document.body.classList.add("real");
+    el("live").classList.add("paused");
+    el("liveTxt").textContent = "PLAY CONSOLE";
+    el("pauseBtn").hidden = true;
+    el("rangeSeg").querySelector('[data-range="today"]').remove();
+    el("rangeSeg").querySelector('[data-range="7"]').setAttribute("aria-pressed", "true");
+    const ninety = document.createElement("button"); ninety.type = "button"; ninety.dataset.range = "90"; ninety.textContent = "Son 90 gün"; ninety.setAttribute("aria-pressed", "false");
+    el("rangeSeg").appendChild(ninety);
+    const demo = el("demoNote");
+    demo.replaceChildren();
+    const b1 = document.createElement("b"); b1.textContent = "Gerçek veri · Google Play Console. ";
+    demo.append(b1, `Son veri günü: ${dLabel(lastD, true)}. Play Console verileri günlük gelir ve genelde 1–2 gün gecikmelidir. Oyunu açanlar, reklam tıklamaları ve kazanç (₺) AdMob ve Firebase bağlandığında dolacak.`);
+
+    el("metricSeg").replaceChildren(...Object.entries(M).map(([k, m], i) => {
+      const b = document.createElement("button"); b.type = "button"; b.dataset.m = k;
+      b.textContent = k === "net" ? "Net" : m.name; b.setAttribute("aria-pressed", i === 0); return b;
+    }));
+    ["kDau", "kClicks", "kRev"].forEach(id => {
+      const v = el(id); v.textContent = "—"; v.closest(".kpi").classList.add("off");
+      v.nextElementSibling.textContent = id === "kDau" ? "Firebase bağlanınca" : "AdMob bağlanınca";
+    });
+    const adBox = el("adUnits"); adBox.replaceChildren();
+    const emp = document.createElement("div"); emp.className = "empty";
+    emp.textContent = "Bu bölüm AdMob bağlandığında dolacak: hangi reklam türüne kaç tıklama geldiği ve kaç ₺ kazandırdığı. Play Console reklam verisi tutmuyor.";
+    adBox.appendChild(emp);
+    el("unitsSection").hidden = true;
+    el("gamesHead").replaceChildren(...["Oyun", "Toplam indirme", "Aktif cihaz", "İndirme", "Kaldırma", "Net"].map(t => { const th = document.createElement("th"); th.textContent = t; return th; }));
+    el("feedTitle").textContent = "Veri durumu";
+    el("clearFeed").hidden = true;
+
+    apps.forEach(a => { const o = document.createElement("option"); o.value = a.id; o.textContent = a.name; el("gameSel").appendChild(o); });
+
+    function kpis() {
+      const L = sel(), n = +rs.range, cur = dates(n), prev = dates(n, n);
+      const ins = sum(L, cur, "installs"), insP = sum(L, prev, "installs");
+      const un = sum(L, cur, "uninstalls");
+      const total = sumN(L, "total"), active = sumN(L, "active");
+      el("kTotal").textContent = show(total);
+      el("kTodayInst").parentNode.firstChild.textContent = `Son ${n} günde `;
+      el("kTodayInst").textContent = "+" + nf.format(ins);
+      const dl = el("kInstDelta");
+      if (insP > 0) { const d = ins / insP - 1; dl.textContent = "· " + (d >= 0 ? "▲ " : "▼ ") + pct(Math.abs(d)); dl.className = "delta " + (d >= 0 ? "up" : "down"); dl.title = `Önceki ${n} güne göre`; }
+      else dl.textContent = "";
+      el("kDevices").textContent = show(active);
+      el("kUninst").parentNode.firstChild.textContent = `Son ${n} günde kaldırma `;
+      el("kUninst").textContent = nf.format(un);
+      el("kRet").textContent = total && active != null ? pct(active / total) : "—";
+      el("updated").textContent = "Veri dosyası: " + new Date(S.generatedAt).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
+    }
+    function trend() {
+      const n = +rs.range, L = sel();
+      el("trendTitle").textContent = `Son ${n} gün (günlük)`;
+      const data = dates(n).map((d, i) => ({ x: i, label: dLabel(parseD(d)),
+        v: L.some(a => a.map[d]) ? L.reduce((t, a) => t + M[rs.metric].get(a.map[d]), 0) : null }));
+      drawLine(data, { fmt: v => nf.format(v), axis: compact, name: M[rs.metric].name, hourly: false });
+    }
+    function table() {
+      const n = +rs.range, cur = dates(n), body = el("gamesBody"); body.replaceChildren();
+      el("gamesRange").textContent = `Son ${n} gün · ${dLabel(lastD)} dahil`;
+      sel().forEach(a => {
+        const tr = document.createElement("tr");
+        const td0 = document.createElement("td");
+        td0.innerHTML = `<div class="game"><div class="gicon"></div><div><b></b><small></small></div></div>`;
+        td0.querySelector(".gicon").textContent = (a.name.match(/[\p{L}\p{N}]/u) || ["?"])[0].toLocaleUpperCase("tr-TR");
+        td0.querySelector("b").textContent = a.name;
+        td0.querySelector("small").textContent = a.pkg + (a.lastDate !== lastDate ? ` · son veri ${dLabel(parseD(a.lastDate))}` : "");
+        tr.appendChild(td0);
+        const ins = cur.reduce((t, d) => t + M.installs.get(a.map[d]), 0), un = cur.reduce((t, d) => t + M.uninstalls.get(a.map[d]), 0);
+        [show(a.total), show(a.active), "+" + nf.format(ins), nf.format(un), (ins - un >= 0 ? "+" : "") + nf.format(ins - un)].forEach((t, i) => {
+          const td = document.createElement("td"); td.textContent = t;
+          if (i === 4) { td.style.fontWeight = 700; td.style.color = ins - un >= 0 ? "var(--up)" : "var(--down)"; }
+          tr.appendChild(td);
+        });
+        body.appendChild(tr);
+      });
+    }
+    function status() {
+      const f = el("feed"); f.replaceChildren();
+      const add = (icon, text, sub) => {
+        const li = document.createElement("li");
+        const ic = document.createElement("div"); ic.className = "ic"; ic.textContent = icon;
+        const t = document.createElement("div"); t.className = "t"; t.textContent = text;
+        const s = document.createElement("small"); s.textContent = sub; t.appendChild(s);
+        li.append(ic, t, document.createElement("div")); f.appendChild(li);
+      };
+      add("📦", `${apps.length} oyun`, S.source || "Play Console");
+      add("📅", "Son veri günü: " + dLabel(lastD, true), "Play Console verisi genelde 1–2 gün geriden gelir");
+      add("🔄", "Dosya oluşturuldu: " + new Date(S.generatedAt).toLocaleString("tr-TR"), "Yenilemek için play_stats.py'yi tekrar çalıştır (veya --watch)");
+      apps.filter(a => a.lastDate !== lastDate).forEach(a => add("⚠️", a.name + ": veri eski", "Son gün " + (a.lastDate ? dLabel(parseD(a.lastDate), true) : "yok")));
+      add("⏳", "Açılış, reklam tıklaması, kazanç", "AdMob ve Firebase bağlanınca eklenecek");
+    }
+    const all = () => { kpis(); trend(); table(); status(); };
+
+    el("gameSel").addEventListener("change", e => { rs.game = e.target.value; all(); });
+    el("rangeSeg").addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      rs.range = b.dataset.range;
+      el("rangeSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      all();
+    });
+    el("metricSeg").addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      rs.metric = b.dataset.m;
+      el("metricSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      trend();
+    });
+    redraw = trend;
+    all();
+
+    // play-stats.js yenilendiyse sayfayı tazele (betik --watch ile çalışırken)
+    setInterval(() => {
+      const s = document.createElement("script");
+      s.src = "play-stats.js?t=" + Date.now();
+      s.onload = () => { s.remove(); if (window.PLAY_STATS && window.PLAY_STATS.generatedAt !== S.generatedAt) location.reload(); };
+      s.onerror = () => s.remove();
+      document.head.appendChild(s);
+    }, 5 * 60 * 1000);
+  }
+
+  // ------- Kontroller -------
+  let redraw = renderTrend;
+  const PS = window.PLAY_STATS;
+  if (PS && Array.isArray(PS.apps) && PS.apps.length) {
+    realMode(PS);
+  } else {
+    GAMES.forEach(g => { const o = document.createElement("option"); o.value = g.id; o.textContent = g.name; el("gameSel").appendChild(o); });
+    el("gameSel").addEventListener("change", e => { state.game = e.target.value; renderAll(); });
+    el("rangeSeg").addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      state.range = b.dataset.range;
+      el("rangeSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      el("trendTitle").textContent = state.range === "today" ? "Bugün saatlik" : `Son ${state.range} gün (günlük)`;
+      renderAll();
+    });
+    el("metricSeg").addEventListener("click", e => {
+      const b = e.target.closest("button"); if (!b) return;
+      state.metric = b.dataset.m;
+      el("metricSeg").querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", x === b));
+      renderTrend();
+    });
+    el("pauseBtn").addEventListener("click", () => {
+      state.paused = !state.paused;
+      el("pauseBtn").textContent = state.paused ? "▶ Devam" : "⏸ Duraklat";
+      el("live").classList.toggle("paused", state.paused);
+      el("liveTxt").textContent = state.paused ? "DURAKLATILDI" : "CANLI";
+    });
+    el("clearFeed").addEventListener("click", () => feed.replaceChildren());
+    renderAll();
+    for (let i = 0; i < 6; i++) tick();
+    setInterval(tick, 2500);
+  }
+  const setTheme = t => { document.documentElement.dataset.theme = t; el("themeBtn").textContent = t === "dark" ? "☀️" : "🌙"; redraw(); };
+  el("themeBtn").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+  if (matchMedia("(prefers-color-scheme: dark)").matches) setTheme("dark");
+  let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => redraw(), 120); });
 })();
 </script>
 </body>
